@@ -16,8 +16,8 @@ struct EveningSessionTests {
 
     @Test("Started in the evening it runs until tomorrow's wake; started after midnight, until this morning's")
     func untilWake() {
-        #expect(EveningSession.until(at: at(10, 12, 22, 30), schedule: .standard, history: ScheduleHistory(), calendar: calendar) == at(10, 13, 7))
-        #expect(EveningSession.until(at: at(10, 13, 2), schedule: .standard, history: ScheduleHistory(), calendar: calendar) == at(10, 13, 7))
+        #expect(EveningSession.until(at: at(10, 12, 22, 30), schedule: .standard, calendar: calendar) == at(10, 13, 7))
+        #expect(EveningSession.until(at: at(10, 13, 2), schedule: .standard, calendar: calendar) == at(10, 13, 7))
     }
 
     @Test("A weekend morning uses the weekend wake")
@@ -27,23 +27,21 @@ struct EveningSessionTests {
             weekend: SleepSchedule(bedtime: ClockTime(hour: 0), wake: ClockTime(hour: 9), windDownMinutes: 45)
         )
         // Friday 16 Oct 2026, 23:00 → Saturday 09:00.
-        #expect(EveningSession.until(at: at(10, 16, 23), schedule: schedule, history: ScheduleHistory(), calendar: calendar) == at(10, 17, 9))
+        #expect(EveningSession.until(at: at(10, 16, 23), schedule: schedule, calendar: calendar) == at(10, 17, 9))
     }
 
-    @Test("A bedtime edit made this evening doesn't move tonight's wake")
+    @Test("A wake moved this evening moves tonight's end: Settings and the zzz say the new time, and the session earns nothing to protect")
     func editedTonight() {
-        var history = ScheduleHistory()
         let late = WeeklySleepSchedule.everyNight(
             SleepSchedule(bedtime: ClockTime(hour: 0, minute: 30), wake: ClockTime(hour: 8, minute: 30), windDownMinutes: 45)
         )
-        history.scheduleChanged(from: .standard, at: at(10, 12, 20), calendar: calendar)
-        #expect(EveningSession.until(at: at(10, 12, 22, 30), schedule: late, history: history, calendar: calendar) == at(10, 13, 7))
+        #expect(EveningSession.until(at: at(10, 12, 22, 30), schedule: late, calendar: calendar) == at(10, 13, 8, 30))
     }
 
     @Test("On the night the clocks go back it still ends at 7:00 on the wall")
     func daylightSaving() {
         // 25 Oct 2026 is the UK's change back to GMT.
-        let end = EveningSession.until(at: at(10, 24, 23), schedule: .standard, history: ScheduleHistory(), calendar: calendar)
+        let end = EveningSession.until(at: at(10, 24, 23), schedule: .standard, calendar: calendar)
         #expect(calendar.dateComponents([.day, .hour, .minute], from: end) == DateComponents(day: 25, hour: 7, minute: 0))
     }
 

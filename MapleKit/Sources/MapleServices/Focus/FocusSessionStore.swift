@@ -175,8 +175,9 @@ public final class FocusSessionStore {
         }
     }
 
-    /// When the latest session started, so the study reminder skips that day.
-    public var lastSessionStart: Date? { sessions.last?.started.placed }
+    /// When the latest session started, so the study reminder skips that day. Evening sessions are left out: resting the
+    /// apps after midnight isn't studying.
+    public var lastSessionStart: Date? { sessions.last { !$0.plan.isEvening }?.started.placed }
 
     // MARK: Commands
 
@@ -517,7 +518,8 @@ public final class FocusSessionStore {
         let endsAt: Date?
         if let until = request.until {
             let wanted = min(max(until.timeIntervalSince(now), 60), EveningSession.longest)
-            seconds = plannedSecondsOverride ?? Int(wanted.rounded())
+            // Up, so the end is never a moment before the wake ("Until 6:59 AM" under a sheet that said 7:00).
+            seconds = plannedSecondsOverride ?? Int(wanted.rounded(.up))
             endsAt = now.addingTimeInterval(TimeInterval(seconds))
         } else {
             seconds = plannedSecondsOverride ?? DialLayout.stepped(request.minutes, by: 0) * 60

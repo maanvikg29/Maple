@@ -13,6 +13,7 @@ struct EveningSessionSheet: View {
     @Environment(\.focusStores) private var focusStores
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(CollectionStore.self) private var collection
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
@@ -29,7 +30,8 @@ struct EveningSessionSheet: View {
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
-        .presentationDetents([.medium])
+        // At accessibility sizes the medallion, title, apps row, Start and Not now need the whole height.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium])
         .presentationBackground(VanPalette.sky)
         .vanChrome()
     }
@@ -126,10 +128,7 @@ struct EveningSessionSheet: View {
 
     /// Tonight's wake, on the session store's trusted time.
     private func until(_ stores: FocusStores) -> Date {
-        EveningSession.until(
-            at: stores.sessions.now, schedule: collection.schedule, history: collection.snapshot.scheduleHistory,
-            calendar: collection.context.calendar
-        )
+        EveningSession.until(at: stores.sessions.now, schedule: collection.schedule, calendar: collection.context.calendar)
     }
 
     /// The clock's app list, in the Focus tab.
@@ -140,6 +139,12 @@ struct EveningSessionSheet: View {
 
     private func start(_ stores: FocusStores, preset: FocusPreset, appSet: AppSet?) {
         guard !stores.sessions.isStarting else { return }
+        // A sheet left open into the morning starts nothing: tonight's wake would be tomorrow's by then.
+        let phase = collection.phase(at: stores.sessions.now)
+        guard VanHomeModel.offersEveningSession(phase: phase, isSessionRunning: false, isSettled: true) else {
+            dismiss()
+            return
+        }
         let blocking = blocking(stores, appSet: appSet)
         // Block mode with no apps chosen: choosing them comes first.
         if blocking == .chooseApps {

@@ -32,7 +32,7 @@ struct DesignControls: View {
 private struct DesignControlSet: View {
     @Environment(\.theme) private var theme
     @State private var colourway = "Pressed"
-    @State private var mode = "Sleep"
+    @State private var mode = "Study"
     @State private var filter = "All"
 
     var body: some View {

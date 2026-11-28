@@ -7,10 +7,11 @@ public enum EveningSession {
     public static let longest: TimeInterval = 16 * 3600
 
     /// Tonight's wake: the night `now` belongs to under the schedule (still last evening's night after midnight, until
-    /// an hour before wake), with the schedule that judges it, so a bedtime edit made this evening leaves it alone.
-    public static func until(at now: Date, schedule: WeeklySleepSchedule, history: ScheduleHistory, calendar: Calendar) -> Date {
+    /// an hour before wake), with the times Settings shows now. A wake moved this evening moves tonight's end too: the
+    /// 18:00 cut-off (`ScheduleHistory`) keeps edits from changing what a night earns, and this session earns nothing.
+    public static func until(at now: Date, schedule: WeeklySleepSchedule, calendar: Calendar) -> Date {
         let night = schedule.currentNight(at: now, calendar: calendar)
-        return history.times(for: night, current: schedule, calendar: calendar).wake
+        return schedule.times(forNight: night, calendar: calendar).wake
     }
 
     /// The sheet's title: "Rest your apps until 7:00 AM".

@@ -8,8 +8,8 @@ extension FocusStores {
     ///   keeps nothing), and the Live Activity is sent again so its expanded view has it from the first frame the system
     ///   shows away from Maple (§5.11);
     /// - the first start is recorded (`AppSettings.hasStartedFocus`);
-    /// - the subject is remembered for the preset, "No subject" too (F2 Study record). A subject that isn't offered any
-    ///   more is dropped before the start.
+    /// - the subject is remembered for the preset, "No subject" too (F2 Study record), except after an evening session,
+    ///   which is no study session. A subject that isn't offered any more is dropped before the start.
     ///
     /// Nothing is kept when the session doesn't start.
     public func start(
@@ -20,7 +20,8 @@ extension FocusStores {
         let outcome = await sessions.start(request)
         guard case .started(let id) = outcome else { return outcome }
         presets.markUsed(request.preset.id)
-        subjects.markUsed(request.subject, with: request.preset.id)
+        // An evening session is no study session: the clock keeps the subject it was last used with.
+        if request.until == nil { subjects.markUsed(request.subject, with: request.preset.id) }
         if let text = intention.flatMap(RecentIntentions.normalized) {
             notes.setIntention(text, for: id, at: sessions.running?.started.placed ?? sessions.now)
             await sessions.resendLiveActivity()

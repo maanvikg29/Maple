@@ -27,9 +27,9 @@ public enum StudyHistory {
     /// A start that never got going is no session to list.
     public static let minimumSeconds = 60
 
-    /// Every session History lists, in start order. Left out: sessions removed from History, the running session, and
-    /// starts with under a minute focused. A session whose end was never written is listed up to its last confirmed
-    /// moment.
+    /// Every session History lists, in start order. Left out: sessions removed from History, the running session,
+    /// starts with under a minute focused, and evening sessions, which rest the apps overnight and earn nothing (no
+    /// sleep in Maple, 28 Nov 2026). A session whose end was never written is listed up to its last confirmed moment.
     /// - Parameters:
     ///   - credits: `HoursCredit.credit` over all of `records`, removed ones included: removing a session from History
     ///     never changes what another one counted.
@@ -38,7 +38,7 @@ public enum StudyHistory {
         var byID: [UUID: SessionCredit] = [:]
         for credit in credits where byID[credit.id] == nil { byID[credit.id] = credit }
         return records.compactMap { record in
-            guard !record.isHidden, record.id != running else { return nil }
+            guard !record.isHidden, record.id != running, !record.plan.isEvening else { return nil }
             let focused = record.focusedSeconds
             guard focused >= minimumSeconds else { return nil }
             let credit = byID[record.id]
