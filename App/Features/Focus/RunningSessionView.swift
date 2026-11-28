@@ -358,10 +358,11 @@ struct RunningSessionView: View {
     }
 
     /// Pip's film as the session starts (`VanFilm.start`): once a session, with the van, as it comes from the clock.
-    /// Not for an evening's session, not with Reduce Motion, and not when the screen comes back more than 12 seconds
-    /// in (a relaunch goes straight to the maple).
+    /// Not for an evening's session, not with Reduce Motion or in Low Power Mode (where home's picture holds still too),
+    /// and not when the screen comes back more than 12 seconds in (a relaunch goes straight to the maple).
     private func decideFilm() {
-        guard collection.context.features.syrupVan, !reduceMotion, let session, !session.plan.isEvening,
+        guard collection.context.features.syrupVan, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled, let session,
+              !session.plan.isEvening,
               filmedStart != session.id.uuidString, sessions.now.timeIntervalSince(session.countdownStart) < 12 else { return }
         filmBegan = Date()
         filmedStart = session.id.uuidString

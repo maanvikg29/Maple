@@ -169,11 +169,13 @@ struct FocusView: View {
         case .receipt(let id):
             // One over the other, so the moment fades out as the receipt fades in.
             ZStack {
-                if collection.context.features.syrupVan, !reduceMotion, walkedBack != id.uuidString, momentSeen != id,
+                if collection.context.features.syrupVan, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                   walkedBack != id.uuidString, momentSeen != id,
                    let record = session(id), let moment = PipMoment(after: record) {
                     // Pip's film home from the maple, once, and then the receipt: with his full basket after a session
                     // that ran to its end, tumbling and with it empty after one ended early. The session has already
-                    // ended (the apps are back); this only shows it. With Reduce Motion the receipt comes straight.
+                    // ended (the apps are back); this only shows it. With Reduce Motion, or in Low Power Mode, the
+                    // receipt comes straight.
                     VanEndFilmView(session: record, film: moment == .tumble ? .endEarly : .end) {
                         // On a turn of its own, apart from the moment's own last change, so the receipt fades in.
                         // The stored copy reaches the screen outside any animation and would cut the fade short, so
