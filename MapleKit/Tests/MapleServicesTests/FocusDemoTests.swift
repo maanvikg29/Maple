@@ -60,7 +60,7 @@ struct FocusDemoArgumentTests {
     func rawValues() {
         #expect(FocusDemo.State.allCases.map(\.rawValue) == [
             "idle", "noSet", "smallSet", "expired", "running", "dimmed", "break", "minimised", "ended", "endedAway",
-            "endEarly", "emergency", "first",
+            "endEarly", "emergency", "first", "evening",
         ])
         #expect(FocusDemo.ScreenTime.allCases.map(\.rawValue) == [
             "approved", "notDetermined", "declined", "restricted", "noPasscode", "unavailable", "revoked", "plain", "failStart",

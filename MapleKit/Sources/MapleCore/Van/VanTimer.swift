@@ -16,6 +16,14 @@ public enum VanTimer {
         return preset
     }
 
+    /// The evening session's preset (no sleep in Maple, 28 Nov 2026): the van timer's, with the member's apps, named
+    /// "Evening".
+    public static func eveningPreset(from base: FocusPreset) -> FocusPreset {
+        var preset = preset(from: base)
+        preset.name = "Evening"
+        return preset
+    }
+
     /// "Start · 50m". Never a leaf count or a rate (§6.2).
     public static func startTitle(minutes: Int) -> String {
         "Start · \(FocusTimeText.length(minutes: minutes))"

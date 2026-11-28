@@ -8,7 +8,7 @@ import SwiftUI
 struct VanSceneView: View {
     let now: Date
     let streak: Int
-    /// The reveal or wind-down, when the tree home's one button would have offered it now (`NowState.Action.showsOnVan`).
+    /// The evening prompt, from wind-down start until morning (`VanHomeModel.offersEveningSession`).
     let prompt: VanHomeView.Prompt?
     /// Time saved today (`FocusStatus.savedTodaySeconds`), 0 when nothing counts.
     let savedTodaySeconds: Int

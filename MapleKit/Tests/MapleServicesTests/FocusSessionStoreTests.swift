@@ -268,6 +268,37 @@ private final class BlindOpenRead: FocusLedgerStore {
 @Suite("Focus session store")
 @MainActor
 struct FocusSessionStoreTests {
+    @Test("A start with an end time runs past 3 hours to that time, and ends there; it never runs under a minute or over 16 hours")
+    func untilWake() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        var request = h.request(minutes: 20)
+        request.until = h.store.now.addingTimeInterval(8.5 * 3600)
+        guard case .started = await h.store.start(request) else { Issue.record("not started"); return }
+        let running = try #require(h.store.running)
+        #expect(running.plan.plannedSeconds == 30_600)
+        #expect(running.plan.endsAt == request.until && running.plan.isEvening)
+        #expect(h.store.reminderSession?.isEvening == true)
+        h.advance(minutes: 8.5 * 60)
+        await h.store.refresh()
+        #expect(h.store.running == nil)
+        #expect(h.store.lastEnded?.endReason == .completed)
+
+        let past = Harness()
+        await past.store.refresh()
+        var late = past.request()
+        late.until = past.store.now.addingTimeInterval(-600)
+        guard case .started = await past.store.start(late) else { Issue.record("not started"); return }
+        #expect(past.store.running?.plan.plannedSeconds == 60)
+
+        let far = Harness()
+        await far.store.refresh()
+        var long = far.request()
+        long.until = far.store.now.addingTimeInterval(20 * 3600)
+        guard case .started = await far.store.start(long) else { Issue.record("not started"); return }
+        #expect(far.store.running?.plan.plannedSeconds == 16 * 3600)
+    }
+
     @Test("A Locked session survives a clock set 45 days forward and a relaunch")
     func lockedSurvivesClockForwardRelaunch() async throws {
         let h = try FileHarness()

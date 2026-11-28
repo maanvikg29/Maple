@@ -170,7 +170,7 @@ struct FocusView: View {
             // One over the other, so the moment fades out as the receipt fades in.
             ZStack {
                 if collection.context.features.syrupVan, walkedBack != id.uuidString, momentSeen != id,
-                   let moment = session(id)?.endReason.flatMap({ PipMoment(after: $0) }) {
+                   let moment = session(id).flatMap({ PipMoment(after: $0) }) {
                     // Pip's moment at the maple, once, and then the receipt: the walk back with his pail after a
                     // session that ran to its end, the tumble after one ended early. The session has already ended
                     // (the apps are back); this only shows it.

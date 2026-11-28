@@ -139,13 +139,18 @@ public struct ReminderPlan: Sendable, Equatable {
         public var presetName: String
         public var plannedMinutes: Int
         public var isPlainTimer: Bool
+        /// An evening session: its end, at the wake time, says good morning (`EveningSession`).
+        public var isEvening: Bool
 
-        public init(id: UUID, plannedEnd: Date, presetName: String, plannedMinutes: Int, isPlainTimer: Bool) {
+        public init(
+            id: UUID, plannedEnd: Date, presetName: String, plannedMinutes: Int, isPlainTimer: Bool, isEvening: Bool = false
+        ) {
             self.id = id
             self.plannedEnd = plannedEnd
             self.presetName = presetName
             self.plannedMinutes = plannedMinutes
             self.isPlainTimer = isPlainTimer
+            self.isEvening = isEvening
         }
     }
 
@@ -204,12 +209,14 @@ public struct ReminderPlan: Sendable, Equatable {
     private static func sessionEnd(input: Input) -> ReminderRequest? {
         guard input.settings.sessionEnd, let session = input.runningSession else { return nil }
         let kind = ReminderKind.sessionEnd
+        let title = session.isEvening ? EveningSession.notificationTitle
+            : session.isPlainTimer ? ReminderCopy.timerDoneTitle : ReminderCopy.sessionDoneTitle
+        let body = session.isEvening ? EveningSession.notificationBody
+            : ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes,
+                                          isPlainTimer: session.isPlainTimer)
         return ReminderRequest(
             id: ReminderKind.sessionEndIdentifier(for: session.id), kind: kind, fireDate: session.plannedEnd,
-            calendar: input.calendar,
-            title: session.isPlainTimer ? ReminderCopy.timerDoneTitle : ReminderCopy.sessionDoneTitle,
-            body: ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes,
-                                              isPlainTimer: session.isPlainTimer),
+            calendar: input.calendar, title: title, body: body,
             threadID: kind.threadID, interruption: .active, playsSound: true, isAbsolute: true
         )
     }

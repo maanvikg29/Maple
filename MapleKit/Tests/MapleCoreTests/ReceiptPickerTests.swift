@@ -91,6 +91,18 @@ struct ReceiptPickerTests {
         #expect(ReceiptPicker.pending([], seen: nil, now: now) == nil)
     }
 
+    @Test("An ended evening session is never the pending receipt: the morning has no receipt")
+    func noEveningReceipt() {
+        let day = FocusDay(at(2026, 10, 23, 10))
+        let study = day.session(minutes: 50)
+        day.at(at(2026, 10, 23, 22, 30))
+        let evening = day.session(minutes: 510, plan: FocusFixtures.plan(minutes: 510, endsAt: at(2026, 10, 24, 7)))
+        let sessions = day.ledger.sessions()
+        let morning = at(2026, 10, 24, 7, 5)
+        #expect(ReceiptPicker.pending(sessions, seen: study, now: morning) == nil)
+        #expect(ReceiptPicker.pending(sessions, seen: nil, now: morning)?.id != evening)
+    }
+
     @Test("A receipt waits until 24 hours after its session ended")
     func window() throws {
         let (day, _, second) = twoSessions()

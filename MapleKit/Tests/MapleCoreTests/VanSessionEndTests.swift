@@ -41,4 +41,18 @@ struct VanSessionEndTests {
         // Locked's 10-second hold isn't a van way out: straight to the receipt.
         #expect(PipMoment(after: .emergencyRelease) == nil)
     }
+
+    @Test("An evening session ends with the morning, with no moment for Pip, however it ended; a day session has one")
+    func noMomentAfterTheEvening() throws {
+        for reason in [EndReason.completed, .endedEarly] {
+            let day = FocusDay(at(2026, 10, 23, 22, 30))
+            let evening = day.session(minutes: 30, reason: reason,
+                                      plan: FocusFixtures.plan(minutes: 510, endsAt: at(2026, 10, 24, 7)))
+            let record = try #require(day.ledger.sessions().first { $0.id == evening })
+            #expect(PipMoment(after: record) == nil)
+        }
+        let day = FocusDay(at(2026, 10, 23, 14))
+        let study = day.session(minutes: 50)
+        #expect(PipMoment(after: try #require(day.ledger.sessions().first { $0.id == study })) == .walkBack)
+    }
 }

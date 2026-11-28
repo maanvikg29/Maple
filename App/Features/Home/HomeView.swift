@@ -59,7 +59,7 @@ struct HomeView: View {
                 if collection.context.features.syrupVan {
                     // The van is home (syrup van design §5.1). The sheets, covers and requests below stay this view's.
                     VanSceneView(
-                        now: now, streak: content.streak, prompt: vanPrompt(content.state.action),
+                        now: now, streak: content.streak, prompt: vanPrompt(content.state),
                         // Only time that counts is saved: as the tree home's numeral, once blocking is ready.
                         savedTodaySeconds: focus.map { $0.blocking == .ready ? $0.savedTodaySeconds : 0 } ?? 0,
                         // The van has no leaf types: no Herbarium, and the maple in the picture is only the picture.
@@ -318,9 +318,14 @@ struct HomeView: View {
 
     // MARK: Actions
 
-    /// The reveal or wind-down, which the tree home's capsule offered and the van's own button doesn't.
-    private func vanPrompt(_ action: NowState.Action?) -> VanHomeView.Prompt? {
-        guard let action, action.showsOnVan else { return nil }
+    /// The evening's prompt, from wind-down start until morning while no session runs
+    /// (`VanHomeModel.offersEveningSession`). It opens wind-down until the evening session's screens replace it.
+    private func vanPrompt(_ state: NowState) -> VanHomeView.Prompt? {
+        let sessions = focusStores?.sessions
+        guard VanHomeModel.offersEveningSession(
+            phase: state.phase, isSessionRunning: sessions?.running != nil, isSettled: sessions?.isLedgerReadable ?? false
+        ) else { return nil }
+        let action = state.action ?? .startWindDown
         return VanHomeView.Prompt(title: action.title) { perform(action) }
     }
 

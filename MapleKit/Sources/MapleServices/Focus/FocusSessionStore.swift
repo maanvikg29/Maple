@@ -31,9 +31,13 @@ public final class FocusSessionStore {
         public var from: StartSource
         /// The subject picked on the start screen (F2 Study record); nil for none.
         public var subject: UUID?
+        /// An evening session's end, tonight's wake time (`EveningSession.until`): the session runs until then, kept to
+        /// a minute–16 hours, and `minutes` is ignored. Nil for every other session.
+        public var until: Date?
 
         public init(
-            preset: FocusPreset, minutes: Int, appSet: AppSet?, plainTimer: Bool = false, from: StartSource, subject: UUID? = nil
+            preset: FocusPreset, minutes: Int, appSet: AppSet?, plainTimer: Bool = false, from: StartSource, subject: UUID? = nil,
+            until: Date? = nil
         ) {
             self.preset = preset
             self.minutes = minutes
@@ -41,6 +45,7 @@ public final class FocusSessionStore {
             self.plainTimer = plainTimer
             self.from = from
             self.subject = subject
+            self.until = until
         }
     }
 
@@ -165,7 +170,8 @@ public final class FocusSessionStore {
     public var reminderSession: ReminderPlan.RunningSession? {
         running.map {
             ReminderPlan.RunningSession(id: $0.id, plannedEnd: $0.plannedEnd, presetName: $0.plan.presetName,
-                                        plannedMinutes: $0.plan.plannedMinutes, isPlainTimer: $0.plan.kind == .plainTimer)
+                                        plannedMinutes: $0.plan.plannedMinutes, isPlainTimer: $0.plan.kind == .plainTimer,
+                                        isEvening: $0.plan.isEvening)
         }
     }
 
@@ -507,14 +513,23 @@ public final class FocusSessionStore {
         let context = collection.context
         let frozen = collection.snapshot.focusWindow(at: now, context: context)
         let blocks = !request.plainTimer && blocking.capability.canBlock && request.appSet != nil
-        let minutes = DialLayout.stepped(request.minutes, by: 0)
+        let seconds: Int
+        let endsAt: Date?
+        if let until = request.until {
+            let wanted = min(max(until.timeIntervalSince(now), 60), EveningSession.longest)
+            seconds = plannedSecondsOverride ?? Int(wanted.rounded())
+            endsAt = now.addingTimeInterval(TimeInterval(seconds))
+        } else {
+            seconds = plannedSecondsOverride ?? DialLayout.stepped(request.minutes, by: 0) * 60
+            endsAt = nil
+        }
         let plan = FocusPlan(
-            presetID: request.preset.id, presetName: request.preset.name, verb: request.preset.verb, plannedSeconds: plannedSecondsOverride ?? minutes * 60,
+            presetID: request.preset.id, presetName: request.preset.name, verb: request.preset.verb, plannedSeconds: seconds,
             breakSeconds: request.preset.hasBreak ? FocusPreset.breakSeconds : 0, strictness: request.preset.strictness(on: frozen.day),
             kind: blocks ? .blocking : .plainTimer, appSetID: blocks ? request.appSet?.id : nil,
             selection: blocks ? request.appSet?.summary : nil, startedFrom: request.from, mapleDay: frozen.day.description,
             window: frozen.window, zone: context.calendar.timeZone.identifier, appBuild: appBuild, rulesVersion: FocusRules.version,
-            subjectID: request.subject
+            subjectID: request.subject, endsAt: endsAt
         )
         let id = UUID()
         if blocks, let appSet = request.appSet {

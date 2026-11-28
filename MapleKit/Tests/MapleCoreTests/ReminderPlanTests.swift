@@ -90,6 +90,16 @@ struct FocusReminderTests {
         #expect(timer.body == "50 minutes")
     }
 
+    @Test("An evening session's end says good morning: the apps are open again")
+    func eveningEnd() throws {
+        var running = session(endingAt: at(2026, 10, 13, 7))
+        running.isEvening = true
+        let end = try #require(plan(now: at(2026, 10, 12, 22, 30), running: running).of(.sessionEnd).first)
+        #expect(end.fireDate == at(2026, 10, 13, 7))
+        #expect(end.title == "Good morning")
+        #expect(end.body == "Your apps are open again.")
+    }
+
     @Test("A session's end is named by its id, and the name gives the id back, so a tap opens its receipt")
     func sessionEndIdentifier() {
         let id = FocusFixtures.session

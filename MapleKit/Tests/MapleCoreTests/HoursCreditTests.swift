@@ -19,6 +19,24 @@ struct HoursCreditTests {
         #expect(credit.stretches.allSatisfy { $0.counted })
     }
 
+    @Test("An evening session saves no time, finishes nothing and adds no streak day, even after a killed app reopens past wake")
+    func eveningCountsNothing() throws {
+        // A blocking evening plan from 22:30 to 07:00 whose app was killed: no end event, credited at 09:00.
+        let window = AwakeWindow(start: at(2026, 10, 23, 7), end: at(2026, 10, 23, 23), windDown: at(2026, 10, 23, 22, 15))
+        let plan = FocusFixtures.plan(minutes: 510, window: window, endsAt: at(2026, 10, 24, 7))
+        let day = FocusDay(at(2026, 10, 23, 22, 30))
+        let id = day.session(minutes: 60, reason: nil, plan: plan)
+        let running = try #require(day.ledger.sessions().first { $0.id == id })
+        #expect(running.plan.isEvening && running.plan.canCount)
+        #expect(HoursCredit.provisionalSeconds(for: running, now: at(2026, 10, 23, 22, 50), roomLeftToday: 6 * 3600) == 0)
+
+        let credits = day.credits(now: at(2026, 10, 24, 9))
+        #expect(!credits.contains { $0.id == id })
+        var book = FocusBook()
+        book.record(credits)
+        #expect(book.days.isEmpty)
+    }
+
     @Test("3,600 seconds is an hour; 3,599 isn't")
     func hourBoundary() throws {
         let full = FocusDay(at(2026, 10, 23, 9))

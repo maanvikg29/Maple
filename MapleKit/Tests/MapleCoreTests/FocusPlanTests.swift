@@ -4,6 +4,18 @@ import Testing
 
 @Suite("Focus plans")
 struct FocusPlanTests {
+    @Test("An evening plan carries its end through JSON; a plan written before evening sessions has none")
+    func eveningRoundTrip() throws {
+        var plan = FocusFixtures.plan(minutes: 50)
+        #expect(try JSONDecoder().decode(FocusPlan.self, from: JSONEncoder().encode(plan)).endsAt == nil)
+        #expect(!plan.isEvening)
+        plan.endsAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let back = try JSONDecoder().decode(FocusPlan.self, from: JSONEncoder().encode(plan))
+        #expect(back.endsAt == plan.endsAt && back.isEvening)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FocusFixtures.plan(minutes: 50))) as? [String: Any]
+        #expect(json?["endsAt"] == nil)
+    }
+
     @Test("Block these: any app, site or category qualifies; an empty list doesn't (R3, F1-14)")
     func blockThese() {
         #expect(SelectionSummary(mode: .blockThese, apps: 1, sites: 0, categories: 0).qualifies)
