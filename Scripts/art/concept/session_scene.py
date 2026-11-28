@@ -13,6 +13,7 @@ Layers, so clouds can drift between the sky and the maple:
 - `VanTreeCloud0…2`: clouds, drawn here, which the app moves.
 - `VanTreeMaple`: the concept's maple with its sky taken out and its painted mid-air leaves gone (they swing and fall
   at home; here the app's own leaves fall), its trunk carried down to the meadow.
+- `VanTreePipRest`: Pip with nothing in his paws, his far arm hanging at his side (on the grass after a tumble).
 - `VanTreeBasketBack`, `VanTreeBasketFront`, `VanTreeBasket`, `VanTreePip`: Pip's woven wicker basket ("make the
   bucket from classic woven wicker"), in Pip's square, behind and in front of the leaves heaped in it, whole, and in
   his paw.
@@ -464,6 +465,61 @@ def heap_onto(sprite, leaves, count=len(HEAP)):
         sprite.alpha_composite(small, (round(x - x0 - small.width / 2), round(y - y0 - small.height / 2)))
 
 
+def grow(mask, px):
+    """A mask grown by about `px` pixels each way."""
+    image = Image.fromarray(mask.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(2 * px + 1))
+    return np.asarray(image) > 0
+
+
+def pip_resting(alone):
+    """Pip with nothing in his paws: his far arm, which reaches out for the pail's handle in the concept picture,
+    hangs at his side instead, its paw resting on his belly, as his near arm does (the owner, 28 Nov 2026: "why is
+    pip's left hand always out make him more natural"). The rest of him is the concept's own pixels.
+
+    The concept draws his body's outline under the reaching arm, so the arm comes away whole: its inside is the patch
+    of fur the outline closes off, and its own outline is the dark line round that patch that isn't the body's."""
+    a = np.asarray(alone).astype(np.int32)
+    alpha = a[..., 3]
+    luma = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
+    dark = (luma < 110) & (alpha > 0)
+    lab = art.label(~dark & (alpha > 128))
+    arm = lab == lab[268, 425]
+    assert 1500 < arm.sum() < 6000, arm.sum()
+    # Everything of him that stays: every other patch inside his outline, and the lines round them.
+    others = (lab > 0) & ~arm & (alpha > 128)
+    keep = grow(others, 7)
+    gone = arm | (grow(arm, 10) & ~keep)
+    out = np.asarray(alone).copy()
+    out[gone] = 0
+    # Any scrap of the arm's outline left on its own goes too: Pip is one piece.
+    pieces = art.label(out[..., 3] > 0)
+    sizes = np.bincount(pieces.ravel())
+    sizes[0] = 0
+    out[pieces != sizes.argmax()] = 0
+    resting = Image.fromarray(out)
+
+    # The far arm hanging at his side, drawn in his own fur and line.
+    fur = tuple(int(v) for v in np.median(a[380:420, 170:210, :3].reshape(-1, 3), axis=0))
+    ink = art.Ink(resting.size, k=4)
+    outer = art.curve([(387, 257), (404, 268), (416, 288), (419, 310), (414, 328), (403, 338), (390, 338)], 10)
+    inner = art.curve([(390, 338), (385, 324), (383, 303), (384, 280), (387, 257)], 10)
+    ink.fill(outer + inner, fur)
+    ink.line(outer, LINE, 5.5)
+    ink.line(inner[: len(inner) * 3 // 4], LINE, 4.5)
+    # Two little fingers, as on his near paw.
+    ink.line([(395, 336), (398, 328)], LINE, 2.8)
+    ink.line([(404, 334), (407, 326)], LINE, 2.8)
+    ink.onto(resting)
+    # Where the new arm meets his shoulder, any see-through gap left inside him (a hole that doesn't reach the open
+    # air round him) becomes fur.
+    r = np.asarray(resting).copy()
+    clear = art.label(r[..., 3] < 200)
+    edge = set(np.unique(np.concatenate([clear[0], clear[-1], clear[:, 0], clear[:, -1]]))) - {0}
+    holes = (clear > 0) & ~np.isin(clear, list(edge))
+    r[holes] = fur + (255,)
+    return Image.fromarray(r)
+
+
 def main():
     van = Image.open(art.CONCEPTS / "syrup-van.jpg").convert("RGB")
     ground, leaves = backdrop(van)
@@ -482,6 +538,7 @@ def main():
     pip = whole.copy()
     pip.alpha_composite(art.pip_alone())
     art.imageset("VanTreePip", "pip-basket.png", pip)
+    art.imageset("VanTreePipRest", "pip-rest.png", pip_resting(art.pip_alone()))
     if len(sys.argv) > 1:
         out = pathlib.Path(sys.argv[1])
         out.mkdir(parents=True, exist_ok=True)

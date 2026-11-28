@@ -166,4 +166,47 @@ struct ClockSettingTests {
         #expect(ClockSetting.angle(dx: 0, dy: 10) == 180)
         #expect(ClockSetting.angle(dx: -10, dy: 0) == 270)
     }
+
+    @Test("The slider under the clock runs from the shortest length at its left end to the longest at its right, in steps")
+    func slider() {
+        // The owner, 28 Nov 2026: "add a slider instead of a plus minus button for the timer".
+        var clock = ClockSetting(minutes: 50)
+        var moved = clock.slide(toFraction: 0)
+        #expect(moved)
+        #expect(clock.minutes == DialLayout.minimumMinutes)
+        #expect(clock.sliderFraction == 0)
+        moved = clock.slide(toFraction: 1)
+        #expect(moved)
+        #expect(clock.minutes == DialLayout.maximumMinutes)
+        #expect(clock.sliderFraction == 1)
+        clock.slide(toFraction: 0.5)
+        #expect(clock.minutes == 100)
+        #expect(clock.sliderFraction == 0.5)
+        // Always a whole step, wherever the finger is.
+        for step in 0 ... 200 {
+            clock.slide(toFraction: Double(step) / 200)
+            #expect(clock.minutes % DialLayout.stepMinutes == 0)
+            #expect((DialLayout.minimumMinutes ... DialLayout.maximumMinutes).contains(clock.minutes))
+        }
+        // Past the ends it stays at the ends; a finger that hasn't moved a step changes nothing.
+        clock.slide(toFraction: -3)
+        #expect(clock.minutes == DialLayout.minimumMinutes)
+        moved = clock.slide(toFraction: -1)
+        #expect(!moved)
+        clock.slide(toFraction: 9)
+        #expect(clock.minutes == DialLayout.maximumMinutes)
+        moved = clock.slide(toFraction: .nan)
+        #expect(!moved)
+        #expect(clock.minutes == DialLayout.maximumMinutes)
+    }
+
+    @Test("After the slider, the clock's hand turns on from where the slider left it")
+    func sliderThenTurn() {
+        var clock = ClockSetting(minutes: 50)
+        clock.slide(toFraction: 0.5)
+        #expect(clock.minutes == 100)
+        // 100 minutes has the long hand at 40; turning it to 45 adds five minutes, not an hour's worth of slack.
+        clock.turn(toAngle: 45 * 6)
+        #expect(clock.minutes == 105)
+    }
 }

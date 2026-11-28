@@ -41,14 +41,11 @@ struct ClockTimerView: View {
                         VanBackButton(title: "Van") { router.selectedTab = .home }
                         Spacer(minLength: 0)
                     }
-                    // The clock takes the whole width; minus and plus sit in the corners its circle leaves free.
-                    ZStack(alignment: .bottom) {
+                    // The clock takes the whole width, with the length's slider under it.
+                    VStack(spacing: 14) {
                         ClockFace(setting: $setting)
-                        HStack {
-                            stepButton("minus", label: "Five minutes less") { setting.nudge(-1) }
-                            Spacer(minLength: 0)
-                            stepButton("plus", label: "Five minutes more") { setting.nudge(1) }
-                        }
+                        VanLengthSlider(setting: $setting)
+                            .padding(.horizontal, 8)
                     }
                     .frame(maxWidth: 420)
                     options(preset: preset, blocking: blocking(appSet))
@@ -148,19 +145,6 @@ struct ClockTimerView: View {
                 Image(systemName: "chevron.forward").font(.footnote.weight(.bold)).opacity(0.5)
             }
         }
-    }
-
-    private func stepButton(_ image: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            // A fixed size: the button is a picture beside the clock, and the clock doesn't grow with the text.
-            Image(systemName: image)
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
-                .foregroundStyle(VanPalette.outline)
-                .frame(width: 44, height: 44)
-                .vanInked(.ellipse, fill: VanPalette.cream)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     private func start(preset: FocusPreset, appSet: AppSet?) {

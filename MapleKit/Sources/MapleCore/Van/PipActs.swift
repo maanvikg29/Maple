@@ -19,9 +19,13 @@ public enum PipAct: String, CaseIterable, Sendable {
     case dance
     /// He rakes the fallen leaves into a pile.
     case rake
+    /// He hops out onto the grass and walks about it, stopping to look round.
+    case stroll
+    /// He walks along the van's floor to the cat, and back.
+    case potter
 
     /// The ones he does by himself, now and then. The hop and the dance wait for their cue.
-    public static let unprompted: [PipAct] = [.juggle, .leafJump, .nap, .basket, .ladleTwirl, .rake]
+    public static let unprompted: [PipAct] = [.juggle, .leafJump, .nap, .basket, .ladleTwirl, .rake, .stroll, .potter]
 
     public var seconds: Double {
         switch self {
@@ -33,6 +37,8 @@ public enum PipAct: String, CaseIterable, Sendable {
         case .ladleTwirl: 2.8
         case .dance: 3.4
         case .rake: 8.4
+        case .stroll: Self.strollWalk.end + 1.15
+        case .potter: Self.potterWalk.end + 0.25
         }
     }
 
@@ -52,6 +58,8 @@ public enum PipAct: String, CaseIterable, Sendable {
         case .ladleTwirl: return Self.ladleTwirl(time)
         case .dance: return Self.dance(time, seconds: seconds)
         case .rake: return Self.rake(time)
+        case .stroll: return Self.stroll(time)
+        case .potter: return Self.potter(time)
         }
     }
 }
@@ -423,5 +431,134 @@ extension PipAct {
             ))
         }
         return PipScene(pose: pose, props: props, inBasket: isInside)
+    }
+}
+
+// MARK: - Walking
+
+/// A walk on foot: from one spot to the next at a steady pace, with pauses where he stands and looks about. Pure.
+private struct Walk {
+    /// Where he goes, in order, and how long he stops at each before going on.
+    let stops: [(spot: Spot, pause: Double)]
+    /// When the walk begins, in the act's seconds.
+    let start: Double
+    /// Picture pixels a second.
+    let pace = 115.0
+    /// Seconds a step.
+    let step = 0.42
+
+    /// When each leg begins and ends, and its pause after.
+    private var legs: [(from: Spot, to: Spot, begin: Double, end: Double, pauseEnd: Double)] {
+        var out: [(from: Spot, to: Spot, begin: Double, end: Double, pauseEnd: Double)] = []
+        var t = start
+        for index in 1 ..< stops.count {
+            let from = stops[index - 1].spot
+            let to = stops[index].spot
+            let seconds = hypot(to.x - from.x, to.y - from.y) / pace
+            out.append((from, to, t, t + seconds, t + seconds + stops[index].pause))
+            t += seconds + stops[index].pause
+        }
+        return out
+    }
+
+    var end: Double { legs.last?.pauseEnd ?? start }
+
+    /// Where he is at `t`, and whether he is mid-stride; between legs he stands at a stop.
+    func pose(at t: Double) -> PipHomePose {
+        let all = legs
+        var pose = PipHomePose(x: stops[0].spot.x, y: stops[0].spot.y)
+        var facesLeft = false
+        for leg in all {
+            facesLeft = leg.to.x < leg.from.x
+            if t < leg.begin { break }
+            if t < leg.end {
+                let u = (t - leg.begin) / (leg.end - leg.begin)
+                pose.x = mix(leg.from.x, leg.to.x, u)
+                pose.y = mix(leg.from.y, leg.to.y, u)
+                pose.facesLeft = facesLeft
+                // Each step: up off one foot and down on the other, rocking a little to that side.
+                let strides = (t - leg.begin) / step
+                let within = frac(strides)
+                let side = Int(strides.rounded(.down)).isMultiple(of: 2) ? 1.0 : -1.0
+                // Into and out of the walk gently.
+                let steady = ease(part(t, leg.begin, leg.begin + 0.2)) * (1 - ease(part(t, leg.end - 0.2, leg.end)))
+                pose.lift = 7 * steady * bump(within)
+                pose.turn = 0.05 * steady * side * bump(within)
+                pose.stretchY = 1 + 0.02 * steady * bump(within)
+                pose.stretchX = 1 - 0.012 * steady * bump(within)
+                return pose
+            }
+            pose.x = leg.to.x
+            pose.y = leg.to.y
+            pose.facesLeft = facesLeft
+        }
+        return pose
+    }
+}
+
+extension PipAct {
+    // MARK: Stroll
+
+    /// Out on the grass, right of the bench and the doormat: along under the van's side, back down towards the edge of
+    /// the green, and to where he came down.
+    fileprivate static let strollWalk = Walk(
+        stops: [((PipHome.grassX, PipHome.grassY), 0), ((1715, 1780), 1.3), ((1610, 1872), 1.0), ((PipHome.grassX, PipHome.grassY), 0.2)],
+        start: 1.15
+    )
+
+    private static func stroll(_ t: Double) -> PipScene {
+        let grass: Spot = (PipHome.grassX, PipHome.grassY)
+        let walk = strollWalk
+        var pose = PipHomePose.rest
+        switch t {
+        case ..<0.45:
+            pose.hop(from: stand, to: bench, part(t, 0, 0.45), height: 50)
+        case ..<0.95:
+            pose.hop(from: bench, to: grass, part(t, 0.45, 0.95), height: 60)
+        case ..<walk.start:
+            pose.x = grass.x
+            pose.y = grass.y
+            pose.squash(part(t, 0.95, walk.start), by: 0.06)
+        case ..<walk.end:
+            pose = walk.pose(at: t)
+            // Stopped, he looks round: a lean one way, then the other.
+            if pose.lift == 0, t > walk.start + 0.3 {
+                pose.turn += 0.05 * sin(2 * .pi * (t - walk.start) / 1.3)
+            }
+        case ..<(walk.end + 0.45):
+            pose.hop(from: grass, to: bench, part(t, walk.end, walk.end + 0.45), height: 60)
+            pose.facesLeft = true
+        case ..<(walk.end + 0.9):
+            pose.hop(from: bench, to: stand, part(t, walk.end + 0.45, walk.end + 0.9), height: 50)
+            pose.facesLeft = true
+        default:
+            pose.squash(part(t, walk.end + 0.9, walk.end + 1.1), by: 0.06)
+        }
+        return PipScene(pose: pose)
+    }
+
+    // MARK: Potter
+
+    /// Along the van's floor to the edge of the rug, where the cat sleeps, and home again.
+    fileprivate static let potterWalk = Walk(
+        stops: [(stand, 0), ((1092, 1636), 2.2), (stand, 0)],
+        start: 0.1
+    )
+
+    private static func potter(_ t: Double) -> PipScene {
+        let walk = potterWalk
+        var pose = walk.pose(at: t)
+        if t >= walk.end { pose = .rest }
+        var props: [PipProp] = []
+        // By the cat, a heart pops up over it.
+        let beside = walk.start + hypot(stand.x - 1092, stand.y - 1636) / walk.pace
+        let u = (t - beside - 0.3) / 1.6
+        if u > 0, u < 1 {
+            props.append(PipProp(
+                .heart, x: 905 + 5 * sin(6 * u), y: 1540 - 60 * (1 - (1 - u) * (1 - u)), turn: 0.1 * sin(5 * u),
+                size: 0.8 * min(1, u / 0.18), opacity: min(1, u / 0.15) * (1 - ease(part(u, 0.55, 1)))
+            ))
+        }
+        return PipScene(pose: pose, props: props)
     }
 }
