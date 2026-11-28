@@ -30,7 +30,8 @@ public enum PipHome {
 /// How Pip stands on home's picture at one moment. Pure.
 ///
 /// He is one picture: an act can move him, lift him, turn him, squash and stretch him, flip him and make him
-/// smaller, and can swing his tail and one ear, which are cut apart from him. Nothing here bends him.
+/// smaller, and can swing his tail and one ear and step his two feet, which are cut apart from him. Nothing here bends
+/// him.
 public struct PipHomePose: Sendable, Equatable {
     /// Where his feet are on the ground, in the picture's pixels.
     public var x: Double
@@ -54,6 +55,8 @@ public struct PipHomePose: Sendable, Equatable {
     public var asleep = false
     /// How much of his shadow shows: 1 on the ground, 0 when he is far off it or out of sight.
     public var shadow = 1.0
+    /// His feet, which are cut apart from him so they can step (`PipFeet`).
+    public var feet = PipFeet.Pair.still
 
     public init(x: Double, y: Double) {
         self.x = x
