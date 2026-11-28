@@ -3,7 +3,8 @@ import MapleCore
 import MapleDesign
 import MapleServices
 
-/// The schedule editor sheet (spec §8.1), opened by Settings' "Sleep schedule" row over the Profile sheet (F1 design §5.12).
+/// The "Evenings" editor sheet (spec §8.1), opened by Settings' "Evenings" row over the Profile sheet (F1 design §5.12):
+/// bedtime, wake-up and the wind-down length, which place wind-down, the evening session and the awake window.
 ///
 /// - At the top, a 36pt `SegmentedCapsule` chooses which nights the times below are for: "Every day" (one
 ///   schedule, every night), "Weekdays" or "Weekends". A quiet line under it names those nights from the member's
@@ -15,7 +16,7 @@ import MapleServices
 /// - Weekend times start as a copy of the weekday ones the first time Weekends is chosen. Saving on Every day saves
 ///   one schedule for every night (the weekend draft is kept until the sheet closes, so switching back restores it).
 /// - Save goes through `ScheduleStore.save(_:at:)`, which applies the schedule everywhere at once and from the next
-///   night for the ledger. The first save ever also plants the maple: it unlocks the First-steps leaf, which `onSave`
+///   night for the schedule history. The first save ever also plants the maple: it unlocks the First-steps leaf, which `onSave`
 ///   hands back for the reveal.
 struct ScheduleEditor: View {
     enum Field: Hashable {
@@ -160,7 +161,7 @@ struct ScheduleEditor: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: theme.spacing.sm) {
-            Text("Sleep schedule")
+            Text("Evenings")
                 .font(MapleFont.sectionTitle)
                 .foregroundStyle(theme.colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)

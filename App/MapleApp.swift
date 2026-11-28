@@ -15,7 +15,7 @@ struct MapleApp: App {
     @State private var settings: AppSettings
     /// The first run's screen, answers and schedule draft, so a stopped first run resumes on the same screen.
     @State private var onboarding = OnboardingStore.launch()
-    /// Maple's reminders (wind-down, a session's end and the study reminder), kept scheduled by `ReminderUpkeep`.
+    /// Maple's reminders (a session's end and the study reminder), kept scheduled by `ReminderUpkeep`.
     @State private var reminders = NotificationScheduler.launch()
     /// What a tapped notification asks Maple to show (`NotificationRouter`).
     @State private var notifications: NotificationRouter
@@ -40,7 +40,7 @@ struct MapleApp: App {
         _schedule = State(initialValue: stores.schedule)
         _shares = State(initialValue: stores.shares)
         clock = stores.clock
-        // Hemisphere, sleep goal and reveal sound (Profile › Settings). Seasons follow the chosen hemisphere from
+        // Hemisphere, reveal sound and reminders (Profile › Settings). Seasons follow the chosen hemisphere from
         // the first frame; a DEBUG -MapleDemoSeason override still wins.
         let settings = AppSettings.launch()
         settings.apply(to: stores.collection)
@@ -157,9 +157,6 @@ private struct ThemedRoot: View {
                 collection.systemTimeChanged()
             }
             .onChange(of: settings.resolvedHemisphere) {
-                settings.apply(to: collection)
-            }
-            .onChange(of: settings.sleepGoalMinutes) {
                 settings.apply(to: collection)
             }
     }

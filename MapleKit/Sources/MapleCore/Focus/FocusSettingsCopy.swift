@@ -23,7 +23,7 @@ public enum FocusSettingsCopy {
     }
 
     /// The schedule leaves no time in the Day phase every day.
-    public static let studyNoDaytime = "Your sleep schedule leaves no daytime for it."
+    public static let studyNoDaytime = "Your evenings leave no daytime for it."
 
     /// The line under the study reminder's switch, which never says more than the switch shows:
     /// - no daytime in the schedule: `studyNoDaytime`;

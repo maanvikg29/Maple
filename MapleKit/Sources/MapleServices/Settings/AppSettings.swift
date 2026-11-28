@@ -33,9 +33,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
 
     public var version: Int
     public var hemisphere: HemisphereChoice
-    /// The sleep need behind Full nights: asleep for at least this, less 30 minutes (rewards.json `full_nights`:
-    /// 7h 30m unless the member changes it, adjustable from 7 to 9 hours).
-    public var sleepGoalMinutes: Int
     /// A soft sound as a leaf opens. Off by default (spec §8.7).
     public var revealSound: Bool
     /// "Session done" at a session's planned end. On by default (F1-23).
@@ -52,14 +49,13 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
     public var plainTimerChosen: Bool
 
     public init(
-        hemisphere: HemisphereChoice = .automatic, sleepGoalMinutes: Int = AppSettings.defaultSleepGoalMinutes,
+        hemisphere: HemisphereChoice = .automatic,
         revealSound: Bool = false, sessionEndReminder: Bool = true,
         studyReminder: ClockTime? = nil, hasStartedFocus: Bool = false, lastReceiptSeen: UUID? = nil,
         plainTimerChosen: Bool = false
     ) {
         version = Self.currentVersion
         self.hemisphere = hemisphere
-        self.sleepGoalMinutes = AppSettings.validSleepGoal(sleepGoalMinutes)
         self.revealSound = revealSound
         self.sessionEndReminder = sessionEndReminder
         self.studyReminder = studyReminder
@@ -68,11 +64,11 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         self.plainTimerChosen = plainTimerChosen
     }
 
-    // MARK: Codable (tolerant: missing or unknown values take their defaults; an older file's "windDownReminder"
-    // and "morningLeafReminder" are ignored and go at the next save)
+    // MARK: Codable (tolerant: missing or unknown values take their defaults; an older file's "sleepGoalMinutes",
+    // "windDownReminder" and "morningLeafReminder" are ignored and go at the next save)
 
     private enum CodingKeys: String, CodingKey {
-        case version, hemisphere, sleepGoalMinutes, revealSound, sessionEndReminder, studyReminder
+        case version, hemisphere, revealSound, sessionEndReminder, studyReminder
         case hasStartedFocus, lastReceiptSeen, plainTimerChosen
     }
 
@@ -81,9 +77,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         hemisphere = (try? c.decodeIfPresent(String.self, forKey: .hemisphere)).flatMap(HemisphereChoice.init(rawValue:))
             ?? .automatic
-        sleepGoalMinutes = AppSettings.validSleepGoal(
-            (try? c.decodeIfPresent(Int.self, forKey: .sleepGoalMinutes)) ?? AppSettings.defaultSleepGoalMinutes
-        )
         revealSound = (try? c.decodeIfPresent(Bool.self, forKey: .revealSound)) ?? false
         sessionEndReminder = (try? c.decodeIfPresent(Bool.self, forKey: .sessionEndReminder)) ?? true
         studyReminder = try? c.decodeIfPresent(ClockTime.self, forKey: .studyReminder)
@@ -96,7 +89,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
         try c.encode(hemisphere, forKey: .hemisphere)
-        try c.encode(sleepGoalMinutes, forKey: .sleepGoalMinutes)
         try c.encode(revealSound, forKey: .revealSound)
         try c.encode(sessionEndReminder, forKey: .sessionEndReminder)
         try c.encodeIfPresent(studyReminder, forKey: .studyReminder)
@@ -106,7 +98,7 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
     }
 }
 
-/// The member's settings: hemisphere, sleep goal, the reveal sound, the reminders, and what Focus remembers about the
+/// The member's settings: hemisphere, the reveal sound, the reminders, and what Focus remembers about the
 /// member (the first start, the last receipt seen) (spec §8.7, F1 design §5.12). One instance for the app, injected
 /// with `.environment(_:)`; screens read it with `@Environment(AppSettings.self)` and assign to its properties, which
 /// saves at once.
@@ -115,15 +107,11 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
 /// @Environment(AppSettings.self) private var settings
 ///
 /// settings.revealSound          // the reveal plays its sound only when true
-/// settings.sleepGoalMinutes     // the sleep need: a Full night is at least this, less 30 minutes
 /// settings.apply(to: collection) // seasons follow the chosen hemisphere (MapleApp does this)
 /// ```
 @Observable
 public final class AppSettings {
     nonisolated public static let file = "settings.json"
-    nonisolated public static let defaultSleepGoalMinutes = CollectionContext.defaultSleepNeedMinutes
-    nonisolated public static let sleepGoalRange = (7 * 60)...(9 * 60)
-    nonisolated public static let sleepGoalStep = 30
 
     public private(set) var snapshot: SettingsSnapshot
     /// False while the settings file exists but can't be read yet (before the first unlock after a restart).
@@ -175,12 +163,6 @@ public final class AppSettings {
 
     /// What Automatic means on this device.
     public var regionHemisphere: Hemisphere { HemisphereChoice.automatic.resolved(regionCode: regionCode) }
-
-    /// Between 7 and 9 hours, in 30-minute steps; other values are clamped and rounded down to a step.
-    public var sleepGoalMinutes: Int {
-        get { snapshot.sleepGoalMinutes }
-        set { change { $0.sleepGoalMinutes = Self.validSleepGoal(newValue) } }
-    }
 
     public var revealSound: Bool {
         get { snapshot.revealSound }
@@ -238,31 +220,13 @@ public final class AppSettings {
         ReminderSettings(sessionEnd: sessionEndReminder, studyReminder: studyReminderTime)
     }
 
-    public var canIncreaseSleepGoal: Bool { sleepGoalMinutes < Self.sleepGoalRange.upperBound }
-    public var canDecreaseSleepGoal: Bool { sleepGoalMinutes > Self.sleepGoalRange.lowerBound }
-
-    public func increaseSleepGoal() {
-        sleepGoalMinutes += Self.sleepGoalStep
-    }
-
-    public func decreaseSleepGoal() {
-        sleepGoalMinutes -= Self.sleepGoalStep
-    }
-
-    /// Points the collection's seasons (the `\.season` environment and the tree) at the chosen hemisphere, and its
-    /// Full nights at the sleep goal. A DEBUG `-MapleDemoSeason` override still wins, because the collection checks
+    /// Points the collection's seasons (the `\.season` environment and the tree) at the chosen hemisphere. A DEBUG `-MapleDemoSeason` override still wins, because the collection checks
     /// it first.
     public func apply(to collection: CollectionStore) {
         var context = collection.context
         context.hemisphere = resolvedHemisphere
-        context.sleepNeedMinutes = sleepGoalMinutes
         guard context != collection.context else { return }
         collection.context = context
-    }
-
-    nonisolated static func validSleepGoal(_ minutes: Int) -> Int {
-        let clamped = min(max(minutes, sleepGoalRange.lowerBound), sleepGoalRange.upperBound)
-        return clamped - (clamped - sleepGoalRange.lowerBound) % sleepGoalStep
     }
 
     // MARK: Launch

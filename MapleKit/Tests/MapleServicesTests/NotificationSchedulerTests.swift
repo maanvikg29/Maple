@@ -293,7 +293,7 @@ struct ReminderSettingsTests {
     func olderFileWithMorningSwitch() throws {
         let old = #"{"version":1,"hemisphere":"northern","sleepGoalMinutes":450,"revealSound":false,"windDownReminder":false,"morningLeafReminder":true}"#
         let snapshot = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(old.utf8))
-        #expect(snapshot.sleepGoalMinutes == 450)
+        #expect(snapshot.hemisphere == .northern)
         let saved = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
         #expect(!saved.contains("morningLeaf"))
     }

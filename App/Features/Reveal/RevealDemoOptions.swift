@@ -21,7 +21,7 @@ enum RevealDemoOptions {
     /// every Focus screen (`simctl` has no Reduce Motion switch).
     static var reduceMotion: Bool { isDemoLaunch && UserDefaults.standard.bool(forKey: "MapleDemoReduceMotion") }
     /// `-MapleDemoOnboardingStep <step>`: opens onboarding on one screen (docs/debug-launch-arguments.md). The
-    /// setup screens: `wake`, `weekend`, `weekend:later`, `sleep`, `winddown`, `schedule`, `schedule:weekend`,
+    /// setup screens: `wake`, `weekend`, `weekend:later`, `schedule`, `schedule:weekend`,
     /// `health`, `notifications`. The end, past the schedule step (the default schedule is saved through
     /// `ScheduleStore`, in memory): `seed` holds the neutral bud, `sprout` lets it turn amber, `reveal` opens the
     /// Sugar maple (freeze it with `-MapleDemoRevealAt`), `placed` shows the grafted seedling and stays there.

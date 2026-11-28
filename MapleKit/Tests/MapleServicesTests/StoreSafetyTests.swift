@@ -226,7 +226,7 @@ struct StoreSafetyTests {
         JSONStorage<SavedSchedule>(.file(scheduleURL)).save(SavedSchedule(schedule: .everyNight(mine), savedAt: at(2026, 10, 1, 21)))
         let settingsURL = folder.appendingPathComponent(AppSettings.file)
         let settings = AppSettings(storage: JSONStorage(.file(settingsURL)), regionCode: "GB")
-        settings.sleepGoalMinutes = 8 * 60
+        settings.sessionEndReminder = false
         try lock(scheduleURL)
         try lock(settingsURL)
         defer { try? unlock(scheduleURL); try? unlock(settingsURL) }
@@ -242,8 +242,8 @@ struct StoreSafetyTests {
         #expect(schedules.reloadIfUnavailable())
         #expect(schedules.schedule == mine && collection.schedule == .everyNight(mine))
         #expect(lockedSettings.reloadIfUnavailable())
-        #expect(lockedSettings.sleepGoalMinutes == 8 * 60)
-        #expect(AppSettings(storage: JSONStorage(.file(settingsURL)), regionCode: "GB").sleepGoalMinutes == 8 * 60)
+        #expect(!lockedSettings.sessionEndReminder)
+        #expect(!AppSettings(storage: JSONStorage(.file(settingsURL)), regionCode: "GB").sessionEndReminder)
         #expect(!files(in: folder).contains { $0.contains("damaged") })
     }
 

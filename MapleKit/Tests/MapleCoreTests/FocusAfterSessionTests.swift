@@ -886,7 +886,7 @@ struct SavedTodayModelTests {
     @Test("How we count, in five lines, and the definition")
     func howWeCount() {
         #expect(SavedTodayModel.howWeCount == [
-            "Counts only while your chosen apps are locked.", "Sleep doesn't count.", "Unlocks don't count.", "Overlaps count once.",
+            "Counts only while your chosen apps are locked.", "Time after bedtime doesn't count.", "Unlocks don't count.", "Overlaps count once.",
             "Up to 6 hours count each day.",
         ])
         #expect(SavedTodayModel.definition == "Time your chosen apps stayed locked while you were awake.")

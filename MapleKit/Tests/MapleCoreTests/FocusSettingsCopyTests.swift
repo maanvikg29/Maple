@@ -19,7 +19,7 @@ struct FocusSettingsCopyTests {
         #expect(FocusSettingsCopy.studyOn(ClockTime(hour: 16), locale: enUS) == "At 4:00 PM, unless a session has already started that day.")
         #expect(FocusSettingsCopy.studyOutsideDay(ClockTime(hour: 21), window: window, locale: enGB)
             == "21:00 is outside your day now. Choose a time from 10:00 to 20:14.")
-        #expect(FocusSettingsCopy.studyNoDaytime == "Your sleep schedule leaves no daytime for it.")
+        #expect(FocusSettingsCopy.studyNoDaytime == "Your evenings leave no daytime for it.")
         #expect(FocusSettingsCopy.studyChangeTime == "Change time")
         #expect(FocusSettingsCopy.studyRange(window, locale: enGB) == "Any time from 10:00 to 20:14.")
         #expect(FocusSettingsCopy.studyRange(window, locale: enUS) == "Any time from 10:00 AM to 8:14 PM.")
@@ -43,8 +43,8 @@ struct FocusSettingsCopyTests {
         #expect(FocusSettingsCopy.studyDetail(ClockTime(hour: 21), window: window, isAllowed: false, locale: enGB)
             == "Once a day, at a time you choose.")
         // No daytime at all says why the switch can't turn on.
-        #expect(FocusSettingsCopy.studyDetail(nil, window: nil, isAllowed: true, locale: enGB) == "Your sleep schedule leaves no daytime for it.")
-        #expect(FocusSettingsCopy.studyDetail(four, window: nil, isAllowed: false, locale: enGB) == "Your sleep schedule leaves no daytime for it.")
+        #expect(FocusSettingsCopy.studyDetail(nil, window: nil, isAllowed: true, locale: enGB) == "Your evenings leave no daytime for it.")
+        #expect(FocusSettingsCopy.studyDetail(four, window: nil, isAllowed: false, locale: enGB) == "Your evenings leave no daytime for it.")
     }
 
     @Test("Calm: sentence case, no exclamation marks, nothing about leaves, streaks or missed days")

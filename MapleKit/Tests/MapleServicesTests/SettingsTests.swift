@@ -12,10 +12,6 @@ struct SettingsTests {
         let url = folder.appendingPathComponent(AppSettings.file)
         let settings = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
         #expect(settings.hemisphere == .automatic)
-        // rewards.json `full_nights`: a 7h 30m sleep need unless the member changes it.
-        #expect(settings.sleepGoalMinutes == 7 * 60 + 30)
-        #expect(settings.sleepGoalMinutes == AppSettings.defaultSleepGoalMinutes)
-        #expect(CollectionContext().sleepNeedMinutes == 7 * 60 + 30)
         #expect(!settings.revealSound)
         #expect(files(in: folder).isEmpty)
     }
@@ -25,13 +21,11 @@ struct SettingsTests {
         let url = try temporaryDirectory().appendingPathComponent(AppSettings.file)
         let settings = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
         settings.hemisphere = .southern
-        settings.sleepGoalMinutes = 8 * 60
         settings.revealSound = true
         #expect(FileManager.default.fileExists(atPath: url.path))
 
         let reloaded = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
         #expect(reloaded.hemisphere == .southern)
-        #expect(reloaded.sleepGoalMinutes == 8 * 60)
         #expect(reloaded.revealSound)
         #expect(reloaded.snapshot == settings.snapshot)
     }
@@ -54,41 +48,6 @@ struct SettingsTests {
         #expect(HemisphereChoice.automatic.resolved(regionCode: "nz") == .southern)
     }
 
-    @Test("The sleep goal stays between 7 and 9 hours, in 30-minute steps (rewards.json full_nights)")
-    func sleepGoal() {
-        let settings = AppSettings(storage: JSONStorage(.memory), regionCode: "GB")
-        settings.sleepGoalMinutes = 2 * 60
-        #expect(settings.sleepGoalMinutes == 7 * 60)
-        #expect(!settings.canDecreaseSleepGoal)
-        settings.decreaseSleepGoal()
-        #expect(settings.sleepGoalMinutes == 7 * 60)
-
-        settings.sleepGoalMinutes = 13 * 60
-        #expect(settings.sleepGoalMinutes == 9 * 60)
-        #expect(!settings.canIncreaseSleepGoal)
-        settings.increaseSleepGoal()
-        #expect(settings.sleepGoalMinutes == 9 * 60)
-
-        settings.sleepGoalMinutes = 7 * 60 + 40
-        #expect(settings.sleepGoalMinutes == 7 * 60 + 30)
-        settings.increaseSleepGoal()
-        #expect(settings.sleepGoalMinutes == 8 * 60)
-        #expect(settings.canIncreaseSleepGoal && settings.canDecreaseSleepGoal)
-        settings.decreaseSleepGoal()
-        settings.decreaseSleepGoal()
-        #expect(settings.sleepGoalMinutes == 7 * 60)
-        #expect(!settings.canDecreaseSleepGoal)
-    }
-
-    @Test("The sleep goal is the collection's sleep need, which judges Full nights")
-    func sleepGoalFeedsTheLedger() {
-        let collection = CollectionStore(storage: JSONStorage(.memory), context: testContext, now: at(2026, 10, 10, 12))
-        let settings = AppSettings(storage: JSONStorage(.memory), regionCode: "GB")
-        settings.sleepGoalMinutes = 9 * 60
-        settings.apply(to: collection)
-        #expect(collection.context.sleepNeedMinutes == 9 * 60)
-    }
-
     @Test("Older or hand-edited files decode with defaults and clamped values")
     func tolerantDecoding() throws {
         let decoder = JSONDecoder()
@@ -100,8 +59,9 @@ struct SettingsTests {
             from: Data(#"{"hemisphere":"equatorial","sleepGoalMinutes":30,"revealSound":true,"version":9}"#.utf8)
         )
         #expect(odd.hemisphere == .automatic)
-        #expect(odd.sleepGoalMinutes == 7 * 60)
         #expect(odd.revealSound)
+        // The sleep goal went with sleep (28 Nov 2026): an older file's value is ignored and goes at the next save.
+        #expect(!String(decoding: try JSONEncoder().encode(odd), as: UTF8.self).contains("sleepGoal"))
 
         let encoded = try JSONEncoder().encode(odd)
         #expect(try decoder.decode(SettingsSnapshot.self, from: encoded) == odd)

@@ -1,25 +1,20 @@
 import Foundation
 import MapleCore
 
-/// The words and numbers of the sleep schedule (Settings › Sleep schedule, its editor and onboarding) and of
+/// The words and numbers of the evenings (Settings › Evenings, its editor and onboarding) and of
 /// wind-down mode (spec §8.1), kept pure so they can be tested. Durations follow Home's style ("8h", "7h 30m",
 /// "38m"); clock times follow the locale ("23:00" or "11:00 PM").
 nonisolated public enum RestCopy {
     // MARK: Schedule
 
-    /// "8h in bed", "7h 30m in bed".
-    public static func inBed(_ schedule: SleepSchedule) -> String {
-        "\(HomeFormat.duration(minutes: schedule.minutesInBed)) in bed"
-    }
-
-    /// "Bed at 23:00, wake-up at 07:00": Settings' "Sleep schedule" row, for VoiceOver.
+    /// "Bed at 23:00, wake-up at 07:00": Settings' "Evenings" row, for VoiceOver.
     public static func spokenSchedule(_ schedule: SleepSchedule, locale: Locale) -> String {
         "Bed at \(HomeFormat.clock(schedule.bedtime, locale: locale)), wake-up at \(HomeFormat.clock(schedule.wake, locale: locale))"
     }
 
-    /// The editor's summary line: "Wind-down from 22:15 · 8h in bed".
+    /// The editor's summary line: "Wind-down from 22:15".
     public static func editorSummary(_ schedule: SleepSchedule, locale: Locale) -> String {
-        "Wind-down from \(HomeFormat.clock(schedule.windDownStart, locale: locale)) · \(inBed(schedule))"
+        "Wind-down from \(HomeFormat.clock(schedule.windDownStart, locale: locale))"
     }
 
     /// The wind-down choice as a segment title: "30m", "45m", "1h".
@@ -29,7 +24,7 @@ nonisolated public enum RestCopy {
 
     // MARK: Weekday and weekend nights
 
-    /// "23:00 → 07:00": Settings' "Sleep schedule" row.
+    /// "23:00 → 07:00": Settings' "Evenings" row.
     public static func span(_ schedule: SleepSchedule, locale: Locale) -> String {
         "\(HomeFormat.clock(schedule.bedtime, locale: locale)) → \(HomeFormat.clock(schedule.wake, locale: locale))"
     }

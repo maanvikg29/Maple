@@ -543,7 +543,7 @@ struct RarityExplainerTests {
         #expect(explainer.updated == nil)
         #expect(explainer.consent == "Your leaves are counted.")
         #expect(explainer.paragraphs.contains { $0.contains("Under 1%") })
-        #expect(explainer.paragraphs.contains("Only which leaves you hold is ever shared, never sleep, health or screen data."))
+        #expect(explainer.paragraphs.contains("Only which leaves you hold is ever shared, never your screen data."))
     }
 
     @Test("A stale value says when it was last updated")

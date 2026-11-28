@@ -79,10 +79,9 @@ struct OnboardingStoreTests {
         run.onboarding.go(to: .weekendWake)
         answers.weekendWake = ClockTime(hour: 8)
         run.onboarding.answers = answers
-        run.onboarding.go(to: .sleepNeed)
 
         run = launch(folder)
-        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .sleepNeed)
+        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .weekendWake)
         #expect(run.onboarding.answers.weekdayWake == ClockTime(hour: 6, minute: 30))
         #expect(run.onboarding.answers.weekendWake == ClockTime(hour: 8))
 
@@ -97,7 +96,7 @@ struct OnboardingStoreTests {
         #expect(run.onboarding.progress.scheduleDraft == nil)
         run.onboarding.setScheduleDraft(draft)
         answers = run.onboarding.answers
-        answers.sleepNeedMinutes = 480
+        answers.weekdayWake = ClockTime(hour: 6)
         run.onboarding.answers = answers
         #expect(run.onboarding.scheduleShown == answers.proposedSchedule)
         #expect(Set(files(in: folder)).isSuperset(of: [OnboardingStore.file]))
@@ -134,16 +133,16 @@ struct OnboardingStoreTests {
         let folder = try temporaryDirectory()
         let url = folder.appendingPathComponent(OnboardingStore.file)
         let first = OnboardingStore(storage: JSONStorage(.file(url)))
-        first.go(to: .windDown)
+        first.go(to: .schedule)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
 
         let locked = OnboardingStore(storage: JSONStorage(.file(url)))
         #expect(!locked.isAvailable)
         #expect(locked.progress == OnboardingProgress())
-        locked.go(to: .sleepNeed)
+        locked.go(to: .weekendWake)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
         #expect(locked.reloadIfUnavailable())
-        #expect(locked.progress.step == .windDown)
+        #expect(locked.progress.step == .schedule)
     }
 }

@@ -4,9 +4,9 @@ import Testing
 
 @Suite("Onboarding: questions, proposal and resuming")
 struct OnboardingTests {
-    @Test("The steps run questions, schedule, notifications, sprout; back only before the schedule is saved")
+    @Test("The steps run the two wake questions, the evenings, notifications, sprout; back only before the evenings are saved")
     func steps() {
-        #expect(OnboardingStep.setup == [.weekdayWake, .weekendWake, .sleepNeed, .windDown, .schedule, .notifications])
+        #expect(OnboardingStep.setup == [.weekdayWake, .weekendWake, .schedule, .notifications])
         var step = OnboardingStep.weekdayWake
         var order = [step]
         while step != .sprout {
@@ -16,36 +16,44 @@ struct OnboardingTests {
         #expect(order == OnboardingStep.allCases)
         #expect(OnboardingStep.weekdayWake.previous == nil)
         #expect(OnboardingStep.weekendWake.previous == .weekdayWake)
-        #expect(OnboardingStep.schedule.previous == .windDown)
+        #expect(OnboardingStep.weekendWake.next == .schedule)
+        #expect(OnboardingStep.schedule.previous == .weekendWake)
         #expect(OnboardingStep.notifications.previous == nil)
-        #expect(OnboardingStep.weekdayWake.progress == 1.0 / 6)
+        #expect(OnboardingStep.weekdayWake.progress == 1.0 / 4)
         #expect(OnboardingStep.notifications.progress == 1)
         #expect(OnboardingStep.sprout.progress == nil)
-        #expect(OnboardingStep.allCases.filter(\.isQuestion) == [.weekdayWake, .weekendWake, .sleepNeed, .windDown])
+        #expect(OnboardingStep.allCases.filter(\.isQuestion) == [.weekdayWake, .weekendWake])
     }
 
-    @Test("Bedtime is the wake time less the sleep need and 15 minutes to fall asleep, per variant")
+    @Test("A run saved on the sleep-need or wind-down question resumes at the evenings, answers kept")
+    func legacyQuestions() throws {
+        for raw in ["sleepNeed", "windDown"] {
+            let json = #"{"step":"\#(raw)","answers":{"weekdayWake":{"hour":6,"minute":30},"sleepNeedMinutes":510}}"#
+            let progress = try JSONDecoder().decode(OnboardingProgress.self, from: Data(json.utf8))
+            #expect(progress.step == .schedule)
+            #expect(progress.answers.weekdayWake == ClockTime(hour: 6, minute: 30))
+        }
+    }
+
+    @Test("The proposed phone-down time is 8 hours before the wake time, per variant")
     func proposal() {
         var answers = OnboardingAnswers()
         #expect(answers.weekdayWake == ClockTime(hour: 7))
-        #expect(answers.sleepNeedMinutes == 450)
         #expect(answers.windDownMinutes == 45)
-        #expect(answers.proposedSchedule == .everyNight(SleepSchedule(bedtime: ClockTime(hour: 23, minute: 15), wake: ClockTime(hour: 7), windDownMinutes: 45)))
+        #expect(answers.proposedSchedule == .everyNight(SleepSchedule(bedtime: ClockTime(hour: 23), wake: ClockTime(hour: 7), windDownMinutes: 45)))
         #expect(answers.suggestedWeekendWake == ClockTime(hour: 8))
 
         answers.weekendWake = ClockTime(hour: 9)
-        answers.sleepNeedMinutes = 480
         answers.windDownMinutes = 60
         let week = answers.proposedSchedule
-        #expect(week.weekday == SleepSchedule(bedtime: ClockTime(hour: 22, minute: 45), wake: ClockTime(hour: 7), windDownMinutes: 60))
-        // The weekend bedtime wraps past midnight.
-        #expect(week.weekend == SleepSchedule(bedtime: ClockTime(hour: 0, minute: 45), wake: ClockTime(hour: 9), windDownMinutes: 60))
+        #expect(week.weekday == SleepSchedule(bedtime: ClockTime(hour: 23), wake: ClockTime(hour: 7), windDownMinutes: 60))
+        // The weekend one wraps past midnight.
+        #expect(week.weekend == SleepSchedule(bedtime: ClockTime(hour: 1), wake: ClockTime(hour: 9), windDownMinutes: 60))
 
-        // An early riser with a long need goes to bed in the evening; a weekend "later" equal to weekdays is no split.
-        answers = OnboardingAnswers(weekdayWake: ClockTime(hour: 5, minute: 30), weekendWake: ClockTime(hour: 5, minute: 30), sleepNeedMinutes: 540, windDownMinutes: 30)
-        #expect(answers.proposedSchedule == .everyNight(SleepSchedule(bedtime: ClockTime(hour: 20, minute: 15), wake: ClockTime(hour: 5, minute: 30), windDownMinutes: 30)))
+        // An early riser puts the phone down in the evening; a weekend "later" equal to weekdays is no split.
+        answers = OnboardingAnswers(weekdayWake: ClockTime(hour: 5, minute: 30), weekendWake: ClockTime(hour: 5, minute: 30), windDownMinutes: 30)
+        #expect(answers.proposedSchedule == .everyNight(SleepSchedule(bedtime: ClockTime(hour: 21, minute: 30), wake: ClockTime(hour: 5, minute: 30), windDownMinutes: 30)))
         #expect(OnboardingAnswers(weekdayWake: ClockTime(hour: 23, minute: 30)).suggestedWeekendWake == ClockTime(hour: 0, minute: 30))
-        #expect(OnboardingAnswers.sleepNeedChoices.map { HomeFormat.duration(minutes: $0) } == ["7h", "7h 30m", "8h", "8h 30m", "9h"])
     }
 
     @Test("A relaunch resumes on the same question; once the schedule is saved it is never asked again")
@@ -56,8 +64,8 @@ struct OnboardingTests {
 
         var progress = OnboardingProgress()
         #expect(progress.resume(hasSavedSchedule: false, firstLeaf: nil) == .weekdayWake)
-        progress.step = .sleepNeed
-        #expect(progress.resume(hasSavedSchedule: false, firstLeaf: nil) == .sleepNeed)
+        progress.step = .weekendWake
+        #expect(progress.resume(hasSavedSchedule: false, firstLeaf: nil) == .weekendWake)
         progress.step = .schedule
         #expect(progress.resume(hasSavedSchedule: false, firstLeaf: nil) == .schedule)
         // A step past the schedule with no schedule on file asks for the schedule (the Sugar maple needs it).
@@ -65,7 +73,7 @@ struct OnboardingTests {
         #expect(progress.resume(hasSavedSchedule: false, firstLeaf: nil) == .schedule)
 
         // Saved: the questions and the schedule are done, whatever step the file names.
-        progress.step = .windDown
+        progress.step = .weekendWake
         #expect(progress.resume(hasSavedSchedule: true, firstLeaf: sugarMaple) == .notifications)
         #expect(progress.resume(hasSavedSchedule: true, firstLeaf: nil) == .notifications)
         #expect(progress.resume(hasSavedSchedule: false, firstLeaf: sugarMaple) == .notifications)
@@ -90,8 +98,8 @@ struct OnboardingTests {
     @Test("Progress survives a save; missing or unknown values take their defaults")
     func coding() throws {
         let progress = OnboardingProgress(
-            step: .sleepNeed,
-            answers: OnboardingAnswers(weekdayWake: ClockTime(hour: 6, minute: 45), weekendWake: ClockTime(hour: 8, minute: 30), sleepNeedMinutes: 510, windDownMinutes: 60),
+            step: .weekendWake,
+            answers: OnboardingAnswers(weekdayWake: ClockTime(hour: 6, minute: 45), weekendWake: ClockTime(hour: 8, minute: 30), windDownMinutes: 60),
             scheduleDraft: .standard, notificationsAnswered: true
         )
         let data = try JSONEncoder().encode(progress)

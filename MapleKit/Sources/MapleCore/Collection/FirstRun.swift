@@ -6,7 +6,7 @@ import Foundation
 /// sprout's bud, then "Place on your maple". Each step is saved as it happens, so a relaunch resumes from what the
 /// files say, never asks for the schedule twice and never awards the Sugar maple twice.
 public enum FirstRunStep: Sendable, Equatable {
-    /// Nothing saved yet: "Your sleep schedule".
+    /// Nothing saved yet: "Your evenings".
     case schedule
     /// The schedule was saved, but the app stopped before the first leaf was recorded (the two are separate
     /// files). Record it (idempotent: `ScheduleStore.resumeFirstRun(at:)`), then show the sprout.

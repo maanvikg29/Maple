@@ -5,9 +5,8 @@ import MapleServices
 
 /// The first run (spec §8.8, D12), full screen, and the only place the Seed stage is seen:
 ///
-/// 1. Four questions, one per screen (`OnboardingQuestionView`): the weekday wake, the weekend wake, the sleep need
-///    (which becomes Settings › Sleep goal) and the wind-down length.
-/// 2. "Your sleep schedule", opening on the schedule proposed from the answers. Saving it through `ScheduleStore`
+/// 1. Two questions, one per screen (`OnboardingQuestionView`): the weekday wake and the weekend wake.
+/// 2. "Your evenings", opening on the times proposed from the answers. Saving it through `ScheduleStore`
 ///    earns the First-steps leaf (the Sugar maple).
 /// 3. The reminders primer (`OnboardingNotificationsStep`, skipped once iOS has been asked).
 /// 4. The scene with the 44 pt sprout and its neutral bud on the hill; the bud turns amber. "Your maple",
@@ -41,7 +40,6 @@ private struct PlantYourMapleScreen: View {
     @Environment(CollectionStore.self) private var collection
     @Environment(ScheduleStore.self) private var schedule
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(AppSettings.self) private var settings
     @Environment(LeafShareStore.self) private var shares
     @Environment(\.mapleClock) private var clock
     @Environment(\.theme) private var theme
@@ -121,7 +119,7 @@ private struct PlantYourMapleScreen: View {
     @ViewBuilder
     private func setup(_ current: OnboardingStep) -> some View {
         switch current {
-        case .weekdayWake, .weekendWake, .sleepNeed, .windDown:
+        case .weekdayWake, .weekendWake:
             OnboardingQuestionView(
                 step: current, onBack: current.previous.map { previous in { go(to: previous) } },
                 onContinue: { go(to: current.next) }
@@ -130,7 +128,7 @@ private struct PlantYourMapleScreen: View {
             SleepScheduleStep(
                 proposal: onboarding.answers.proposedSchedule, start: onboarding.scheduleShown,
                 onChange: { onboarding.setScheduleDraft($0) },
-                onBack: { go(to: .windDown) },
+                onBack: { go(to: .weekendWake) },
                 onSave: save
             )
         case .notifications:
@@ -153,8 +151,6 @@ private struct PlantYourMapleScreen: View {
 
     private func save(_ newSchedule: WeeklySleepSchedule) {
         let now = clock.now()
-        // The sleep need answer is the sleep goal behind Full nights (rewards.json `full_nights`).
-        settings.sleepGoalMinutes = onboarding.answers.sleepNeedMinutes
         schedule.save(newSchedule, at: now)
         // Saving the first schedule earns the Sugar maple; `resumeFirstRun` repairs a save that didn't record it.
         guard schedule.resumeFirstRun(at: now) == .sprout else { return onFinish() }
@@ -338,10 +334,6 @@ private struct PlantYourMapleScreen: View {
             if demo == "weekend:later" { answers.weekendWake = answers.suggestedWeekendWake }
             onboarding.answers = answers
             onboarding.go(to: .weekendWake)
-        case "sleep":
-            onboarding.go(to: .sleepNeed)
-        case "winddown":
-            onboarding.go(to: .windDown)
         case "schedule", "schedule:weekend":
             if demo == "schedule:weekend" { answers.weekendWake = ClockTime(hour: 9) }
             onboarding.answers = answers
@@ -400,7 +392,7 @@ private struct PlantYourMapleScreen: View {
         Task {
             while step == .setup, let current = setupStep, current != .sprout {
                 switch current {
-                case .weekdayWake, .weekendWake, .sleepNeed, .windDown:
+                case .weekdayWake, .weekendWake:
                     try? await Task.sleep(for: .seconds(pause))
                     if setupStep == current { go(to: current.next) }
                 case .schedule:

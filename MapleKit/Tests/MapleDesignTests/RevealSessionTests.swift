@@ -206,7 +206,7 @@ struct RevealSessionTests {
     @Test("The consent sheet asks the spec's question, with no exclamation and no blame")
     func consentCopy() {
         #expect(RarityConsentView.title == "Help show how rare each leaf is?")
-        #expect(RarityConsentView.message.hasSuffix("No account, no device ID, no health data."))
+        #expect(RarityConsentView.message.hasSuffix("No account, no device ID."))
         #expect(!RarityConsentView.message.contains("!"))
     }
 }

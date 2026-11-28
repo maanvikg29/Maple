@@ -14,20 +14,14 @@ public struct CollectionContext: Sendable, Equatable {
     public var hemisphere: Hemisphere
     /// DEBUG `-MapleDemoSeason`: the tree shows this season instead of the real one.
     public var seasonOverride: Season?
-    /// The member's sleep need (Settings › Sleep goal): a full night is at least this − 30 minutes asleep.
-    public var sleepNeedMinutes: Int
     /// What this build can do about blocking (`MapleBuild`). A free build's Screen Time leaves are "not in this build".
     public var blocking: BlockingCapability
-
-    /// 7h 30m, until the member changes it (rewards.json `full_nights`, which supersedes spec §5.1's 7h;
-    /// `AppSettings.defaultSleepGoalMinutes`).
-    public static let defaultSleepNeedMinutes = 7 * 60 + 30
 
     /// - Parameter permissions: What the member has granted. Empty by default: nothing is granted until it really is.
     public init(
         schedule: WeeklySleepSchedule = .standard, permissions: GrantedPermissions = [], features: ShippedFeatures = .current,
         calendar: Calendar = .autoupdatingCurrent, hemisphere: Hemisphere = .current, seasonOverride: Season? = nil,
-        sleepNeedMinutes: Int = CollectionContext.defaultSleepNeedMinutes, blocking: BlockingCapability = .screenTime
+        blocking: BlockingCapability = .screenTime
     ) {
         self.schedule = schedule
         self.permissions = permissions
@@ -35,7 +29,6 @@ public struct CollectionContext: Sendable, Equatable {
         self.calendar = calendar
         self.hemisphere = hemisphere
         self.seasonOverride = seasonOverride
-        self.sleepNeedMinutes = sleepNeedMinutes
         self.blocking = blocking
     }
 }
