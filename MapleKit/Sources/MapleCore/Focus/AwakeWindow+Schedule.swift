@@ -8,7 +8,7 @@ extension AwakeWindow {
     /// One Maple day's awake window: from 60 minutes before last night's wake (moved later when that night was under
     /// 6 hours) to tonight's bedtime.
     /// - Parameter schedule: The weekly schedule that judges each night, named by its evening (the one in force at
-    ///   18:00 that evening, `NightLedger.schedule(for:current:)`).
+    ///   18:00 that evening, `ScheduleHistory.schedule(for:current:)`).
     public static func window(for day: LocalDay, schedule: (LocalDay) -> WeeklySleepSchedule, calendar: Calendar) -> AwakeWindow {
         let lastNight = day.adding(days: -1, calendar: calendar)
         let previous = schedule(lastNight).times(forNight: lastNight, calendar: calendar)

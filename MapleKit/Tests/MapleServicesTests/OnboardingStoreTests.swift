@@ -52,8 +52,8 @@ struct OnboardingStoreTests {
         #expect(schedules.save(week, at: at(2026, 10, 9, 21)).isEmpty)
         #expect(collection.snapshot.unlocks.map(\.speciesID) == ["saccharum"])
         // Friday night began under the weekly schedule; the two edits at 20:00 and 21:00 that evening are kept.
-        #expect(collection.snapshot.nights.pastSchedules.map(\.through) == [LocalDay(year: 2026, month: 10, day: 9), LocalDay(year: 2026, month: 10, day: 9)])
-        #expect(collection.snapshot.nights.times(for: LocalDay(year: 2026, month: 10, day: 9), current: collection.schedule, calendar: utc).bedtime
+        #expect(collection.snapshot.scheduleHistory.pastSchedules.map(\.through) == [LocalDay(year: 2026, month: 10, day: 9), LocalDay(year: 2026, month: 10, day: 9)])
+        #expect(collection.snapshot.scheduleHistory.times(for: LocalDay(year: 2026, month: 10, day: 9), current: collection.schedule, calendar: utc).bedtime
             == at(2026, 10, 10, 0, 30))
         // Tonight's schedule follows the store's clock.
         schedules.clock = .fixed(at(2026, 10, 9, 22))
@@ -79,10 +79,9 @@ struct OnboardingStoreTests {
         run.onboarding.go(to: .weekendWake)
         answers.weekendWake = ClockTime(hour: 8)
         run.onboarding.answers = answers
-        run.onboarding.go(to: .sleepNeed)
 
         run = launch(folder)
-        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .sleepNeed)
+        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .weekendWake)
         #expect(run.onboarding.answers.weekdayWake == ClockTime(hour: 6, minute: 30))
         #expect(run.onboarding.answers.weekendWake == ClockTime(hour: 8))
 
@@ -97,7 +96,7 @@ struct OnboardingStoreTests {
         #expect(run.onboarding.progress.scheduleDraft == nil)
         run.onboarding.setScheduleDraft(draft)
         answers = run.onboarding.answers
-        answers.sleepNeedMinutes = 480
+        answers.weekdayWake = ClockTime(hour: 6)
         run.onboarding.answers = answers
         #expect(run.onboarding.scheduleShown == answers.proposedSchedule)
         #expect(Set(files(in: folder)).isSuperset(of: [OnboardingStore.file]))
@@ -109,17 +108,11 @@ struct OnboardingStoreTests {
         var run = launch(folder)
         run.onboarding.go(to: .schedule)
         run.stores.schedule.save(run.onboarding.scheduleShown, at: at(2026, 10, 1, 21, 30))
-        run.onboarding.go(to: .health)
-
-        // Killed on the Apple Health primer.
-        run = launch(folder)
-        #expect(run.stores.schedule.resumeFirstRun(at: at(2026, 10, 1, 21, 40)) == .sprout)
-        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .health)
-        run.onboarding.answered(.health)
-        #expect(run.onboarding.progress.step == .notifications)
+        run.onboarding.go(to: .notifications)
 
         // Killed on the notifications primer; even a file that still says "schedule" can't bring the schedule back.
         run = launch(folder)
+        #expect(run.stores.schedule.resumeFirstRun(at: at(2026, 10, 1, 21, 40)) == .sprout)
         #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .notifications)
         run.onboarding.answered(.notifications)
         run.onboarding.go(to: .schedule)
@@ -140,16 +133,16 @@ struct OnboardingStoreTests {
         let folder = try temporaryDirectory()
         let url = folder.appendingPathComponent(OnboardingStore.file)
         let first = OnboardingStore(storage: JSONStorage(.file(url)))
-        first.go(to: .windDown)
+        first.go(to: .schedule)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
 
         let locked = OnboardingStore(storage: JSONStorage(.file(url)))
         #expect(!locked.isAvailable)
         #expect(locked.progress == OnboardingProgress())
-        locked.go(to: .sleepNeed)
+        locked.go(to: .weekendWake)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
         #expect(locked.reloadIfUnavailable())
-        #expect(locked.progress.step == .windDown)
+        #expect(locked.progress.step == .schedule)
     }
 }

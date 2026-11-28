@@ -29,7 +29,7 @@ private struct HistoryFixture {
     @discardableResult
     mutating func add(
         day: Int, month: Int = 11, hour: Int = 10, minutes: Int = 50, ran: Int? = nil, ranSeconds: Int? = nil, plain: Bool = false,
-        subject: UUID? = nil, preset: String = "Study", hide: Bool = false, ended: Bool = true
+        subject: UUID? = nil, preset: String = "Study", hide: Bool = false, ended: Bool = true, evening: Bool = false
     ) -> UUID {
         let id = UUID(uuidString: "00000000-0000-4000-8000-\(String(format: "%012d", specs.count + 1))")!
         var plan = FocusFixtures.plan(
@@ -38,6 +38,8 @@ private struct HistoryFixture {
         )
         plan.subjectID = subject
         plan.presetName = preset
+        // An evening session: the zzz's, until the next morning's wake.
+        if evening { plan.endsAt = at(2026, month, day, hour).addingTimeInterval(TimeInterval(minutes * 60)) }
         let early = ran != nil || ranSeconds != nil
         specs.append(Spec(id: id, start: at(2026, month, day, hour), plan: plan, seconds: ranSeconds ?? (ran ?? minutes) * 60,
                           reason: ended ? (early ? .endedEarly : .completed) : nil, hide: hide))
@@ -128,6 +130,14 @@ struct StudyHistoryTests {
         let running = fixture.add(day: 10, hour: 15, ended: false)
         fixture.add(day: 10, hour: 17, ranSeconds: 20, plain: true, preset: "Quick")
         #expect(fixture.sessions(running: running).map(\.id) == [kept])
+    }
+
+    @Test("An evening session rests the apps and earns nothing, so History doesn't list it as time focused")
+    func eveningLeftOut() {
+        var fixture = HistoryFixture()
+        let study = fixture.add(day: 10, hour: 14)
+        fixture.add(day: 10, hour: 22, minutes: 510, preset: "Evening", evening: true)
+        #expect(fixture.sessions().map(\.id) == [study])
     }
 
     @Test("A session cut off without an end is listed up to its last confirmed moment")

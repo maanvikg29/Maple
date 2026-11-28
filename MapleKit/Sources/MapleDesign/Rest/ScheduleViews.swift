@@ -82,41 +82,6 @@ private struct ScheduleTimeFieldStyle: ButtonStyle {
     }
 }
 
-/// Wind-down mode's bedside clock (spec §8.1): the time in `heroNumeral` at 70%, and one quiet line under it
-/// ("38m until bed"). One VoiceOver element.
-public struct BedsideClock: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.locale) private var locale
-
-    private let time: ClockTime
-    private let line: String
-    private let spokenLine: String
-
-    /// - Parameters:
-    ///   - line: "38m until bed", or after Goodnight "Phone down at 23:04".
-    ///   - spokenLine: The line with full units for VoiceOver.
-    public init(time: ClockTime, line: String, spokenLine: String? = nil) {
-        self.time = time
-        self.line = line
-        self.spokenLine = spokenLine ?? line
-    }
-
-    public var body: some View {
-        VStack(spacing: theme.spacing.xxs) {
-            StatNumber(StatNumber.Part.clockParts(HomeFormat.clockParts(time, locale: locale)), size: .hero)
-                .opacity(0.7)
-            Text(line)
-                .font(MapleFont.callout)
-                .foregroundStyle(theme.colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
-        }
-        .mapleAnimation(theme.motion.gentle, value: line)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(HomeFormat.clock(time, locale: locale)). \(spokenLine)"))
-    }
-}
-
 fileprivate extension StatNumber.Part {
     /// Core's numeral parts ("11:00 PM") as `StatNumber` parts.
     static func clockParts(_ numeral: [NumeralPart]) -> [StatNumber.Part] {

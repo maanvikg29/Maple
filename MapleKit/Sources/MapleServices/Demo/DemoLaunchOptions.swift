@@ -24,7 +24,7 @@ nonisolated public struct DemoLaunchOptions: Sendable, Equatable {
     public var rarity = false
     /// `-MapleDemoFresh YES`: an empty collection with no saved schedule, as on first run.
     public var fresh = false
-    /// `-MapleDemoPermissions none|health|all`: granted permissions (demo collections default to `health`).
+    /// `-MapleDemoPermissions none|all`: granted permissions (`all` is Screen Time; demo collections default to `none`).
     public var permissions: GrantedPermissions?
     /// `-MapleDemoSchedule 00:30-08:30` (bedtime-wake, optionally `/60` wind-down minutes): the saved schedule,
     /// every night unless `weekendSchedule` is given too.
@@ -113,8 +113,7 @@ nonisolated public struct DemoLaunchOptions: Sendable, Equatable {
         fresh = flag("MapleDemoFresh")
         permissions = switch value("MapleDemoPermissions")?.lowercased() {
         case "none": []
-        case "health": [.appleHealth, .sleepTracker]
-        case "all": [.appleHealth, .sleepTracker, .screenTime]
+        case "all", "screentime": [.screenTime]
         default: nil
         }
         schedule = value("MapleDemoSchedule").flatMap(Self.schedule(from:))

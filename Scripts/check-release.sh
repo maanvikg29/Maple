@@ -14,11 +14,11 @@ xcodebuild build \
 APP="$DERIVED_DATA/Build/Products/Release-iphonesimulator/Maple.app"
 # The app and the Live Activity extension: each is its own binary, with its own copy of the package code it links.
 BINARIES=("$APP/Maple" "$APP/PlugIns/MapleWidgets.appex/MapleWidgets")
-# Bare `Demo` covers DemoLaunchOptions, DemoData, DemoPresenter, RevealDemoOptions, HealthDemoSeeding, HerbariumDemo,
+# Bare `Demo` covers DemoLaunchOptions, DemoData, DemoPresenter, RevealDemoOptions, HerbariumDemo,
 # ReminderDemo, SleepDemo, FocusDemo, FocusDemoPresenter and LiveActivityDemo. A bare `Preview` would also hit
 # SharePreview and similar real names, so the preview types are named. `LedgerInspect` covers LedgerInspection and
 # LedgerInspector; FakeAppPicker and PickerChoice are the DEBUG fake app picker's.
-FORBIDDEN='PreviewBlockingService|PreviewLeafShareProvider|RecordingLiveActivityController|HealthSleepSeeder|Demo|DesignSystemView|LedgerInspect|FakeAppPicker|PickerChoice'
+FORBIDDEN='PreviewBlockingService|PreviewLeafShareProvider|RecordingLiveActivityController|Demo|DesignSystemView|LedgerInspect|FakeAppPicker|PickerChoice'
 FOUND=""
 for BINARY in "${BINARIES[@]}"; do
   [[ -f "$BINARY" ]] || { echo "No binary at $BINARY" >&2; exit 2; }

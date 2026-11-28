@@ -1,4 +1,6 @@
 > Approved plan (2026-10-10). Source of truth for architecture and milestone scope. Update this file when a decision changes.
+>
+> **29 Nov 2026: Maple has no sleep feature.** Apple Health, the sleep import, the sleep ledger and wind-down mode are gone; the evening is a focus session that rests your apps until morning and earns nothing (`docs/superpowers/specs/2026-11-28-no-sleep-evening-session-design.md`, `decisions.md`). The sleep parts of the plan below are history.
 
 # Maple — iPhone App: Architecture, Project Structure & Milestone Plan
 
@@ -15,7 +17,7 @@ Greenfield build of **Maple**, an iPhone digital-wellbeing app. Users earn **map
 | Custom shield (ManagedSettingsUI) | ✅ | A title, subtitle, icon, colours and buttons only, not custom SwiftUI views (I'll confirm on a device). |
 | DeviceActivityReport extension | ✅ | **Can't write anything the app can read**: no App Group writes, no network. Last-Scroll numbers can only be displayed inside the extension. |
 | DeviceActivityMonitor extension | ✅ | Roughly a 6 MB memory limit, so no SwiftData or SwiftUI inside it. |
-| HealthKit (sleep, heart rate, mindful minutes, workouts) | ✅ | Works on free teams. Sleep data from the Watch arrives through the iPhone's Health store. |
+| HealthKit (sleep, heart rate, mindful minutes, workouts) | ✅ | Works on free teams. Not used: Maple dropped sleep on 2026-11-29. |
 | On-device AI (`SystemLanguageModel`) | ✅ on Apple Intelligence iPhones | Older iPhones need a rule-based fallback. |
 | `PrivateCloudComputeLanguageModel` (new in iOS 27) | ✅ | **Managed entitlement.** You must be in the Small Business Program and have under 2M downloads. Not possible on a free account. |
 | AlarmKit | ✅ | Plays at the system ringer volume, so gradual volume isn't possible with it. |
@@ -52,14 +54,14 @@ Greenfield build of **Maple**, an iPhone digital-wellbeing app. Users earn **map
     - `PrivateCloudAI`: optional, only when entitled.
     - `TemplateAI`: rule-based fallback.
     - All AI output carries a visible "AI-generated" label.
-- **App target**: one folder per feature under `App/Features/` (Home, Focus, Sleep, Herbarium, TreeView, Reveal, Onboarding, Health, Notifications, Profile, Settings, Privacy, LiveActivity, DesignSystem), with three tabs: Home · Focus · Herbarium. `Focus` holds the Focus tab's screens and sheets; `Sleep` holds wind-down mode, its bedside log and the schedule editor, which outlived the Rest tab (decisions.md, 2026-10-24); `LiveActivity` holds the ActivityKit controller. Views stay thin: their words and decisions come from MapleCore models.
+- **App target**: one folder per feature under `App/Features/` (Home, Van, Focus, Sleep, Herbarium, TreeView, Reveal, Onboarding, Permissions, Notifications, Profile, Settings, Privacy, LiveActivity, DesignSystem), with three tabs: Home · Focus · Herbarium (the van hides the tab bar). `Focus` holds the Focus tab's screens and sheets; `Van` the syrup van, including the evening session; `Sleep` only the Evenings editor, which outlived the Rest tab (decisions.md, 2026-10-24); `LiveActivity` holds the ActivityKit controller. Views stay thin: their words and decisions come from MapleCore models.
 - **MapleFocusCore** (F1) is pure, `Sendable` and nonisolated, with no resources, so the Screen Time extensions can link it alone: focus events and plans, time sources (the wall clock, the continuous clock and a hashed boot id), the ledger's merge and placement, `SessionRecord`, and the shield reconciler. MapleCore re-exports it.
 - **MapleStorage** (F1) is nonisolated: the App Group container, JSON-lines files and the ledger stores (`FileLedgerStore`, one file per writer per month; `MemoryLedgerStore`). MapleServices re-exports it.
 - **MapleActivity** (F1) is nonisolated and imports ActivityKit: the Live Activity's `FocusActivityAttributes` and the leaf's outline, `LeafSketch`. The app and the `MapleWidgets` extension link it, and the extension links nothing else from MapleKit, so every word and colour it draws arrives in the activity (MapleCore words them: `FocusActivityState.lines`).
 
 **Key data flows**
 - **Leaf earning:**
-  1. HealthKit import, monitor and shield-action events, and focus sessions feed the LeafEngine.
+  1. Monitor and shield-action events, and focus sessions, feed the LeafEngine (HealthKit import was removed on 2026-11-29).
   2. The engine awards leaves with **deterministic IDs** (`date|reason|source`), so re-running it or merging later CloudKit sync never duplicates leaves.
 - **"No scrolling after wind-down":**
   1. A DeviceActivity schedule covers the wind-down window, with a usage threshold (e.g. 5 min) on the chosen apps.
@@ -90,7 +92,7 @@ Maple/
 │  └─ Entitlements/          Maple-free.entitlements, Maple-paid.entitlements, one per extension
 ├─ App/                      "Maple" iPhone app target
 │  ├─ MapleApp.swift, RootView.swift, AppRouter.swift, DemoPresenter.swift (DEBUG)
-│  ├─ Features/{Home,Focus,Sleep,Herbarium,TreeView,Reveal,Onboarding,Health,Notifications,Profile,Settings,Privacy,LiveActivity,DesignSystem}/
+│  ├─ Features/{Home,Van,Focus,Sleep,Herbarium,TreeView,Reveal,Onboarding,Permissions,Notifications,Profile,Settings,Privacy,LiveActivity,DesignSystem}/
 │  └─ Resources/ (Assets.xcassets)
 ├─ Extensions/
 │  ├─ MapleWidgets/          F1: the Live Activity (Lock Screen and Dynamic Island), embedded in both tiers
@@ -100,13 +102,13 @@ Maple/
 ├─ docs/                     architecture.md (this plan), core-api.md, decisions.md, entitlements.md, debug-launch-arguments.md, design/
 └─ Scripts/                  build.sh, test.sh, check-release.sh, shoot.sh, shoot-activity.sh, snapshot.sh, generate-rewards.py
 ```
-- **Signing tiers.** `free` gives HealthKit and App Groups. `paid` adds Family Controls, iCloud/CloudKit and push. The Screen Time extensions are embedded **only in the paid tier**, so they don't use up your 10 free App IDs. The Simulator needs no signing at all.
+- **Signing tiers.** `free` gives App Groups (no HealthKit since 2026-11-29). `paid` adds Family Controls, iCloud/CloudKit and push. The Screen Time extensions are embedded **only in the paid tier**, so they don't use up your 10 free App IDs. The Simulator needs no signing at all.
 - **Project file.** I'll hand-write a minimal `project.pbxproj`, because no project generator is installed and downloading one needs your OK. I'll check it after every change with `xcodebuild -list` and real builds.
 
 ## 3. Milestones
 Each milestone ends with: unit tests pass, a clean build for the iPhone simulator, the app launched with screenshots, and a git commit. Before each milestone I post a short task list.
 
-**Done:** M0 Foundation and M1 Sleep loop (Home, Herbarium, the reveal, Profile, the sleep schedule, Apple Health sleep import and the wind-down reminder).
+**Done:** M0 Foundation and M1 Sleep loop (Home, Herbarium, the reveal, Profile, the sleep schedule, Apple Health sleep import and the wind-down reminder). The sleep parts were removed on 2026-11-29; the schedule stays as Settings' "Evenings".
 
 **Focus-first order** (`docs/superpowers/specs/2026-10-11-focus-hours-saved-design.md` §11). Each step gets its own implementation plan.
 
@@ -157,7 +159,7 @@ Each milestone ends with: unit tests pass, a clean build for the iPhone simulato
 ## Entitlements to request early (paid program)
 - **Family Controls distribution**: one request per bundle ID: the app, `.monitor`, `.report`, `.shield`, `.shieldaction`.
 - **Private Cloud Compute model** (optional, M5): managed entitlement; requires the Small Business Program and under 2M downloads.
-- **Standard, no approval:** HealthKit, App Groups, iCloud/CloudKit, Push, In-App Purchase. AlarmKit needs a usage string; I'll confirm on a device whether provisioning needs anything more.
+- **Standard, no approval:** App Groups, iCloud/CloudKit, Push, In-App Purchase. AlarmKit needs a usage string; I'll confirm on a device whether provisioning needs anything more.
 
 ## Things only you can do
 - Sign into Xcode (Settings → Accounts) and put your team ID in `Config/Signing.xcconfig` to run on your iPhone. Free-team builds expire after 7 days: re-run from Xcode, and don't delete the app or you lose its data.
@@ -166,5 +168,5 @@ Each milestone ends with: unit tests pass, a clean build for the iPhone simulato
 ## Verification
 - **Logic:** tests written first for LeafEngine, night grouping, season/hemisphere, schedule maths, score and EventStore, run with `xcodebuild test` on the iPhone 17 simulator.
 - **Builds:** `xcodebuild` for the `iPhone 17` simulator, aiming for zero warnings.
-- **Running app:** I launch it in the booted iPhone 17 simulator with the iOS Simulator tool, walk through onboarding → seed sample sleep → see the leaf and tree, and share screenshots.
+- **Running app:** I launch it in the booted iPhone 17 simulator with the iOS Simulator tool, walk through onboarding → run a session → see the leaf and the van, and share screenshots.
 - **On device (M3+):** a checklist for you to run on your iPhone, since I can't drive a physical device. Shields appear on schedule, the shield action works, monitor events produce leaves, and the report shows Last-Scroll.

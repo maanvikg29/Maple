@@ -55,6 +55,18 @@ private final class EarningsFixture {
 struct LeafEarningsTests {
     private let small = WorkshopFixtures.small
 
+    @Test("An evening session earns no leaves, however long it ran")
+    func eveningEarnsNothing() throws {
+        let day = FocusDay(at(2026, 11, 10, 22, 30))
+        let id = day.session(minutes: 510, plan: FocusFixtures.plan(
+            minutes: 510, day: "2026-11-10", window: FocusFixtures.window(10, month: 11), endsAt: at(2026, 11, 11, 7)
+        ))
+        let record = try #require(day.ledger.sessions().first { $0.id == id })
+        #expect(record.endReason == .completed)
+        #expect(LeafEarnings.leaves(of: record, tuning: small) == 0)
+        #expect(LeafEarnings.total(day.ledger.sessions(), tuning: small) == 0)
+    }
+
     @Test("A 50-minute session that blocked apps gives a leaf for each 5 minutes at that pace")
     func blocking() {
         let fixture = EarningsFixture()

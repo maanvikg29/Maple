@@ -6,7 +6,7 @@ import Testing
 /// counted as a loss (the store then keeps a copy of the file); a field that is simply missing is not.
 @Suite("Collection decoding")
 struct CollectionDecodingTests {
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     /// Two unlocks (the Sugar maple and the first hours leaf) and some counters.
     private func twoLeaves() -> CollectionSnapshot {
@@ -43,8 +43,28 @@ struct CollectionDecodingTests {
         #expect(!(try decode(current)).decodedWithLosses)
     }
 
+    @Test("A file from before the sleep ledger went, with the whole ledger and the nights' vitality, loads without losses")
+    func sleepLedgerFile() throws {
+        var current = try object(twoLeaves())
+        current["recentNights"] = [["day": "2026-10-01", "onTime": true]]
+        current["nights"] = [
+            "pending": [], "settledThrough": "2026-10-10", "recent": [], "steadyWeeks": [], "sawAsleepTime": true,
+            "pastSchedules": [["through": "2026-10-11", "schedule": [
+                "bedtime": ["hour": 23, "minute": 0], "wake": ["hour": 7, "minute": 0], "windDownMinutes": 45,
+            ]]],
+        ]
+        let old = try decode(current)
+        #expect(!old.decodedWithLosses)
+        #expect(old.unlocks.count == 2)
+        #expect(old.scheduleHistory.pastSchedules.map(\.through) == [LocalDay(year: 2026, month: 10, day: 11)])
+        // Saved again, the history keeps its key and only its own field.
+        let saved = try object(old)
+        #expect((saved["nights"] as? [String: Any])?.keys.sorted() == ["pastSchedules"])
+        #expect(saved["recentNights"] == nil)
+    }
+
     @Test("A field that is there but unreadable takes its default and counts as a loss", arguments: [
-        "history", "tendedDays", "recentNights", "revealsOpened", "rarityConsent", "revealedAt", "nights", "focus", "version",
+        "history", "tendedDays", "revealsOpened", "rarityConsent", "revealedAt", "nights", "focus", "version",
         "pinnedSpeciesID", "counters", "unlocks",
     ])
     func damagedField(key: String) throws {

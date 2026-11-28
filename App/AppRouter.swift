@@ -13,6 +13,8 @@ enum FocusRequest: Hashable {
     case receipt(UUID)
     /// Home's "Return to session": the running session, no longer minimised.
     case returnToSession
+    /// The van's evening sheet with no apps chosen: the clock's app list, for that preset (`EveningSessionSheet`).
+    case chooseApps(UUID)
     /// Settings' "Release all apps" during a session (§5.12): the session's own way out, End early or the emergency
     /// release (`FocusReleaseRouter`).
     case releaseAll

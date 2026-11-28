@@ -28,7 +28,7 @@ struct LaunchModeTests {
     @Test("A live launch keeps its ledger in the container and can't block on a free build")
     func live() throws {
         let folder = try temporaryDirectory()
-        let stores = MapleStores.live(directory: folder, calendar: utc, now: at(2026, 10, 23, 9), healthAuthorizer: FakeHealthAuthorizer())
+        let stores = MapleStores.live(directory: folder, calendar: utc, now: at(2026, 10, 23, 9))
         #expect(stores.focus.mode == .live)
         #expect(stores.focus.sessions.blocking.capability == .unavailableInBuild)
         #expect(files(in: folder).contains(DeviceIdentity.file))
@@ -55,7 +55,7 @@ struct LaunchModeTests {
 
         try setPermissions(0o000)
         defer { try? setPermissions(0o644) }
-        let stores = MapleStores.live(directory: folder, calendar: utc, now: at(2026, 10, 23, 9), healthAuthorizer: FakeHealthAuthorizer())
+        let stores = MapleStores.live(directory: folder, calendar: utc, now: at(2026, 10, 23, 9))
         #expect(!stores.focus.presets.isAvailable && !stores.focus.appSets.isAvailable && !stores.focus.notes.isAvailable)
         #expect(!stores.focus.workshop.isAvailable && stores.focus.workshop.leaves == 0)
         #expect(!stores.reloadIfUnavailable(), "still locked: nothing to report")
@@ -91,7 +91,7 @@ struct LaunchModeTests {
     func sandbox() async throws {
         let folder = try temporaryDirectory()
         let stores = MapleStores.live(directory: folder.appending(path: MapleStores.sandboxFolder), calendar: utc, now: at(2026, 10, 23, 9),
-                                      healthAuthorizer: FakeHealthAuthorizer(), focusMode: .sandbox, sessionSeconds: 90)
+                                      focusMode: .sandbox, sessionSeconds: 90)
         #expect(stores.focus.mode == .sandbox)
         #expect(stores.focus.sessions.blocking.capability == .preview)
         let preset = try #require(stores.focus.presets.lastUsed)

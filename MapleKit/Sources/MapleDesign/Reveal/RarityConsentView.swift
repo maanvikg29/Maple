@@ -33,7 +33,7 @@ public struct RarityConsentView: View {
     nonisolated public static let title = "Help show how rare each leaf is?"
     /// Spec §5.7's body, adapted to the CloudKit counters (overrides 1): Maple adds to shared counts rather than
     /// sending a scrambled weekly list.
-    nonisolated public static let message = "Maple can add the leaves you hold to an anonymous count. No account, no device ID, no health data."
+    nonisolated public static let message = "Maple can add the leaves you hold to an anonymous count. No account, no device ID."
 
     public var body: some View {
         GeometryReader { proxy in

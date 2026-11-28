@@ -170,7 +170,7 @@ struct FocusView: View {
             // One over the other, so the moment fades out as the receipt fades in.
             ZStack {
                 if collection.context.features.syrupVan, walkedBack != id.uuidString, momentSeen != id,
-                   let moment = session(id)?.endReason.flatMap({ PipMoment(after: $0) }) {
+                   let moment = session(id).flatMap({ PipMoment(after: $0) }) {
                     // Pip's moment at the maple, once, and then the receipt: the walk back with his pail after a
                     // session that ran to its end, the tumble after one ended early. The session has already ended
                     // (the apps are back); this only shows it.
@@ -210,9 +210,13 @@ struct FocusView: View {
     /// nothing minimised. (At launch the first replay finds the running session: a minimised state set for a DEBUG
     /// launch survives that.)
     private func sessionChanged(from old: UUID?, to new: UUID?) {
-        if old != nil {
+        if let old {
             tab.isMinimised = false
             tab.releasesAll = false
+            // An evening session ends with the morning: no receipt, no moment for Pip, just the van.
+            if new == nil, collection.context.features.syrupVan, session(old)?.plan.isEvening == true {
+                router.selectedTab = .home
+            }
         }
         if new != nil {
             tab.shownReceipt = nil
@@ -236,13 +240,20 @@ struct FocusView: View {
         case .selectPreset(let id):
             tab.selectedPresetID = id
             tab.minutes = nil
+        case .chooseApps(let id):
+            tab.selectedPresetID = id
+            tab.sheet = .blocking
         case .needsScreenTime:
             tab.plainTimer = nil
         case .receipt(let id):
             // A tapped notification can be old, or name a session the ledger doesn't hold (`ReceiptPicker.canShow`).
             guard ReceiptPicker.canShow(
                 id, isLoaded: sessions.isLedgerReadable, running: sessions.running, sessions: sessions.sessions
-            ) else { return }
+            ) else {
+                // With the van there is no receipt to show (an evening's "Good morning", an old one): home to the van.
+                if collection.context.features.syrupVan { router.selectedTab = .home }
+                return
+            }
             tab.shownReceipt = id
         case .returnToSession:
             tab.isMinimised = false

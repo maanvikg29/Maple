@@ -1,6 +1,6 @@
 # Maple
 
-A calm iPhone app for better sleep and healthier screen habits. Keep your bedtime, finish focus sessions and skip late-night scrolling to earn **maple leaves**, which grow your own seasonal tree.
+A warm iPhone focus app. Finish focus sessions that rest the apps you choose to earn **maple leaves**, which Pip turns into syrup in his van. In the evening the van's zzz rests your apps until morning; that session earns nothing.
 
 ## Run it
 - **Simulator:** open `Maple.xcodeproj`, pick an iPhone simulator, press Run. Or from Terminal:

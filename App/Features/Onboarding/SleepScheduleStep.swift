@@ -2,10 +2,9 @@ import SwiftUI
 import MapleCore
 import MapleDesign
 
-/// "Your sleep schedule", after the questions: one calm screen that opens on the schedule proposed from the answers
-/// (bedtime = wake − sleep need − 15 minutes, per variant; "Proposed from your answers"), which the member can still
-/// adjust. Saving it earns the First-steps leaf (the Sugar maple, "Set your sleep schedule"), which the end of
-/// onboarding reveals (spec §8.8, D12).
+/// "Your evenings", after the questions: one calm screen that opens on the times proposed from the answers (phone
+/// down 8 hours before the wake time, per variant; "Proposed from your answers"), which the member can still adjust.
+/// Saving it earns the First-steps leaf (the Sugar maple), which the end of onboarding reveals (spec §8.8, D12).
 ///
 /// The two times are the hero: tapping one selects it and the wheel below edits it. When the weekend wake differs,
 /// a "Weekdays · Weekends" capsule above the times switches which nights they are for.
@@ -31,7 +30,7 @@ struct SleepScheduleStep: View {
         case bedtime, wake
     }
 
-    static let windDownChoices = OnboardingAnswers.windDownChoices
+    static let windDownChoices = ScheduleEditor.windDownChoices
 
     /// - Parameter start: The schedule the step opens on: the member's earlier draft, else the proposal.
     init(
@@ -73,15 +72,8 @@ struct SleepScheduleStep: View {
                 }
                 times
                     .padding(.top, weekend == nil ? theme.spacing.xxl : theme.spacing.md)
-                Text("\(HomeFormat.duration(minutes: shown.wrappedValue.minutesInBed)) in bed")
-                    .font(MapleFont.callout)
-                    .monospacedDigit()
-                    .foregroundStyle(theme.colors.textSecondary)
-                    .contentTransition(.numericText())
-                    .padding(.top, theme.spacing.sm)
-                    .accessibilityLabel("\(HomeFormat.spokenDuration(minutes: shown.wrappedValue.minutesInBed, locale: locale)) in bed")
                 wheel
-                    .padding(.top, theme.spacing.xs)
+                    .padding(.top, theme.spacing.sm)
                 windDownChoice
                     .padding(.top, theme.spacing.md)
             }
@@ -102,7 +94,7 @@ struct SleepScheduleStep: View {
 
     private var header: some View {
         VStack(spacing: theme.spacing.xs) {
-            Text("Your sleep schedule")
+            Text("Your evenings")
                 .font(MapleFont.screenTitle)
                 .tracking(-0.3)
                 .foregroundStyle(theme.colors.textPrimary)
@@ -160,7 +152,7 @@ struct SleepScheduleStep: View {
     private func choice(_ edge: Edge) -> some View {
         let selected = editing == edge
         let time = edge == .bedtime ? shown.wrappedValue.bedtime : shown.wrappedValue.wake
-        let label = edge == .bedtime ? "Bedtime" : "Wake-up"
+        let label = edge == .bedtime ? "Phone down" : "Up at"
         return Button {
             editing = edge
         } label: {
@@ -200,7 +192,7 @@ struct SleepScheduleStep: View {
 
     private var wheel: some View {
         ClockWheel(
-            label: editing == .bedtime ? "Bedtime" : "Wake-up time",
+            label: editing == .bedtime ? "Phone down" : "Up at",
             time: Binding(
                 get: { editing == .bedtime ? shown.wrappedValue.bedtime : shown.wrappedValue.wake },
                 set: { time in

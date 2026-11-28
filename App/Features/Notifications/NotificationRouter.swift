@@ -5,7 +5,7 @@ import MapleCore
 
 /// What a tapped notification asks Maple to show (F1 design §6). Tapping a session's end opens that session's
 /// receipt: `tappedReceipt` is set here, and `RootView` hands it to the Focus tab as `FocusRequest.receipt(_:)` once
-/// the tabs are up, a tap that launched Maple included. Tapping wind-down or the study reminder just opens Maple.
+/// the tabs are up, a tap that launched Maple included. Tapping the study reminder just opens Maple.
 @Observable
 final class NotificationRouter {
     /// The session whose end notification was tapped, until `RootView` takes it.
@@ -23,7 +23,7 @@ final class NotificationRouter {
 /// identifier, a string, to the main actor.
 ///
 /// - While Maple is in front it presents none of Maple's notifications: a session's end has its receipt on screen,
-///   and wind-down and the study reminder never showed in the foreground before either.
+///   and the study reminder never showed in the foreground before either.
 /// - A tap on the notification itself (not a dismissal) goes to `opened`, which `MapleApp` points at
 ///   `NotificationRouter.opened(_:)`.
 nonisolated final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {

@@ -10,9 +10,9 @@ import Observation
 ///
 /// ```swift
 /// onboarding.step(schedule: schedule, collection: collection)   // the screen to show now (nil: the tabs)
-/// onboarding.answers.sleepNeedMinutes = 480                     // saves at once
-/// onboarding.go(to: .sleepNeed)
-/// onboarding.answered(.health)                                  // "Not now" or Apple's sheet closed
+/// onboarding.answers.weekdayWake = ClockTime(hour: 6, minute: 30)   // saves at once
+/// onboarding.go(to: .weekendWake)
+/// onboarding.answered(.notifications)                           // "Not now" or Apple's sheet closed
 /// ```
 ///
 /// The schedule and the Sugar maple live in their own stores; once a schedule is saved the questions and the
@@ -70,7 +70,7 @@ public final class OnboardingStore {
         set { setAnswers(newValue) }
     }
 
-    /// The schedule "Your sleep schedule" shows: the member's draft, else the answers' proposal.
+    /// The schedule "Your evenings" shows: the member's draft, else the answers' proposal.
     public var scheduleShown: WeeklySleepSchedule { progress.scheduleShown }
 
     // MARK: Changes
@@ -80,7 +80,7 @@ public final class OnboardingStore {
         change { $0.step = step }
     }
 
-    /// Keeps "Your sleep schedule" as the member left it; the proposal itself is never stored as a draft, so changing
+    /// Keeps "Your evenings" as the member left it; the proposal itself is never stored as a draft, so changing
     /// an answer afterwards proposes again.
     public func setScheduleDraft(_ draft: WeeklySleepSchedule) {
         change { $0.scheduleDraft = draft == $0.answers.proposedSchedule ? nil : draft }
@@ -95,14 +95,10 @@ public final class OnboardingStore {
         }
     }
 
-    /// The member answered a primer: Apple Health or notifications.
+    /// The member answered a primer: notifications.
     public func answered(_ step: OnboardingStep) {
         change { progress in
-            switch step {
-            case .health: progress.healthAnswered = true
-            case .notifications: progress.notificationsAnswered = true
-            default: break
-            }
+            if step == .notifications { progress.notificationsAnswered = true }
             progress.step = step.next
         }
     }

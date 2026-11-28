@@ -26,7 +26,6 @@ public struct LeafUnlock: Codable, Sendable, Hashable, Identifiable {
 /// Whether a leaf's category can currently be earned on this iPhone.
 public enum LeafAvailability: Sendable, Equatable {
     case available
-    case needsAppleHealth
     case needsScreenTime
     /// The category needs Screen Time, which this build can't use (a free build): "Not available in this build",
     /// with no button. Home's pick treats it like `dormant`.

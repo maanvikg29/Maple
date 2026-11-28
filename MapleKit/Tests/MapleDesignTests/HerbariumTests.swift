@@ -11,10 +11,10 @@ private let british = Locale(identifier: "en_GB")
 private let copy = HerbariumCopy(locale: british, timeZone: utc)
 /// Noon UTC, Sunday 4 October 2026.
 private let pressedDay = Date(timeIntervalSince1970: 1_791_115_200)
-private let permissions: GrantedPermissions = [.appleHealth, .sleepTracker]
-/// The layout tests run on the M1 build, where everything but First steps and Rested nights is dormant;
-/// `f1Sections` checks the layout this build ships.
-private let m1Build = ShippedFeatures(releases: [.m1])
+private let permissions: GrantedPermissions = []
+/// The layout tests run on the M1 sleep build (before Rested nights was retired with Apple Health), where everything
+/// but First steps and Rested nights is dormant; `f1Sections` checks the layout this build ships.
+private let m1Build = ShippedFeatures(releases: [.m1], retired: [])
 
 private func species(_ id: String) -> LeafSpecies {
     LeafCatalog.shared.species(id: id)!
@@ -77,7 +77,7 @@ struct HerbariumLayoutTests {
         #expect(entry("rubrum", state: .earned(unlock("rubrum"))).status == .earned(unlock("rubrum")))
         #expect(entry("tataricum", next: true).status == .next)
         #expect(entry("oligocarpum").status == .locked)
-        #expect(entry("campestre", availability: .needsAppleHealth).status == .needsPermission(.needsAppleHealth))
+        #expect(entry("campestre", availability: .needsScreenTime).status == .needsPermission(.needsScreenTime))
         #expect(entry("griseum").status == .dormant)
         var waiting = unlock("japonicum")
         waiting.revealed = false
@@ -86,14 +86,14 @@ struct HerbariumLayoutTests {
         #expect(bud.isUnlocked && bud.isWaiting && !bud.isEarned)
     }
 
-    @Test("Once F1 ships, its three focus ladders get sections, and only F2's 14 leaves are dormant")
+    @Test("Once F1 ships, its three focus ladders get sections; F2's 14 leaves and retired Rested nights' 8 are dormant")
     func f1Sections() {
         let sections = HerbariumLayout.sections(
             collection(features: .current), expanded: Set(RewardCategoryID.allCases.map(\.rawValue) + ["dormant"])
         )
-        #expect(sections.map(\.id) == ["first_leaf", "hours_saved", "sessions_finished", "focus_streak", "rested_nights", "dormant"])
+        #expect(sections.map(\.id) == ["first_leaf", "hours_saved", "sessions_finished", "focus_streak", "dormant"])
         #expect(sections.reduce(0) { $0 + $1.entries.count } == 155)
-        #expect(sections.last?.count == "14 leaves")
+        #expect(sections.last?.count == "22 leaves")
         #expect(entry("griseum", features: .current).status == .needsPermission(.needsScreenTime))
     }
 
@@ -233,7 +233,7 @@ struct HerbariumLayoutTests {
         bud.revealed = false
         let mixed = [
             entry("griseum"),
-            entry("campestre", availability: .needsAppleHealth),
+            entry("campestre", availability: .needsScreenTime),
             entry("negundo", next: true, days: 40),
             entry("tataricum", next: true, days: 9),
             entry("rubrum", state: .earned(unlock("rubrum"))),
@@ -299,7 +299,7 @@ struct HerbariumLayoutTests {
         earnable.earnableNowOnly = true
         #expect(earnable.matches(entry("negundo")))
         #expect(!earnable.matches(entry("griseum")))                                 // dormant
-        #expect(!earnable.matches(entry("campestre", availability: .needsAppleHealth)))
+        #expect(!earnable.matches(entry("campestre", availability: .needsScreenTime)))
         #expect(!earnable.matches(entry("rubrum", state: .earned(unlock("rubrum")))))
         #expect(earnable.activeCount == 1)
     }
@@ -401,10 +401,10 @@ struct LeafCellModelTests {
     @Test("Locked, needs-permission and dormant tiles say what they need")
     func locked() {
         #expect(LeafCellModel(entry("oligocarpum"), season: .autumn).meta == .text("365 rested"))
-        let health = LeafCellModel(entry("campestre", availability: .needsAppleHealth), season: .autumn)
-        #expect(health.variant == .needsPermission)
-        #expect(health.meta == .text("Needs Apple Health"))
-        #expect(health.accessibilityLabel.hasSuffix("Needs Apple Health."))
+        let needs = LeafCellModel(entry("campestre", availability: .needsScreenTime), season: .autumn)
+        #expect(needs.variant == .needsPermission)
+        #expect(needs.meta == .text("Needs Screen Time"))
+        #expect(needs.accessibilityLabel.hasSuffix("Needs Screen Time."))
         let dormant = LeafCellModel(entry("griseum", share: .notEarnableYet), season: .autumn)
         #expect(dormant.variant == .dormant)
         #expect(dormant.meta == .text("Not earnable yet"))
@@ -415,7 +415,7 @@ struct LeafCellModelTests {
         let free = LeafCellModel(entry("rubrum", availability: .notInThisBuild), season: .autumn)
         #expect(free.meta == .text("Not available in this build"))
         #expect(free.metaLineLimit == 2)
-        #expect(LeafCellModel(entry("campestre", availability: .needsAppleHealth), season: .autumn).metaLineLimit == 2)
+        #expect(LeafCellModel(entry("campestre", availability: .needsScreenTime), season: .autumn).metaLineLimit == 2)
         // Every other tile, and a needs-permission tile showing its share, keeps the one line its row shares.
         #expect(LeafCellModel(entry("rubrum", availability: .notInThisBuild), season: .autumn, showsRarity: true).metaLineLimit == 1)
         #expect(LeafCellModel(entry("rubrum", state: .earned(unlock("rubrum"))), season: .autumn).metaLineLimit == 1)
@@ -520,7 +520,7 @@ struct HerbariumCopyTests {
     func permissions() {
         #expect(HerbariumCopy.permissionLine(.needsScreenTime) == "Needs Screen Time")
         #expect(HerbariumCopy.permissionLine(.available) == nil)
-        #expect(HerbariumCopy.turnOnTitle(.needsAppleHealth) == "Turn on Apple Health")
+        #expect(HerbariumCopy.turnOnTitle(.needsScreenTime) == "Turn on Screen Time")
         #expect(HerbariumCopy.turnOnTitle(.dormant) == nil)
         #expect(HerbariumCopy.permissionLine(.notInThisBuild) == "Not available in this build")
         #expect(HerbariumCopy.turnOnTitle(.notInThisBuild) == nil)
@@ -543,7 +543,7 @@ struct RarityExplainerTests {
         #expect(explainer.updated == nil)
         #expect(explainer.consent == "Your leaves are counted.")
         #expect(explainer.paragraphs.contains { $0.contains("Under 1%") })
-        #expect(explainer.paragraphs.contains("Only which leaves you hold is ever shared, never sleep, health or screen data."))
+        #expect(explainer.paragraphs.contains("Only which leaves you hold is ever shared, never your screen data."))
     }
 
     @Test("A stale value says when it was last updated")

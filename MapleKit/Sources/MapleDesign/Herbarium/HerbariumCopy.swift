@@ -13,10 +13,9 @@ nonisolated public struct HerbariumCopy: Sendable {
 
     // MARK: States
 
-    /// "Needs Apple Health", "Needs Screen Time", "Not available in this build"; nil when nothing is missing.
+    /// "Needs Screen Time", "Not available in this build"; nil when nothing is missing.
     public static func permissionLine(_ availability: LeafAvailability) -> String? {
         switch availability {
-        case .needsAppleHealth: "Needs Apple Health"
         case .needsScreenTime: "Needs Screen Time"
         case .notInThisBuild: "Not available in this build"
         case .available, .dormant: nil
@@ -26,7 +25,6 @@ nonisolated public struct HerbariumCopy: Sendable {
     /// The capsule that asks for a missing permission; nil when there is nothing the member can turn on here.
     public static func turnOnTitle(_ availability: LeafAvailability) -> String? {
         switch availability {
-        case .needsAppleHealth: "Turn on Apple Health"
         case .needsScreenTime: "Turn on Screen Time"
         case .available, .dormant, .notInThisBuild: nil
         }

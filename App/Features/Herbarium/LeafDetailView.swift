@@ -32,8 +32,6 @@ struct LeafDetailView: View {
     @State private var colourway: ColourwayChoice = .pressed
     @State private var showsExplainer: Bool
     @State private var showsReveal = false
-    @State private var showsWindDown = false
-    @State private var healthPrimer: HealthPrimerRequest?
     @State private var shareImage: ShareCardImage?
     @State private var showsShareCard: Bool
 
@@ -60,9 +58,7 @@ struct LeafDetailView: View {
         .overlay(alignment: .top) { topBar }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(isPresented: $showsExplainer) { RarityExplainerSheet(speciesID: speciesID) }
-        .sheet(item: $healthPrimer) { HealthPrimerSheet(speciesID: $0.speciesID) }
         .fullScreenCover(isPresented: $showsReveal) { RevealFlow(startingWith: speciesID) }
-        .fullScreenCover(isPresented: $showsWindDown) { WindDownView() }
         #if DEBUG
         .fullScreenCover(isPresented: $showsShareCard) { ShareCardInspector(image: shareImage) }
         #endif
@@ -88,7 +84,6 @@ struct LeafDetailView: View {
             isNextRung: collection.nextRungIDs(at: now).contains(speciesID), share: shares.share(for: speciesID),
             opensNow: collection.revealable(at: now).contains { $0.speciesID == speciesID }
         )
-        let phase = collection.phase(at: now)
         return ScrollView {
             VStack(spacing: 0) {
                 SpecimenStage(species: species, colourway: shownColourway(entry), state: stageState(entry))
@@ -112,7 +107,7 @@ struct LeafDetailView: View {
                     rarity
                         .padding(.top, 28)
                 }
-                StatusTile(entry: entry, phase: phase, rate: paceRate(progress, now: now),
+                StatusTile(entry: entry, rate: paceRate(progress, now: now),
                            isPinned: collection.pinnedSpeciesID == speciesID, actions: statusActions(species))
                     .padding(.top, theme.spacing.xl)
                 if !entry.isWaiting {
@@ -292,10 +287,9 @@ struct LeafDetailView: View {
                 if let showOnMapleHere { showOnMapleHere(speciesID) } else { router.showOnMaple(speciesID) }
             },
             open: { presentingRevealWithoutSlide { showsReveal = true } },
-            startWindDown: { showsWindDown = true },
             turnOn: {
                 guard let availability = collection.progress(for: speciesID, at: clock.now())?.availability else { return }
-                turnOnPermission(availability, speciesID: speciesID, showHealthPrimer: { healthPrimer = $0 }, router: router)
+                turnOnPermission(availability, router: router)
             },
             togglePin: {
                 if collection.pinnedSpeciesID == speciesID { collection.unpin() } else { collection.pin(speciesID) }

@@ -65,10 +65,12 @@ struct EndEarlySheet: View {
                     .font(MapleFont.sectionTitle)
                     .foregroundStyle(theme.colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(model.body)
-                    .font(MapleFont.callout)
-                    .foregroundStyle(theme.colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let body = model.body {
+                    Text(body)
+                        .font(MapleFont.callout)
+                        .foregroundStyle(theme.colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 VStack(spacing: theme.spacing.sm) {
                     Button(model.keepGoingTitle, action: onKeepGoing)
                         .buttonStyle(.moonlight)
@@ -108,7 +110,8 @@ struct EndEarlySheet: View {
             path: path, countedSeconds: sessions.countedSoFar(session.id),
             // With the van there are no breaks (syrup van design §6.3).
             breakAvailable: !collection.context.features.syrupVan && RunningSessionModel.breakAvailable(session, at: now),
-            losesLeaves: collection.context.features.syrupVan
+            // An evening session never earns leaves, so it has none to lose and no line about them.
+            losesLeaves: collection.context.features.syrupVan && !session.plan.isEvening, isEvening: session.plan.isEvening
         )
     }
 

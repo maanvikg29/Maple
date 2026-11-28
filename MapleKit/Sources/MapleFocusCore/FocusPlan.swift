@@ -135,12 +135,16 @@ public struct FocusPlan: Codable, Sendable, Hashable {
     /// The subject picked at the start (F2 Study record); nil for none, and in every plan written before subjects.
     /// An id only: subject names are the member's words, which never go into the ledger (F1-19).
     public var subjectID: UUID?
+    /// An evening session's end: tonight's wake time (no sleep in Maple, 28 Nov 2026). Nil for every other session, and
+    /// for every plan written before evening sessions existed; nil is left out of the JSON, so other plans keep their
+    /// shape.
+    public var endsAt: Date?
 
     public init(
         presetID: UUID, presetName: String, verb: FocusVerb, plannedSeconds: Int, breakSeconds: Int,
         strictness: Strictness, kind: SessionKind, appSetID: UUID?, selection: SelectionSummary?,
         startedFrom: StartSource, mapleDay: String, window: AwakeWindow, zone: String, appBuild: String,
-        rulesVersion: Int, subjectID: UUID? = nil
+        rulesVersion: Int, subjectID: UUID? = nil, endsAt: Date? = nil
     ) {
         self.presetID = presetID
         self.presetName = presetName
@@ -158,6 +162,7 @@ public struct FocusPlan: Codable, Sendable, Hashable {
         self.appBuild = appBuild
         self.rulesVersion = rulesVersion
         self.subjectID = subjectID
+        self.endsAt = endsAt
     }
 
     /// A blocking session whose selection qualifies: the only kind that can count (R2, R3, R12).
@@ -166,4 +171,7 @@ public struct FocusPlan: Codable, Sendable, Hashable {
     }
 
     public var plannedMinutes: Int { plannedSeconds / 60 }
+
+    /// Rests the apps until morning: it earns no leaves and no time saved, and is no streak day.
+    public var isEvening: Bool { endsAt != nil }
 }

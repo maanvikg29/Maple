@@ -92,11 +92,10 @@ public struct ProfileTotals: Sendable, Equatable {
     public var stage: TreeStage
     public var hoursSaved: Double?
     public var sessionsFinished: Int?
-    public var restedNights: Int?
     public var phoneFreeMornings: Int?
 
     public init(
-        leaves: Int, tendedDays: Int, stage: TreeStage, hoursSaved: Double?, sessionsFinished: Int?, restedNights: Int?,
+        leaves: Int, tendedDays: Int, stage: TreeStage, hoursSaved: Double?, sessionsFinished: Int?,
         phoneFreeMornings: Int?
     ) {
         self.leaves = leaves
@@ -104,7 +103,6 @@ public struct ProfileTotals: Sendable, Equatable {
         self.stage = stage
         self.hoursSaved = hoursSaved
         self.sessionsFinished = sessionsFinished
-        self.restedNights = restedNights
         self.phoneFreeMornings = phoneFreeMornings
     }
 }

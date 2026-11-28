@@ -1,0 +1,55 @@
+import Foundation
+
+/// The evening session (no sleep in Maple, 28 Nov 2026): the zzz button rests the chosen apps until tonight's wake
+/// time. It earns no leaves and no time saved, and is no streak day (`FocusPlan.isEvening`).
+public enum EveningSession {
+    /// No night is longer than this, whatever the schedule says.
+    public static let longest: TimeInterval = 16 * 3600
+
+    /// Tonight's wake: the night `now` belongs to under the schedule (still last evening's night after midnight, until
+    /// an hour before wake), with the times Settings shows now. A wake moved this evening moves tonight's end too: the
+    /// 18:00 cut-off (`ScheduleHistory`) keeps edits from changing what a night earns, and this session earns nothing.
+    public static func until(at now: Date, schedule: WeeklySleepSchedule, calendar: Calendar) -> Date {
+        let night = schedule.currentNight(at: now, calendar: calendar)
+        return schedule.times(forNight: night, calendar: calendar).wake
+    }
+
+    /// The sheet's title: "Rest your apps until 7:00 AM".
+    public static func sheetTitle(until: Date, locale: Locale, calendar: Calendar) -> String {
+        "Rest your apps until \(clock(until, locale: locale, calendar: calendar))"
+    }
+
+    /// The running session's line: "Until 7:00 AM".
+    public static func untilLine(until: Date, locale: Locale, calendar: Calendar) -> String {
+        "Until \(clock(until, locale: locale, calendar: calendar))"
+    }
+
+    /// "8h 30m left".
+    public static func timeLeft(seconds: Int) -> String {
+        "\(FocusTimeText.remaining(Double(max(0, seconds)))) left"
+    }
+
+    /// The running scene for VoiceOver: "Resting your apps until 7:00 AM, 8 hours, 30 minutes left".
+    public static func spokenLine(until: Date, secondsLeft: Int, locale: Locale, calendar: Calendar) -> String {
+        let minutes = Int((Double(max(0, secondsLeft)) / 60).rounded(.up))
+        return "Resting your apps until \(clock(until, locale: locale, calendar: calendar)), "
+            + "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) left"
+    }
+
+    /// The zzz button's VoiceOver label.
+    public static let spokenButton = "Rest your apps until morning"
+    /// The session-end notification's words, at the wake time.
+    public static let notificationTitle = "Good morning"
+    public static let notificationBody = "Your apps are open again."
+
+    private static func clock(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        HomeFormat.clock(HomeFormat.clockTime(of: date, calendar: calendar), locale: locale)
+    }
+}
+
+extension VanHomeModel {
+    /// The zzz: from wind-down start until morning, when no session runs and the session store has loaded.
+    public static func offersEveningSession(phase: NowPhase, isSessionRunning: Bool, isSettled: Bool) -> Bool {
+        isSettled && !isSessionRunning && (phase == .windDown || phase == .night)
+    }
+}

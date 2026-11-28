@@ -8,8 +8,9 @@ public struct EndEarlyModel: Sendable, Equatable {
     public let path: SessionEndPath
     /// "End this session?"
     public let title: String
-    /// "18 minutes saved so far. They stay yours either way.", or "This session isn't counting toward leaves."
-    public let body: String
+    /// "18 minutes saved so far. They stay yours either way.", or "This session isn't counting toward leaves"; nil for
+    /// an evening session, which never earns either.
+    public let body: String?
     /// The primary, "Keep going".
     public let keepGoingTitle: String
     /// Steady: "Hold to end".
@@ -25,10 +26,12 @@ public struct EndEarlyModel: Sendable, Equatable {
     ///   - breakAvailable: The preset has a break, it is unused, time is left, and apps are locked
     ///     (`RunningSessionModel.breakAvailable(_:at:)`).
     ///   - losesLeaves: The syrup van is home: the session's leaves are lost, and the line says so.
-    public init(path: SessionEndPath, countedSeconds: Int, breakAvailable: Bool, losesLeaves: Bool = false) {
+    ///   - isEvening: The evening session (`FocusPlan.isEvening`): no line at all.
+    public init(path: SessionEndPath, countedSeconds: Int, breakAvailable: Bool, losesLeaves: Bool = false, isEvening: Bool = false) {
         self.path = path
         title = FocusCopy.EndEarly.title
-        body = losesLeaves ? FocusCopy.EndEarly.leavesLostLine : FocusCopy.EndEarly.savedLine(countedSeconds: countedSeconds)
+        body = isEvening ? nil
+            : losesLeaves ? FocusCopy.EndEarly.leavesLostLine : FocusCopy.EndEarly.savedLine(countedSeconds: countedSeconds)
         keepGoingTitle = FocusCopy.keepGoing
         holdTitle = path == .steady ? FocusCopy.EndEarly.holdToEnd : nil
         endTitle = path == .gentle ? FocusCopy.EndEarly.gentleEnd : nil

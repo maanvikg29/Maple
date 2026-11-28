@@ -69,7 +69,7 @@ struct CollectionStoreTests {
     func derived() {
         // The M1 build, where Rested nights is the only ladder: this test is about the derived values, not the release.
         let m1 = CollectionContext(
-            schedule: .standard, permissions: [.appleHealth], features: ShippedFeatures(releases: [.m1]), calendar: utc,
+            schedule: .standard, permissions: [], features: ShippedFeatures(releases: [.m1], retired: []), calendar: utc,
             hemisphere: .northern
         )
         let store = CollectionStore(storage: JSONStorage(.memory), context: m1, now: at(2026, 10, 1, 9))
@@ -91,10 +91,10 @@ struct CollectionStoreTests {
         #expect(store.treeInputs(at: now).species.map(\.speciesID) == ["saccharum"])
         #expect(store.nowState(at: now, locale: Locale(identifier: "en_GB")).phase == .day)
         #expect(store.totals.leaves == 1)
-        #expect(store.vitality(at: now).value == 1)
+        #expect(store.treeInputs(at: now).vitality == 1)
     }
 
-    @Test("Mark all seen, and nights")
+    @Test("Mark all seen")
     func housekeeping() {
         let store = CollectionStore(storage: JSONStorage(.memory), context: testContext, now: at(2026, 10, 1, 9))
         store.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 9))
@@ -103,10 +103,6 @@ struct CollectionStoreTests {
         #expect(store.isUnseen("saccharum") && store.isUnseen("rubrum"))
         store.markAllSeen()
         #expect(!store.isUnseen("saccharum") && !store.isUnseen("rubrum"))
-
-        store.recordNight(NightRecord(day: LocalDay(year: 2026, month: 10, day: 3), onTime: false, fullNight: nil, scrollFree: nil))
-        #expect(store.vitality(at: at(2026, 10, 4, 7)).value == 0.4)
-        #expect(store.vitality(at: at(2026, 10, 4, 7)).isQuiet)
     }
 
     @Test("Progress is cached per change, and recomputed after one")
@@ -165,7 +161,7 @@ struct ScheduleStoreTests {
         #expect(collection.revealable(at: at(2026, 10, 1, 23, 45)).map(\.speciesID) == ["saccharum"])
 
         // The first schedule replaces nothing.
-        #expect(collection.snapshot.nights.pastSchedules.isEmpty)
+        #expect(collection.snapshot.scheduleHistory.pastSchedules.isEmpty)
 
         // Later saves change the schedule only.
         let later = SleepSchedule(bedtime: ClockTime(hour: 23), wake: ClockTime(hour: 7), windDownMinutes: 60)
@@ -174,8 +170,8 @@ struct ScheduleStoreTests {
         #expect(collection.schedule == .everyNight(later))
 
         // Nights already under way when it changed keep the schedule they began with.
-        #expect(collection.snapshot.nights.pastSchedules
-            == [NightLedger.PastSchedule(through: LocalDay(year: 2026, month: 10, day: 2), schedule: .everyNight(mine))])
+        #expect(collection.snapshot.scheduleHistory.pastSchedules
+            == [ScheduleHistory.PastSchedule(through: LocalDay(year: 2026, month: 10, day: 2), schedule: .everyNight(mine))])
 
         let reloadedCollection = CollectionStore(storage: JSONStorage(.file(folder.appendingPathComponent("collection.json"))), context: testContext)
         let reloaded = ScheduleStore(storage: JSONStorage(.file(folder.appendingPathComponent("schedule.json"))), collection: reloadedCollection)
@@ -237,31 +233,19 @@ struct ScheduleStoreTests {
 
     /// Review finding "schedule-edit-same-night": rewards.md, "Schedule edits apply from the next night (cut-off
     /// 18:00 local), so a target can't be moved after the fact".
-    @Test("Moving bedtime later once the night has begun never rescues that night")
+    @Test("Moving bedtime once the night has begun leaves that night on the old schedule")
     func scheduleEditSameNight() {
         let collection = CollectionStore(storage: JSONStorage(.memory), context: testContext, now: at(2026, 10, 1, 12))
         let schedules = ScheduleStore(storage: JSONStorage(.memory), collection: collection)
         schedules.save(.standard, at: at(2026, 10, 1, 12))                                    // bedtime 23:00
-        collection.openReveals(at: at(2026, 10, 1, 12, 5))
-        collection.recordSleep([], at: at(2026, 10, 5, 12))                                    // settled through the 4th
 
-        // 23:40 on the 5th, already late: bedtime moves to 00:00, and sleep comes at 23:45.
+        // 23:40 on the 5th: bedtime moves to 00:00.
         let midnight = SleepSchedule(bedtime: ClockTime(hour: 0), wake: ClockTime(hour: 7), windDownMinutes: 45)
         schedules.save(.everyNight(midnight), at: at(2026, 10, 5, 23, 40))
         #expect(collection.schedule == .everyNight(midnight))
-        let tonight = SleepNightObservation(onset: at(2026, 10, 5, 23, 45), finalWake: at(2026, 10, 6, 7), asleepMinutes: 440,
-                                            source: .watchOrTracker, calendar: utc)
-        collection.recordSleep([tonight], at: at(2026, 10, 6, 7, 30))
-        #expect(collection.snapshot.nights.recent.last?.night == LocalDay(year: 2026, month: 10, day: 5))
-        #expect(collection.snapshot.nights.recent.last?.outcome == .late)
-        #expect(collection.snapshot.counters[.restedNights, default: 0] == 0)
-
-        // From the next night on, 00:00 is the bedtime.
-        let next = SleepNightObservation(onset: at(2026, 10, 7, 0, 10), finalWake: at(2026, 10, 7, 7), asleepMinutes: 400,
-                                         source: .watchOrTracker, calendar: utc)
-        collection.recordSleep([next], at: at(2026, 10, 7, 7, 30))
-        #expect(collection.snapshot.nights.recent.last?.outcome == .onTime)
-        #expect(collection.snapshot.counters[.restedNights] == 1)
+        let history = collection.snapshot.scheduleHistory
+        #expect(history.schedule(for: LocalDay(year: 2026, month: 10, day: 5), current: collection.schedule) == .standard)
+        #expect(history.schedule(for: LocalDay(year: 2026, month: 10, day: 6), current: collection.schedule) == .everyNight(midnight))
     }
 }
 
@@ -303,30 +287,30 @@ struct LeafShareStoreTests {
     @Test("Unconfigured: not enough members, and dormant leaves are not earnable")
     func unconfigured() async {
         let shares = store(UnconfiguredLeafShareProvider())
-        #expect(shares.share(for: "saccharinum") == .loading)
+        #expect(shares.share(for: "maximowiczianum") == .loading)
         await shares.refreshIfNeeded()
-        #expect(shares.share(for: "saccharinum") == .notEnoughMembers(soFar: nil))
+        #expect(shares.share(for: "maximowiczianum") == .notEnoughMembers(soFar: nil))
         #expect(shares.share(for: "sempervirens") == .notEarnableYet)     // phone-free mornings: F2
-        #expect(shares.estimate(for: "saccharinum") == nil)
+        #expect(shares.estimate(for: "maximowiczianum") == nil)
         #expect(shares.memberCount == nil)
     }
 
     @Test("Fetches at most once a day and caches the result on disk")
     func caching() async throws {
         let folder = try temporaryDirectory()
-        let provider = StubShareProvider(.success(counts(members: 12_480, ["saccharinum": 2_746])))
+        let provider = StubShareProvider(.success(counts(members: 12_480, ["maximowiczianum": 2_746])))
         let shares = store(provider, folder: folder)
         await shares.refreshIfNeeded()
         await shares.refreshIfNeeded()
         #expect(await provider.calls == 1)
-        #expect(shares.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(shares.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
         #expect(shares.memberCount == 12_400)
         #expect(shares.weekStart == at(2026, 9, 28))
-        #expect(shares.estimate(for: "saccharinum") != nil)
+        #expect(shares.estimate(for: "maximowiczianum") != nil)
 
         // A new launch reads the cache without asking again.
         let relaunched = store(provider, folder: folder, clock: .fixed(now.addingTimeInterval(23 * 3600)))
-        #expect(relaunched.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(relaunched.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
         await relaunched.refreshIfNeeded()
         #expect(await provider.calls == 1)
 
@@ -344,28 +328,28 @@ struct LeafShareStoreTests {
         let provider = StubShareProvider(.failure(Offline()))
         let fresh = store(provider, folder: folder)
         await fresh.refreshIfNeeded()
-        #expect(fresh.share(for: "saccharinum") == .neverFetched)
+        #expect(fresh.share(for: "maximowiczianum") == .neverFetched)
 
-        await provider.set(.success(counts(members: 12_400, ["saccharinum": 2_728])))
+        await provider.set(.success(counts(members: 12_400, ["maximowiczianum": 2_728])))
         await fresh.refreshIfNeeded()
-        #expect(fresh.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(fresh.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
 
         await provider.set(.failure(Offline()))
         let later = store(provider, folder: folder, clock: .fixed(now.addingTimeInterval(49 * 3600)))
         await later.refreshIfNeeded()
-        #expect(later.share(for: "saccharinum") == .stale(display: "22%", asOf: now))
-        #expect(later.estimate(for: "saccharinum") == nil)
+        #expect(later.share(for: "maximowiczianum") == .stale(display: "22%", asOf: now))
+        #expect(later.estimate(for: "maximowiczianum") == nil)
     }
 
     @Test("A cache from another provider is ignored")
     func providerChange() async throws {
         let folder = try temporaryDirectory()
         await store(UnconfiguredLeafShareProvider(), folder: folder).refreshIfNeeded()
-        let provider = StubShareProvider(identifier: "cloudkit", .success(counts(members: 5_000, ["saccharinum": 900])))
+        let provider = StubShareProvider(identifier: "cloudkit", .success(counts(members: 5_000, ["maximowiczianum": 900])))
         let upgraded = store(provider, folder: folder)
-        #expect(upgraded.share(for: "saccharinum") == .loading)
+        #expect(upgraded.share(for: "maximowiczianum") == .loading)
         await upgraded.refreshIfNeeded()
         #expect(await provider.calls == 1)
-        #expect(upgraded.share(for: "saccharinum") == .value(display: "18%", asOf: now))
+        #expect(upgraded.share(for: "maximowiczianum") == .value(display: "18%", asOf: now))
     }
 }

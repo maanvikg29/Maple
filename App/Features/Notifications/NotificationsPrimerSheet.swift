@@ -33,8 +33,7 @@ struct NotificationsPrimerSheet: View {
     }
 }
 
-/// The first run's reminders step, for onboarding to place where it fits (after the schedule is a good moment:
-/// the wind-down time is then known). Full screen on `background`, with the same leaf, words and buttons as the
+/// The first run's reminders step, for onboarding to place where it fits (after the schedule). Full screen on `background`, with the same leaf, words and buttons as the
 /// Settings primer. "Allow reminders" shows iOS's prompt and continues once it is answered; "Not now" continues
 /// at once. Either way nothing else is asked, and Settings can turn reminders on later.
 ///

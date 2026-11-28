@@ -3,15 +3,12 @@ import MapleCore
 import MapleDesign
 import MapleServices
 
-/// Settings (spec §8.7, F1 design §5.12): hemisphere, the sleep schedule, sleep goal and the reveal sound, as one
-/// Level-1 group, then the reminders and, once Focus ships in a build that can block, "Release all apps". Every change
-/// saves at once through `AppSettings`; the hemisphere moves the seasons (and the tree) straight away.
+/// Settings (spec §8.7, F1 design §5.12): hemisphere, the evenings and the reveal sound, as one Level-1 group, then
+/// the reminders and, once Focus ships in a build that can block, "Release all apps". Every change saves at once
+/// through `AppSettings`; the hemisphere moves the seasons (and the tree) straight away.
 ///
-/// "Sleep schedule" opens the schedule editor as a sheet over the Profile sheet. The schedule feeds the awake window
-/// (R6), so it stays editable now that the Rest tab is retired (F1-3).
-///
-/// The sleep goal is the sleep need behind Full nights (7 to 9 hours, 7h 30m unless changed; rewards.json
-/// `full_nights`), which Apple Health's importer judges every night (`CollectionContext.sleepNeedMinutes`).
+/// "Evenings" opens the schedule editor as a sheet over the Profile sheet: when the phone goes down and comes back up,
+/// which places wind-down, the evening session and the awake window (R6). The sleep goal went with sleep (28 Nov 2026).
 struct SettingsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.locale) private var locale
@@ -38,21 +35,15 @@ struct SettingsView: View {
                 ProfileSettingRow("Hemisphere", detail: Text(hemisphereDetail), stacked: true, controlIsLabelled: false) {
                     HemispherePicker(selection: $settings.hemisphere)
                 }
-                // "Sleep schedule · 23:00 → 07:00 ›"; the value hides at accessibility sizes (ProfileNavigationRow).
+                // "Evenings · 23:00 → 07:00 ›"; the value hides at accessibility sizes (ProfileNavigationRow).
                 Button {
                     editorDetent = .medium
                     editsSchedule = true
                 } label: {
-                    ProfileNavigationRow("Sleep schedule", value: RestCopy.span(tonight, locale: locale))
+                    ProfileNavigationRow("Evenings", value: RestCopy.span(tonight, locale: locale))
                 }
                 .buttonStyle(.profileRow)
                 .accessibilityValue(Text(RestCopy.spokenSchedule(tonight, locale: locale)))
-                // With the van Maple has no sleep feature (the owner, 28 Nov 2026).
-                if !collection.context.features.syrupVan {
-                    ProfileSettingRow("Sleep goal", detail: Text("A full night is this much sleep, or within 30 minutes of it.")) {
-                        SleepGoalStepper()
-                    }
-                }
                 // The van has no leaf types, so no leaf is ever revealed (the owner, 28 Nov 2026).
                 if !collection.context.features.syrupVan {
                     ProfileSettingRow("Reveal sound", detail: Text("A soft chime as a new leaf opens.")) {
@@ -143,43 +134,6 @@ private struct HemispherePicker: View {
         } else {
             SegmentedCapsule(selection: $selection, options: HemisphereChoice.allCases, fillsWidth: true) {
                 $0.displayName
-            }
-        }
-    }
-}
-
-/// Minus and plus icon circles around the goal ("7h 30m"), in 30-minute steps from 7 to 9 hours. VoiceOver
-/// treats it as one adjustable element.
-private struct SleepGoalStepper: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.locale) private var locale
-    @Environment(AppSettings.self) private var settings
-
-    var body: some View {
-        let minutes = settings.sleepGoalMinutes
-        HStack(spacing: 0) {
-            Button("Shorter", systemImage: "minus") { settings.decreaseSleepGoal() }
-                .buttonStyle(.iconCircle)
-                .disabled(!settings.canDecreaseSleepGoal)
-            Text(HomeFormat.duration(minutes: minutes))
-                .font(MapleFont.headline.monospacedDigit())
-                .foregroundStyle(theme.colors.textPrimary)
-                .contentTransition(.numericText())
-                .mapleAnimation(theme.motion.gentle, value: minutes)
-                .frame(minWidth: 72)
-                .lineLimit(1)
-            Button("Longer", systemImage: "plus") { settings.increaseSleepGoal() }
-                .buttonStyle(.iconCircle)
-                .disabled(!settings.canIncreaseSleepGoal)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sleep goal")
-        .accessibilityValue(HomeFormat.spokenDuration(minutes: minutes, locale: locale))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: settings.increaseSleepGoal()
-            case .decrement: settings.decreaseSleepGoal()
-            @unknown default: break
             }
         }
     }

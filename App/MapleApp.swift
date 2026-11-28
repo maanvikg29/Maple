@@ -15,11 +15,7 @@ struct MapleApp: App {
     @State private var settings: AppSettings
     /// The first run's screen, answers and schedule draft, so a stopped first run resumes on the same screen.
     @State private var onboarding = OnboardingStore.launch()
-    /// Apple Health: granted only once the member has been through Apple's prompt (DEBUG demos: their arguments).
-    @State private var health: HealthPermission
-    /// Apple Health's sleep, read into the collection: the sleep leaves' only source (spec D9).
-    @State private var sleep: HealthSleepImporter
-    /// Maple's reminders (wind-down, a session's end and the study reminder), kept scheduled by `ReminderUpkeep`.
+    /// Maple's reminders (a session's end and the study reminder), kept scheduled by `ReminderUpkeep`.
     @State private var reminders = NotificationScheduler.launch()
     /// What a tapped notification asks Maple to show (`NotificationRouter`).
     @State private var notifications: NotificationRouter
@@ -43,18 +39,12 @@ struct MapleApp: App {
         _collection = State(initialValue: stores.collection)
         _schedule = State(initialValue: stores.schedule)
         _shares = State(initialValue: stores.shares)
-        _health = State(initialValue: stores.health)
         clock = stores.clock
-        // Hemisphere, sleep goal and reveal sound (Profile › Settings). Seasons follow the chosen hemisphere from
+        // Hemisphere, reveal sound and reminders (Profile › Settings). Seasons follow the chosen hemisphere from
         // the first frame; a DEBUG -MapleDemoSeason override still wins.
         let settings = AppSettings.launch()
         settings.apply(to: stores.collection)
         _settings = State(initialValue: settings)
-        // After the settings, whose sleep goal judges Full nights. Observing from launch imports new sleep while the
-        // app runs (and, in builds with the entitlement, when HealthKit wakes it in the background).
-        let sleep = HealthSleepImporter.launch(stores: stores, backgroundDelivery: Self.healthBackgroundDelivery)
-        sleep.startObserving(clock: stores.clock)
-        _sleep = State(initialValue: sleep)
         _launch = State(initialValue: LaunchGate(firstRun: Self.firstRun(stores)))
         // Before launch finishes, so a tap that launched Maple still reaches it (F1 design §6).
         let notifications = NotificationRouter()
@@ -79,12 +69,6 @@ struct MapleApp: App {
         return stores.schedule.resumeFirstRun(at: stores.clock.now())
     }
 
-    /// HealthKit background delivery needs its entitlement, which only the paid tier carries
-    /// (`MAPLE_HEALTH_BACKGROUND_DELIVERY` in Config/Maple.xcconfig; docs/entitlements.md).
-    static var healthBackgroundDelivery: Bool {
-        (Bundle.main.object(forInfoDictionaryKey: "MapleHealthBackgroundDelivery") as? String)?.uppercased() == "YES"
-    }
-
     var body: some Scene {
         WindowGroup {
             ThemedRoot(stores: stores, launch: $launch)
@@ -93,8 +77,6 @@ struct MapleApp: App {
                 .environment(shares)
                 .environment(settings)
                 .environment(onboarding)
-                .environment(health)
-                .environment(sleep)
                 .environment(reminders)
                 .environment(notifications)
                 // Focus (F1 design §7.7): the session store, presets, app sets and intentions, and the four together for
@@ -124,10 +106,7 @@ struct LaunchGate: Equatable {
 /// `-MapleDemoSeason` override), and keeps the stores in step with the device:
 /// - files that couldn't be read at launch are read once protected data is available (or the app is active);
 /// - a time-zone or clock change moves the collection's calendar and refreshes every screen;
-/// - each foreground checks Apple Health's permission against Apple's own record (so the sleep leaves are
-///   available exactly when Apple Health is connected), imports Apple Health's sleep (`HealthSleepImporter`, which
-///   records the nights with `CollectionStore.recordSleep(_:at:)` and settles them) and refreshes rarity; an import
-///   the locked iPhone refused runs again once protected data is available;
+/// - each foreground refreshes rarity;
 /// - Focus sessions are refreshed on launch, on every foreground, when protected data becomes available and while
 ///   one runs (`focusUpkeep()`);
 /// - the season is read again on every foreground and at each significant time change (which iOS posts at local
@@ -141,8 +120,6 @@ private struct ThemedRoot: View {
     @Environment(LeafShareStore.self) private var shares
     @Environment(AppSettings.self) private var settings
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(HealthPermission.self) private var health
-    @Environment(HealthSleepImporter.self) private var sleep
     let stores: MapleStores
     @Binding var launch: LaunchGate
     /// The moment the season was last read for; nil until the first foreground.
@@ -167,18 +144,10 @@ private struct ThemedRoot: View {
                 guard scenePhase == .active else { return }
                 seasonDate = clock.now()
                 reloadUnreadableFiles()
-                await health.refresh(at: clock.now())
-                health.apply(to: collection)
-                #if DEBUG
-                await HealthDemoSeeding.runIfRequested(collection: collection, health: health, sleep: sleep, clock: clock)
-                #endif
-                sleep.startObserving(clock: clock)
-                await sleep.importNow(at: clock.now())
                 await shares.refreshIfNeeded()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
                 reloadUnreadableFiles()
-                Task { await sleep.retryIfWaiting(at: clock.now()) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 collection.systemTimeChanged()
@@ -189,13 +158,6 @@ private struct ThemedRoot: View {
             }
             .onChange(of: settings.resolvedHemisphere) {
                 settings.apply(to: collection)
-            }
-            .onChange(of: settings.sleepGoalMinutes) {
-                settings.apply(to: collection)
-            }
-            .onChange(of: health.isConnected) {
-                health.apply(to: collection)
-                if !health.isConnected { sleep.stopObserving() }
             }
     }
 

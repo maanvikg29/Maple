@@ -580,7 +580,7 @@ struct ReceiptModelTests {
 /// bedtime is 23:00 and wake 07:00, so a window opens at 06:00.
 @Suite("A receipt's day")
 struct ReceiptDayTests {
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
     private let snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1))
 
     /// A session on `plan`'s frozen day and window, as `FocusSessionStore.start` freezes them at `start`, that ran `minutes`.
@@ -886,7 +886,7 @@ struct SavedTodayModelTests {
     @Test("How we count, in five lines, and the definition")
     func howWeCount() {
         #expect(SavedTodayModel.howWeCount == [
-            "Counts only while your chosen apps are locked.", "Sleep doesn't count.", "Unlocks don't count.", "Overlaps count once.",
+            "Counts only while your chosen apps are locked.", "Time after bedtime doesn't count.", "Unlocks don't count.", "Overlaps count once.",
             "Up to 6 hours count each day.",
         ])
         #expect(SavedTodayModel.definition == "Time your chosen apps stayed locked while you were awake.")

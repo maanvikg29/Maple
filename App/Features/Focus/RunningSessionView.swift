@@ -207,14 +207,21 @@ struct RunningSessionView: View {
         }
     }
 
-    /// With the syrup van the running session is the maple with Pip in it; otherwise the dial.
+    /// With the syrup van the running session is the maple with Pip in it (asleep under it at night, for the evening
+    /// session); otherwise the dial.
     @ViewBuilder
     private func running(_ model: RunningSessionModel, session: SessionRecord, now: Date) -> some View {
         let dimmed = FocusDimming.isDimmed(
             idleFor: now.timeIntervalSince(lastTouch ?? now), voiceOver: voiceOver, increasedContrast: contrast == .increased
         )
         Group {
-            if collection.context.features.syrupVan {
+            if collection.context.features.syrupVan, session.plan.isEvening {
+                VanEveningSessionView(
+                    until: session.plan.endsAt ?? session.plannedEnd,
+                    secondsLeft: Int(session.plannedEnd.timeIntervalSince(now).rounded(.up)), endTitle: endPath.title,
+                    dimmed: dimmed, onMinimise: minimise, onEnd: takeEndPath, controlsFocused: $controlsFocused
+                )
+            } else if collection.context.features.syrupVan {
                 VanTreeSessionView(
                     title: model.title, subtitle: model.restingLine, time: model.remaining, caption: model.caption,
                     // Breaks are dropped with the van (syrup van design §6.3).

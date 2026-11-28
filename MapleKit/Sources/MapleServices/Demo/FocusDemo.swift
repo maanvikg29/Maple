@@ -34,6 +34,9 @@ nonisolated public enum FocusDemo {
         case emergency
         /// Nothing ever focused: Quick preselected, the definition, the first-session line.
         case first
+        /// The evening session, resting the apps until morning: 8 hours 30 minutes (22:30 to 07:00 on the standard
+        /// schedule), `-MapleDemoFocusAt` minutes in (30 by default). Pair it with `-MapleDemoPhase night`.
+        case evening
     }
 
     /// `-MapleDemoScreenTime`: what blocking can do.
@@ -168,6 +171,8 @@ struct FocusDemoScenario {
         var subject: UUID?
         /// `-MapleDemoHistory`'s earlier days: written in the history boot (`seed`).
         var isHistory = false
+        /// An evening session: its plan ends at its planned end (`FocusPlan.endsAt`).
+        var isEvening = false
 
         /// Seconds before now the session was started: `sessionStarted`, 2 seconds before a block's read-back.
         var startAgo: TimeInterval { startedAgo + (kind == .blocking ? 2 : 0) }
@@ -271,6 +276,7 @@ struct FocusDemoScenario {
         verb = options.preset ?? .study
         strictness = switch state {
         case .emergency: .locked
+        case .evening: .gentle
         // A plain timer's End early is Gentle's whatever its preset (owner, 2026-10-29), so a plain one keeps its level.
         case .endEarly where Self.timesPlainly(screenTime): options.strictness ?? .steady
         case .endEarly: options.strictness == .gentle ? .gentle : .steady
@@ -284,7 +290,7 @@ struct FocusDemoScenario {
         presetName = options.presetName
     }
 
-    var isRunning: Bool { [.running, .dimmed, .breakTime, .minimised, .endEarly, .emergency].contains(state) }
+    var isRunning: Bool { [.running, .dimmed, .breakTime, .minimised, .endEarly, .emergency, .evening].contains(state) }
     var isEnded: Bool { state == .ended || state == .endedAway }
     /// The receipt the launch opens on; nil while nothing has just ended.
     var endedOn: FocusDemo.Receipt? { isEnded ? receipt : nil }
@@ -384,6 +390,16 @@ struct FocusDemoScenario {
     /// The session the scenario is about, or nil when nothing runs or has just ended.
     func subjectScript(presets: [FocusPreset]) -> Script? {
         guard isRunning || isEnded else { return nil }
+        if state == .evening {
+            let minutes = Self.eveningMinutes
+            let at = min(max(focusAt ?? 30, 1), minutes - 1)
+            var script = Script(id: FocusDemo.subjectID, preset: VanTimer.eveningPreset(from: presets[0]), minutes: minutes,
+                                kind: subjectIsPlain ? .plainTimer : .blocking, strictness: .gentle, breakSeconds: 0,
+                                startedAgo: TimeInterval(at * 60), end: .running)
+            script.checkpointAgo = subjectIsPlain ? nil : min(20, TimeInterval(at * 60) / 2)
+            script.isEvening = true
+            return script
+        }
         let preset = presets.first { $0.verb == verb } ?? presets[0]
         let minutes = preset.minutes
         var script = Script(id: FocusDemo.subjectID, preset: preset, minutes: minutes, kind: subjectIsPlain ? .plainTimer : .blocking,
@@ -498,9 +514,13 @@ struct FocusDemoScenario {
             kind: script.kind, appSetID: blocks ? AppSet.distractionsID : nil, selection: blocks ? script.selection : nil,
             startedFrom: .focusTab, mapleDay: frozen.day.description, window: frozen.window,
             zone: context.calendar.timeZone.identifier, appBuild: appBuild, rulesVersion: FocusRules.version,
-            subjectID: script.subject
+            subjectID: script.subject,
+            endsAt: script.isEvening ? date.addingTimeInterval(TimeInterval(script.minutes * 60)) : nil
         )
     }
+
+    /// The evening demo's length: 22:30 to 07:00.
+    static let eveningMinutes = 8 * 60 + 30
 
     // MARK: Study record (F2, `-MapleDemoHistory`)
 

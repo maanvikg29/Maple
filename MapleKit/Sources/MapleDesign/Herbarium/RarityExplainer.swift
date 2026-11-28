@@ -75,7 +75,7 @@ nonisolated public struct RarityExplainer: Sendable, Equatable {
         self.updated = updated
         paragraphs = [
             "Rarity is the share of members who hold a leaf. When Maple can't be sure, it shows a bound like “Under 1%”.",
-            "Only which leaves you hold is ever shared, never sleep, health or screen data.",
+            "Only which leaves you hold is ever shared, never your screen data.",
         ]
         consent = included ? "Your leaves are counted." : "Your leaves aren't counted. Rarity looks the same either way."
     }

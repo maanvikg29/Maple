@@ -57,6 +57,8 @@ public enum HoursCredit {
         var candidates: [(index: Int, endedAt: Date, key: String)] = []
 
         for session in sessions where sources.contains(session.source) {
+            // An evening session rests the apps and counts nothing: no time saved, no finish, no streak day.
+            if session.plan.isEvening { continue }
             let plan = session.plan
             let key = "\(plan.day)|\(plan.zone)"
             let visibleEnd = max(session.countdownStart, min(session.end?.placed ?? now, session.plannedEnd))
@@ -143,7 +145,7 @@ public enum HoursCredit {
     /// The provisional seconds a running session would add after its last checkpoint: shown on the dial and Home, never
     /// given to the counters (§3.3 step 9). Inside its awake window, outside overrides, within the room left today.
     public static func provisionalSeconds(for session: SessionRecord, now: Date, roomLeftToday: Int) -> Int {
-        guard session.plan.canCount, session.end == nil, session.lostAt == nil, session.applied != nil else { return 0 }
+        guard session.plan.canCount, !session.plan.isEvening, session.end == nil, session.lostAt == nil, session.applied != nil else { return 0 }
         let from = max(session.provenIntervals.last?.end ?? session.countdownStart, session.plan.window.start)
         let to = min(now, session.plannedEnd, session.plan.window.end)
         guard to > from else { return 0 }

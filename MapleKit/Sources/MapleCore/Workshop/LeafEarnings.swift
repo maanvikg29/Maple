@@ -25,9 +25,9 @@ public enum LeafEarnings {
 
     /// The leaves one session earned: its time focused, rounded up, if it reached the end of its timer
     /// (`EndReason.completed`). Ended any other way (End early, the emergency release, Release all apps) or still
-    /// running, it has earned nothing.
+    /// running, it has earned nothing; an evening session never earns (no sleep in Maple, 28 Nov 2026).
     public static func leaves(of record: SessionRecord, tuning: WorkshopTuning = .starting) -> Int {
-        guard record.endReason == .completed else { return 0 }
+        guard record.endReason == .completed, !record.plan.isEvening else { return 0 }
         return leaves(forSeconds: record.focusedSeconds, tuning: tuning)
     }
 

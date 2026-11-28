@@ -3,7 +3,7 @@ import Foundation
 /// The member's week of nights: one `SleepSchedule` for weekday nights and, optionally, another for weekend nights
 /// (spec §3.3 "weekday and weekend sets"; rewards.json "weekday and weekend schedules respected").
 ///
-/// A night is named by its evening (`LocalDay`, as in `NightLedger`) and takes its variant from the morning it wakes
+/// A night is named by its evening (`LocalDay`, as in `ScheduleHistory`) and takes its variant from the morning it wakes
 /// into: when that morning is a weekend day in the member's calendar (`Calendar.isDateInWeekend`, so the region's own
 /// weekend), the night is a weekend night. With a Saturday–Sunday weekend, Friday and Saturday nights are weekend
 /// nights; with a Friday–Saturday weekend, Thursday and Friday nights are.
@@ -120,7 +120,7 @@ public struct WeeklySleepSchedule: Sendable, Hashable {
 /// One night's times as dates: when wind-down starts, bedtime, wake, and the next morning's start. The phases (§3.3),
 /// the night ledger and reminders all read these, so they always agree.
 ///
-/// - Bedtime is that evening, or the next morning for a time before 18:00 (`NightLedger.date(_:on:calendar:)`).
+/// - Bedtime is that evening, or the next morning for a time before 18:00 (`ScheduleHistory.date(_:on:calendar:)`).
 /// - Wake is the first wake-up time after bedtime.
 /// - Wind-down starts `windDownMinutes` before bedtime; the next morning starts an hour before wake.
 public struct NightTimes: Sendable, Hashable {
@@ -140,7 +140,7 @@ public struct NightTimes: Sendable, Hashable {
         self.night = night
         self.variant = variant
         self.schedule = schedule
-        let bedtime = NightLedger.date(schedule.bedtime, on: night, calendar: calendar)
+        let bedtime = ScheduleHistory.date(schedule.bedtime, on: night, calendar: calendar)
         let parts = DateComponents(hour: schedule.wake.hour, minute: schedule.wake.minute, second: 0)
         let wake = calendar.nextDate(after: bedtime, matching: parts, matchingPolicy: .nextTime)
             ?? bedtime.addingTimeInterval(TimeInterval(schedule.minutesInBed * 60))

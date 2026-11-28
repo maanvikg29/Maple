@@ -22,12 +22,6 @@ enum SleepDemo {
         return EditorRequest(field: openField, nights: openNights)
     }
 
-    /// `-MapleDemoGoodnight YES`: wind-down mode opens as if Goodnight had just been tapped, so it dims to black
-    /// 10 seconds after launch.
-    static var saysGoodnight: Bool {
-        UserDefaults.standard.bool(forKey: "MapleDemoGoodnight")
-    }
-
     private static var opensScheduleEditor: Bool {
         presentation == "schedule" || openField != nil || openNights != nil
     }

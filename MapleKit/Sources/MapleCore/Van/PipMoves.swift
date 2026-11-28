@@ -16,6 +16,12 @@ public enum PipMoment: Sendable, Equatable {
         case .emergencyRelease: return nil
         }
     }
+
+    /// The moment after `session` ended; nil while it runs, and for an evening session, which ends with the morning.
+    public init?(after session: SessionRecord) {
+        guard !session.plan.isEvening, let reason = session.endReason else { return nil }
+        self.init(after: reason)
+    }
 }
 
 /// Where Pip is, measured from where he sits in the fork of the maple, in the tree picture's own units

@@ -7,7 +7,7 @@ import Testing
 
 /// F1 shipped, Apple Health on: Focus leaves can open, and the hours leaves need Screen Time.
 private let f1Context = CollectionContext(
-    schedule: .standard, permissions: [.appleHealth], features: ShippedFeatures(releases: [.m1, .f1]), calendar: utc,
+    schedule: .standard, permissions: [], features: ShippedFeatures(releases: [.m1, .f1]), calendar: utc,
     hemisphere: .northern
 )
 
@@ -300,7 +300,7 @@ struct FocusStoresConstructionTests {
 
         let launched = RecordingLiveActivityController()
         let liveMade = MapleStores.live(directory: try temporaryDirectory(), calendar: utc, now: at(2026, 10, 23, 9),
-                                        healthAuthorizer: FakeHealthAuthorizer(), liveActivity: launched)
+                                        liveActivity: launched)
         let launchedID = try await plainStart(liveMade.focus)
         #expect(launched.shownSessions == [launchedID])
     }
@@ -350,6 +350,25 @@ struct FocusStartTests {
         guard case .started = await stores.start(request, intention: nil, settings: settings) else { Issue.record("not started"); return }
         #expect(stores.sessions.running?.subjectID == nil)
         #expect(stores.subjects.lastUsed(with: quick.id) == nil)
+    }
+
+    @Test("An evening session leaves the clock's remembered subject alone: it is no study session")
+    func eveningKeepsSubject() async throws {
+        let stores = stores()
+        let settings = AppSettings(storage: JSONStorage(.memory))
+        guard case .added(let biology) = stores.subjects.add("Biology") else { Issue.record("not added"); return }
+        let quick = stores.presets.presets[1]
+        var request = FocusSessionStore.StartRequest(preset: quick, minutes: 25, appSet: six, from: .focusTab)
+        request.subject = biology.id
+        guard case .started = await stores.start(request, intention: nil, settings: settings) else { Issue.record("not started"); return }
+        await stores.sessions.end(.endedEarly)
+
+        let evening = FocusSessionStore.StartRequest(
+            preset: quick, minutes: 20, appSet: six, from: .home, until: stores.sessions.now.addingTimeInterval(8 * 3600)
+        )
+        guard case .started = await stores.start(evening, intention: nil, settings: settings) else { Issue.record("not started"); return }
+        #expect(stores.sessions.running?.plan.isEvening == true)
+        #expect(stores.subjects.lastUsed(with: quick.id) == biology.id)
     }
 
     @Test("Nothing is kept when the session doesn't start, and a blank intention keeps no note")

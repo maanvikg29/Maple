@@ -13,7 +13,7 @@ struct NextLeafPickerTests {
             progressRow("a2", .bedtimeKept, threshold: 3, current: 1, estimate: 4),
             progressRow("a3", .bedtimeKept, threshold: 7, current: 1, estimate: 9),
             progressRow("b1", .restedNights, threshold: 1, estimate: 1.4),
-            progressRow("m1", .phoneFreeMornings, threshold: 3, availability: .needsAppleHealth, estimate: nil),
+            progressRow("m1", .phoneFreeMornings, threshold: 3, availability: .needsScreenTime, estimate: nil),
             progressRow("f1", .hoursSaved, threshold: 1, availability: .dormant, estimate: nil),
         ]
         #expect(NextLeafPicker(progress: rows).candidates.map(\.speciesID) == ["a2", "b1"])
@@ -48,7 +48,7 @@ struct NextLeafPickerTests {
             progressRow("a1", .sessionsFinished, threshold: 1, estimate: 1),
             progressRow("a2", .sessionsFinished, threshold: 3, estimate: 3),
             progressRow("w1", .focusStreak, threshold: 1, estimate: 10),
-            progressRow("m1", .phoneFreeMornings, threshold: 3, availability: .needsAppleHealth, estimate: nil),
+            progressRow("m1", .phoneFreeMornings, threshold: 3, availability: .needsScreenTime, estimate: nil),
         ]
         let picker = NextLeafPicker(progress: rows)
         // Any locked, available rung can be pinned, not only a category's lowest.
@@ -108,7 +108,7 @@ struct NextLeafPickerTests {
         rows.append(progressRow("o0", .bedtimeKept, threshold: 1, estimate: 1.5))
         rows.append(progressRow("o1", .bedtimeKept, threshold: 3, estimate: 4.5))
         rows.append(progressRow("w0", .sessionsFinished, threshold: 1, estimate: 61))
-        rows.append(progressRow("m0", .phoneFreeMornings, threshold: 3, availability: .needsAppleHealth, estimate: nil))
+        rows.append(progressRow("m0", .phoneFreeMornings, threshold: 3, availability: .needsScreenTime, estimate: nil))
         rows.append(progressRow("f0", .hoursSaved, threshold: 1, availability: .dormant, estimate: nil))
         let picker = NextLeafPicker(progress: rows)
         // n3 is the 4th locked rung of its category, w0 is past 60 days.
@@ -125,51 +125,29 @@ struct NextLeafPickerTests {
         #expect(NextLeafPicker(progress: rows).almostThere().count == 6)
     }
 
-    @Test("A new member with Apple Health is pointed at a first rung")
-    func newMember() throws {
+    @Test("A build that can't block has nothing to earn after First steps, and nothing to turn on")
+    func freeBuildHasNothingToEarn() {
         let unlock = LeafUnlock(speciesID: "saccharum", date: at(2026, 10, 10, 9), season: .autumn, colourway: .autumn, revealed: true)
-        let rows = LeafProgressBuilder(permissions: [.appleHealth], features: .current, blocking: .unavailableInBuild)
-            .progress(counters: [.firstLeaf: 1], unlocks: [unlock], history: [], today: LocalDay(year: 2026, month: 10, day: 10), calendar: utc)
-        let picker = NextLeafPicker(progress: rows)
-        let next = try #require(picker.next(pinned: nil))
-        #expect(next.speciesID == species(.restedNights, rung: 0))
-        #expect(picker.candidates.allSatisfy { $0.availability == .available })
-        // A build that can't block (the free build) earns Rested nights only, so Home keeps it.
-        #expect(picker.candidates.map(\.category) == [.restedNights])
-        #expect(picker.buds(pinned: nil).map(\.speciesID) == [species(.restedNights, rung: 0)])
-        #expect(picker.permissionPrompt() == nil)
-    }
-
-    @Test("Without Apple Health nothing is a candidate; Home offers the cheapest sleep leaf to turn it on for")
-    func withoutAppleHealth() throws {
-        let unlock = LeafUnlock(speciesID: "saccharum", date: at(2026, 10, 10, 9), season: .autumn, colourway: .autumn, revealed: true)
-        // The free build: its focus leaves are not in this build, so only Apple Health can be turned on.
+        // The free build: its focus leaves are not in this build, and Rested nights went with Apple Health.
         let rows = LeafProgressBuilder(permissions: [], features: .current, blocking: .unavailableInBuild)
             .progress(counters: [.firstLeaf: 1], unlocks: [unlock], history: [], today: LocalDay(year: 2026, month: 10, day: 10), calendar: utc)
         let picker = NextLeafPicker(progress: rows)
-        // D9: excluded from the next leaf, buds, Almost there and pacing.
         #expect(picker.candidates.isEmpty)
         #expect(picker.next(pinned: nil) == nil)
         #expect(picker.buds(pinned: nil).isEmpty)
         #expect(picker.almostThere().isEmpty)
         #expect(picker.nextRungIDs.isEmpty)
-        #expect(rows.filter { $0.availability == .needsAppleHealth }.allSatisfy { $0.estimatedDays == nil })
-        // A pinned sleep leaf can't be the next leaf either.
         #expect(picker.next(pinned: species(.restedNights, rung: 0)) == nil)
-
-        let prompt = try #require(picker.permissionPrompt())
-        #expect(prompt.speciesID == species(.restedNights, rung: 0))
-        #expect(prompt.availability == .needsAppleHealth)
+        #expect(picker.permissionPrompt() == nil)
     }
 
     @Test("A build that can block, without Screen Time: no next leaf, and Home offers the first hours leaf to turn it on for")
     func withoutScreenTime() throws {
         let unlock = LeafUnlock(speciesID: "saccharum", date: at(2026, 10, 10, 9), season: .autumn, colourway: .autumn, revealed: true)
-        let rows = LeafProgressBuilder(permissions: [.appleHealth], features: .current, blocking: .screenTime)
+        let rows = LeafProgressBuilder(permissions: [], features: .current, blocking: .screenTime)
             .progress(counters: [.firstLeaf: 1], unlocks: [unlock], history: [], today: LocalDay(year: 2026, month: 10, day: 10), calendar: utc)
         let picker = NextLeafPicker(progress: rows)
-        // Focus has shipped, so Rested nights is never Home's automatic next leaf (focus spec §4.5).
-        #expect(picker.candidates.map(\.category) == [.restedNights])
+        #expect(picker.candidates.isEmpty)
         #expect(picker.homeCandidates.isEmpty)
         #expect(picker.next(pinned: nil) == nil)
         let prompt = try #require(picker.permissionPrompt())
@@ -179,10 +157,10 @@ struct NextLeafPickerTests {
 
     @Test("The permission prompt picks by design pace, only what can be turned on, and only when nothing else can be earned")
     func permissionPrompt() {
-        let kept = progressRow("k1", .bedtimeKept, threshold: 1, availability: .needsAppleHealth, estimate: nil)        // 2 days
-        let streak = progressRow("s1", .focusStreak, threshold: 3, availability: .needsAppleHealth, estimate: nil)      // about 3.8
-        let hours = progressRow("o1", .hoursSaved, threshold: 1, availability: .needsAppleHealth, estimate: nil)        // about 0.5
-        let hoursNext = progressRow("o2", .hoursSaved, threshold: 3, availability: .needsAppleHealth, estimate: nil)
+        let kept = progressRow("k1", .bedtimeKept, threshold: 1, availability: .needsScreenTime, estimate: nil)        // 2 days
+        let streak = progressRow("s1", .focusStreak, threshold: 3, availability: .needsScreenTime, estimate: nil)      // about 3.8
+        let hours = progressRow("o1", .hoursSaved, threshold: 1, availability: .needsScreenTime, estimate: nil)        // about 0.5
+        let hoursNext = progressRow("o2", .hoursSaved, threshold: 3, availability: .needsScreenTime, estimate: nil)
         let focus = progressRow("d1", .sessionsFinished, threshold: 1, availability: .dormant, estimate: nil)
         #expect(NextLeafPicker(progress: [kept, streak, hours, hoursNext, focus]).permissionPrompt()?.speciesID == "o1")
         // Only dormant leaves are left: nothing to turn on.
@@ -190,7 +168,7 @@ struct NextLeafPickerTests {
         // Something can be earned: no prompt.
         let mornings = progressRow("n1", .phoneFreeMornings, threshold: 1, estimate: 1.1)
         #expect(NextLeafPicker(progress: [kept, streak, hours, mornings]).permissionPrompt() == nil)
-        #expect(LeafAvailability.needsAppleHealth.canBeTurnedOn && LeafAvailability.needsScreenTime.canBeTurnedOn)
+        #expect(LeafAvailability.needsScreenTime.canBeTurnedOn)
         #expect(!LeafAvailability.dormant.canBeTurnedOn)
     }
 

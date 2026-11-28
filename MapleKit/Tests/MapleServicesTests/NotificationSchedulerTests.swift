@@ -20,7 +20,7 @@ final class FakeNotificationCenter: NotificationCentering {
         self.status = status
         for identifier in others {
             let request = ReminderRequest(
-                id: identifier, kind: .windDown, fireDate: .distantFuture, calendar: utc, title: "", body: "",
+                id: identifier, kind: .studyReminder, fireDate: .distantFuture, calendar: utc, title: "", body: "",
                 threadID: "", interruption: .active, playsSound: false
             )
             pending[identifier] = (request, .after(60))
@@ -62,11 +62,9 @@ final class FakeNotificationCenter: NotificationCentering {
 struct NotificationSchedulerTests {
     private let now = at(2026, 10, 12, 21)
 
-    private func plan(at date: Date, settings: ReminderSettings = .allOn) -> ReminderPlan {
-        ReminderPlan(.init(
-            nights: UpcomingNight.nights(for: .standard, around: date, calendar: utc), settings: settings,
-            now: date, calendar: utc, locale: Locale(identifier: "en_GB")
-        ))
+    /// The study reminder at 16:00: from 21:00 on the 12th, the next seven afternoons.
+    private func plan(at date: Date, settings: ReminderSettings = ReminderSettings(studyReminder: ClockTime(hour: 16))) -> ReminderPlan {
+        ReminderPlan(.init(settings: settings, now: date, calendar: utc, locale: Locale(identifier: "en_GB")))
     }
 
     @Test("Rescheduling leaves exactly the plan's requests pending, at their wall-clock times")
@@ -78,9 +76,9 @@ struct NotificationSchedulerTests {
         #expect(center.mapleIdentifiers == Set(plan.requests.map(\.id)))
         #expect(center.mapleIdentifiers.count == 7)
         #expect(scheduler.scheduled == plan.requests)
-        let tonight = try #require(center.pending["maple.reminder.windDown.2026-10-12"])
-        #expect(tonight.trigger == .date(DateComponents(year: 2026, month: 10, day: 12, hour: 22, minute: 15, second: 0)))
-        #expect(tonight.request.interruption == .active)
+        let tomorrow = try #require(center.pending["maple.reminder.studyReminder.2026-10-13"])
+        #expect(tomorrow.trigger == .date(DateComponents(year: 2026, month: 10, day: 13, hour: 16, minute: 0, second: 0)))
+        #expect(tomorrow.request.interruption == .active)
     }
 
     @Test("A session's end is scheduled after its real time left, and goes when the session does")
@@ -90,7 +88,7 @@ struct NotificationSchedulerTests {
         let running = ReminderPlan.RunningSession(id: UUID(), plannedEnd: now.addingTimeInterval(50 * 60), presetName: "Study",
                                                   plannedMinutes: 50, isPlainTimer: false)
         let withSession = ReminderPlan(.init(
-            nights: UpcomingNight.nights(for: .standard, around: now, calendar: utc), settings: .allOn, now: now,
+            settings: .allOn, now: now,
             calendar: utc, locale: Locale(identifier: "en_GB"), runningSession: running
         ))
         await scheduler.reschedule(plan: withSession)
@@ -108,7 +106,7 @@ struct NotificationSchedulerTests {
         let running = ReminderPlan.RunningSession(id: UUID(), plannedEnd: now.addingTimeInterval(50 * 60), presetName: "Study",
                                                   plannedMinutes: 50, isPlainTimer: false)
         let withSession = ReminderPlan(.init(
-            nights: UpcomingNight.nights(for: .standard, around: now, calendar: utc), settings: .allOn, now: now,
+            settings: .allOn, now: now,
             calendar: utc, locale: Locale(identifier: "en_GB"), runningSession: running
         ))
         await scheduler.reschedule(plan: withSession, now: now)
@@ -126,7 +124,7 @@ struct NotificationSchedulerTests {
         await scheduler.reschedule(plan: plan(at: now))
         await scheduler.reschedule(plan: plan(at: now))
         #expect(center.mapleIdentifiers.count == 7)
-        // Wind-down turned off: nothing is left.
+        // The study reminder turned off: nothing is left.
         await scheduler.reschedule(plan: plan(at: now, settings: .allOff))
         #expect(center.mapleIdentifiers.isEmpty)
     }
@@ -172,12 +170,12 @@ struct NotificationSchedulerTests {
         let center = FakeNotificationCenter()
         let scheduler = NotificationScheduler(center: center, clock: .fixed(now))
         let far = ReminderRequest(
-            id: "maple.reminder.windDown.2026-10-30", kind: .windDown, fireDate: at(2026, 10, 30, 22), calendar: utc,
-            title: "Time to wind down", body: "Bed at 23:00.", threadID: "maple.windDown", interruption: .active, playsSound: true
+            id: "maple.reminder.studyReminder.2026-10-30", kind: .studyReminder, fireDate: at(2026, 10, 30, 16), calendar: utc,
+            title: "Ready to study?", body: "Your apps can rest for a while.", threadID: "maple.studyReminder", interruption: .active, playsSound: true
         )
         let past = ReminderRequest(
-            id: "maple.reminder.windDown.2026-10-01", kind: .windDown, fireDate: at(2026, 10, 1, 22), calendar: utc,
-            title: "Time to wind down", body: "Bed at 23:00.", threadID: "maple.windDown", interruption: .active, playsSound: true
+            id: "maple.reminder.studyReminder.2026-10-01", kind: .studyReminder, fireDate: at(2026, 10, 1, 16), calendar: utc,
+            title: "Ready to study?", body: "Your apps can rest for a while.", threadID: "maple.studyReminder", interruption: .active, playsSound: true
         )
         await scheduler.reschedule(plan: ReminderPlan(requests: [far, past]))
         #expect(center.mapleIdentifiers.isEmpty)
@@ -194,15 +192,23 @@ struct NotificationSchedulerTests {
         #expect(center.mapleIdentifiers.isEmpty)
     }
 
-    @Test("A delivered wind-down reminder that no longer holds leaves Notification Center")
-    func clearsDelivered() async {
+    @Test("A delivered wind-down banner from an older build is cleared; others stay")
+    func legacyWindDownCleared() async {
         let center = FakeNotificationCenter()
-        center.delivered = ["maple.reminder.windDown.2026-10-11", "com.example.other"]
+        let sessionEnd = ReminderKind.sessionEndIdentifier(for: UUID())
+        center.delivered = ["maple.reminder.windDown.2026-10-11", "com.example.other", sessionEnd]
         let scheduler = NotificationScheduler(center: center, clock: .fixed(at(2026, 10, 12, 12)))
-        // Midday: last night's wind-down reminder is out of date; the other app's stays.
         await scheduler.reschedule(plan: plan(at: at(2026, 10, 12, 12)))
         #expect(center.removedDelivered == ["maple.reminder.windDown.2026-10-11"])
-        #expect(center.delivered == ["com.example.other"])
+        #expect(center.delivered == ["com.example.other", sessionEnd])
+    }
+
+    @Test("A wind-down reminder left pending by an older build is removed")
+    func legacyWindDownPending() async {
+        let center = FakeNotificationCenter(pending: ["maple.reminder.windDown.2026-10-12"])
+        let scheduler = NotificationScheduler(center: center, clock: .fixed(now))
+        await scheduler.reschedule(plan: plan(at: now))
+        #expect(center.pending["maple.reminder.windDown.2026-10-12"] == nil)
     }
 
     @Test("The prompt asks once at a time and reports the answer")
@@ -243,28 +249,17 @@ struct NotificationSchedulerTests {
 @Suite("Reminder settings")
 @MainActor
 struct ReminderSettingsTests {
-    @Test("The wind-down reminder is on by default, and its switch is saved")
-    func persisted() throws {
-        let url = try temporaryDirectory().appendingPathComponent(AppSettings.file)
-        let settings = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
-        #expect(settings.windDownReminder)
-        #expect(settings.reminders == .allOn)
-        settings.windDownReminder = false
-        let reloaded = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
-        #expect(!reloaded.windDownReminder)
-        #expect(reloaded.reminders == ReminderSettings(windDown: false))
-    }
-
     @Test("The session-end switch is on and the study reminder off by default; both are saved")
     func focusReminders() throws {
         let url = try temporaryDirectory().appendingPathComponent(AppSettings.file)
         let settings = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
         #expect(settings.sessionEndReminder)
         #expect(settings.studyReminderTime == nil)
+        #expect(settings.reminders == .allOn)
         settings.sessionEndReminder = false
         settings.studyReminderTime = ClockTime(hour: 16)
         let reloaded = AppSettings(storage: JSONStorage(.file(url)), regionCode: "GB")
-        #expect(reloaded.reminders == ReminderSettings(windDown: true, sessionEnd: false, studyReminder: ClockTime(hour: 16)))
+        #expect(reloaded.reminders == ReminderSettings(sessionEnd: false, studyReminder: ClockTime(hour: 16)))
         let old = #"{"version":1,"hemisphere":"northern","sleepGoalMinutes":450,"revealSound":false,"windDownReminder":true}"#
         let snapshot = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(old.utf8))
         #expect(snapshot.sessionEndReminder)
@@ -278,28 +273,17 @@ struct ReminderSettingsTests {
         let settings = AppSettings(storage: JSONStorage(.memory), regionCode: "GB")
         let running = ReminderPlan.RunningSession(id: UUID(), plannedEnd: at(2026, 10, 12, 14, 50), presetName: "Study",
                                                   plannedMinutes: 50, isPlainTimer: false)
-        let plan = ReminderInputs.plan(collection: collection, schedule: schedule, settings: settings, windDownOpenedAt: nil,
+        let plan = ReminderInputs.plan(collection: collection, schedule: schedule, settings: settings,
                                        runningSession: running, lastSessionStart: nil, now: at(2026, 10, 12, 14),
                                        locale: Locale(identifier: "en_GB"))
-        #expect(plan.requests.contains { $0.kind == .sessionEnd })
-        // The shipped build is the van's, which has no wind-down; the build before it had one.
-        #expect(!plan.requests.contains { $0.kind == .windDown })
-        var night = testContext
-        night.features = ShippedFeatures(releases: [.m1, .f1], syrupVan: false)
-        let before = CollectionStore(storage: JSONStorage(.memory), context: night, now: at(2026, 10, 12, 9))
-        let beforePlan = ReminderInputs.plan(
-            collection: before, schedule: ScheduleStore(storage: JSONStorage(.memory), collection: before), settings: settings,
-            windDownOpenedAt: nil, runningSession: running, lastSessionStart: nil, now: at(2026, 10, 12, 14),
-            locale: Locale(identifier: "en_GB")
-        )
-        #expect(beforePlan.requests.contains { $0.kind == .windDown })
+        #expect(plan.requests.map(\.kind) == [.sessionEnd])
     }
 
-    @Test("A settings file from before the reminders existed turns wind-down on")
+    @Test("A settings file from before the reminders existed loads, with the session's end on")
     func olderFile() throws {
         let old = #"{"version":1,"hemisphere":"southern","sleepGoalMinutes":480,"revealSound":true}"#
         let snapshot = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(old.utf8))
-        #expect(snapshot.windDownReminder)
+        #expect(snapshot.sessionEndReminder)
         #expect(snapshot.hemisphere == .southern)
         let roundTrip = try JSONDecoder().decode(SettingsSnapshot.self, from: JSONEncoder().encode(snapshot))
         #expect(roundTrip == snapshot)
@@ -309,9 +293,17 @@ struct ReminderSettingsTests {
     func olderFileWithMorningSwitch() throws {
         let old = #"{"version":1,"hemisphere":"northern","sleepGoalMinutes":450,"revealSound":false,"windDownReminder":false,"morningLeafReminder":true}"#
         let snapshot = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(old.utf8))
-        #expect(!snapshot.windDownReminder)
-        #expect(snapshot.sleepGoalMinutes == 450)
+        #expect(snapshot.hemisphere == .northern)
         let saved = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
         #expect(!saved.contains("morningLeaf"))
+    }
+
+    @Test("A settings file with the old wind-down reminder loads, and saving drops the key")
+    func oldSleepKeysDropped() throws {
+        let json = #"{"version":1,"sleepGoalMinutes":480,"windDownReminder":false,"sessionEndReminder":false}"#
+        let settings = try JSONDecoder().decode(SettingsSnapshot.self, from: Data(json.utf8))
+        #expect(settings.sessionEndReminder == false)
+        let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any]
+        #expect(saved?["windDownReminder"] == nil)
     }
 }

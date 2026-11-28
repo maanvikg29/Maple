@@ -71,8 +71,6 @@ struct DemoDataTests {
         #expect(Set(snapshot.unlocks.map(\.season)).count >= 2)
         #expect(snapshot.unlocks.allSatisfy { $0.date < now })
         #expect(snapshot.unlocks.allSatisfy { $0.colourway == LeafColourway.pressed(in: $0.season, evergreen: LeafCatalog.shared.species(id: $0.speciesID)?.evergreen ?? false) })
-        #expect(snapshot.vitality(at: now, calendar: utc).value > 0.8)
-        #expect(snapshot.recentNights.count == 7)
         let big = demo(155, days: 600)
         #expect(Set(big.unlocks.map(\.season)) == Set(Season.allCases))
         #expect(TreeStage(speciesCount: big.earned.count) == .grandMaple)
@@ -138,7 +136,7 @@ struct DemoLaunchOptionsTests {
         #expect(DemoLaunchOptions(arguments: ["-MapleDemoPhase", "winddown"]).phase == .windDown)
         #expect(DemoLaunchOptions(arguments: ["-MapleDemoDays", "12"]).usesDemoCollection)
         #expect(DemoLaunchOptions(arguments: ["-MapleDemoPermissions", "none"]).permissions == [])
-        #expect(DemoLaunchOptions(arguments: ["-MapleDemoPermissions", "health"]).permissions == [.appleHealth, .sleepTracker])
+        #expect(DemoLaunchOptions(arguments: ["-MapleDemoPermissions", "all"]).permissions == [.screenTime])
     }
 }
 

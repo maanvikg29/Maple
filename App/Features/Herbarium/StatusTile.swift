@@ -9,7 +9,6 @@ struct StatusTile: View {
         /// nil with the van, which has no Tree view.
         var showOnMaple: (() -> Void)?
         var open: () -> Void
-        var startWindDown: () -> Void
         var turnOn: () -> Void
         var togglePin: () -> Void
     }
@@ -19,7 +18,6 @@ struct StatusTile: View {
     @Environment(\.timeZone) private var timeZone
 
     let entry: HerbariumEntry
-    let phase: NowPhase
     /// The member's units per day over the last 14 days.
     let rate: Double
     let isPinned: Bool
@@ -94,11 +92,6 @@ struct StatusTile: View {
             .foregroundStyle(theme.colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, theme.spacing.xs)
-        if info.action == .startWindDown, phase == .evening || phase == .windDown {
-            Button("Start wind-down", action: actions.startWindDown)
-                .buttonStyle(.glassCapsule)
-                .padding(.top, theme.spacing.md)
-        }
         TextLink(isPinned ? "Unpin" : "Pin as next leaf", chevron: false, action: actions.togglePin)
             .padding(.top, theme.spacing.xxs)
             .padding(.bottom, -12)

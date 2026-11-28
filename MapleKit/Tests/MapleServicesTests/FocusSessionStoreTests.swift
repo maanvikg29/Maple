@@ -268,6 +268,88 @@ private final class BlindOpenRead: FocusLedgerStore {
 @Suite("Focus session store")
 @MainActor
 struct FocusSessionStoreTests {
+    @Test("The study reminder's last start is the last study session's: an evening session started after midnight doesn't skip the day")
+    func lastStartSkipsEvenings() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        guard case .started = await h.store.start(h.request()) else { Issue.record("not started"); return }
+        h.advance(minutes: 50)
+        await h.store.refresh()
+        h.advance(minutes: 11 * 60)
+        var evening = h.request(minutes: 20)
+        evening.until = h.store.now.addingTimeInterval(6 * 3600)
+        guard case .started = await h.store.start(evening) else { Issue.record("not started"); return }
+        #expect(h.store.running?.plan.isEvening == true)
+        #expect(h.store.lastSessionStart == at(2026, 10, 23, 14))
+    }
+
+    @Test("A start with an end time runs past 3 hours to that time, and ends there; it never runs under a minute or over 16 hours")
+    func untilWake() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        var request = h.request(minutes: 20)
+        request.until = h.store.now.addingTimeInterval(8.5 * 3600)
+        guard case .started = await h.store.start(request) else { Issue.record("not started"); return }
+        let running = try #require(h.store.running)
+        #expect(running.plan.plannedSeconds == 30_600)
+        #expect(running.plan.endsAt == request.until && running.plan.isEvening)
+        #expect(h.store.reminderSession?.isEvening == true)
+        h.advance(minutes: 8.5 * 60)
+        await h.store.refresh()
+        #expect(h.store.running == nil)
+        #expect(h.store.lastEnded?.endReason == .completed)
+
+        // A wake a fraction of a second off the clock's whole seconds still ends at the wake, never just before it,
+        // so the night scene never reads "Until 6:59 AM" under a sheet that said 7:00.
+        let fraction = Harness()
+        await fraction.store.refresh()
+        var odd = fraction.request(minutes: 20)
+        let wake = fraction.store.now.addingTimeInterval(30_600.4)
+        odd.until = wake
+        guard case .started = await fraction.store.start(odd) else { Issue.record("not started"); return }
+        let endsAt = try #require(fraction.store.running?.plan.endsAt)
+        #expect(endsAt >= wake && endsAt < wake.addingTimeInterval(1))
+
+        let past = Harness()
+        await past.store.refresh()
+        var late = past.request()
+        late.until = past.store.now.addingTimeInterval(-600)
+        guard case .started = await past.store.start(late) else { Issue.record("not started"); return }
+        #expect(past.store.running?.plan.plannedSeconds == 60)
+
+        let far = Harness()
+        await far.store.refresh()
+        var long = far.request()
+        long.until = far.store.now.addingTimeInterval(20 * 3600)
+        guard case .started = await far.store.start(long) else { Issue.record("not started"); return }
+        #expect(far.store.running?.plan.plannedSeconds == 16 * 3600)
+    }
+
+    @Test("Review Focus 4: an evening session left running when Maple is killed, opened again after wake, has completed and unlocked, with nothing earned, no receipt and the streak as it was")
+    func eveningAcrossRelaunch() async throws {
+        let h = try FileHarness()
+        await h.store.refresh()
+        let streak = h.collection.currentRun(at: h.store.now)
+        var request = h.request(minutes: 20)
+        request.until = h.store.now.addingTimeInterval(8.5 * 3600)
+        guard case .started(let id) = await h.store.start(request) else { Issue.record("not started"); return }
+        #expect(h.blocking.store == .applied(session: id))
+
+        // Maple is killed; the night passes; it opens again an hour after wake.
+        h.time.advance(9.5 * 3600)
+        h.relaunch()
+        await h.store.refresh()
+        let ended = try #require(h.store.lastEnded)
+        #expect(ended.id == id && ended.plan.isEvening && ended.endReason == .completed)
+        #expect(h.store.running == nil)
+        #expect(h.blocking.store == .empty)
+        #expect(ReceiptPicker.pending(h.store.sessions, seen: nil, now: h.store.now) == nil)
+        #expect(LeafEarnings.total(h.store.sessions) == 0)
+        #expect(h.collection.focus.totalSeconds == 0)
+        #expect((h.collection.snapshot.counters[.sessionsFinished] ?? 0) == 0)
+        #expect(h.collection.currentRun(at: h.store.now) == streak)
+    }
+
     @Test("A Locked session survives a clock set 45 days forward and a relaunch")
     func lockedSurvivesClockForwardRelaunch() async throws {
         let h = try FileHarness()

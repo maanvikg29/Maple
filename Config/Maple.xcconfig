@@ -7,26 +7,16 @@ PRODUCT_BUNDLE_IDENTIFIER = $(MAPLE_BUNDLE_ID)
 // Entitlements follow the signing tier: Maple-free or Maple-paid.
 CODE_SIGN_ENTITLEMENTS = Config/Entitlements/Maple-$(MAPLE_TIER).entitlements
 
-// HealthKit background delivery (com.apple.developer.healthkit.background-delivery) is only in the paid tier's
-// entitlements: Apple doesn't document it for free teams (docs/entitlements.md). The app reads this flag from its
-// Info.plist and asks HealthKit for background delivery only when it is YES; free builds import in the foreground.
-MAPLE_HEALTH_BACKGROUND_DELIVERY_free = NO
-MAPLE_HEALTH_BACKGROUND_DELIVERY_paid = YES
-MAPLE_HEALTH_BACKGROUND_DELIVERY = $(MAPLE_HEALTH_BACKGROUND_DELIVERY_$(MAPLE_TIER))
-
 // Info.plist: generated keys below, merged with Config/Maple-Info.plist for keys Xcode can't generate.
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_FILE = Config/Maple-Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Maple
-INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.healthcare-fitness
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIUserInterfaceStyle = Dark
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
 // The running session's Live Activity (F1 design §5.11): an Info.plist key, not an entitlement.
 INFOPLIST_KEY_NSSupportsLiveActivities = YES
-// Only what Maple asks to read today (sleep, spec D9): widen it when a milestone starts reading more.
-INFOPLIST_KEY_NSHealthShareUsageDescription = Maple reads your sleep from Apple Health to grow leaves on your maple. It stays on your iPhone.
-INFOPLIST_KEY_NSHealthUpdateUsageDescription = Maple can save your wind-down sessions to Health as mindful minutes.
 
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor

@@ -9,9 +9,17 @@ struct VanSessionEndTests {
     func sheet() {
         let van = EndEarlyModel(path: .gentle, countedSeconds: 600, breakAvailable: false, losesLeaves: true)
         #expect(van.body == "Ending now loses this session's leaves.")
-        #expect(!van.body.lowercased().contains("fail") && !van.body.lowercased().contains("quit"))
+        #expect(!(van.body ?? "").lowercased().contains("fail") && !(van.body ?? "").lowercased().contains("quit"))
         let before = EndEarlyModel(path: .gentle, countedSeconds: 600, breakAvailable: false)
         #expect(before.body == FocusCopy.EndEarly.savedLine(countedSeconds: 600))
+    }
+
+    @Test("An evening session's End early sheet says nothing about leaves or time saved: it never earns either")
+    func eveningSheet() {
+        let evening = EndEarlyModel(path: .gentle, countedSeconds: 0, breakAvailable: false, isEvening: true)
+        #expect(evening.body == nil)
+        #expect(evening.title == "End this session?")
+        #expect(evening.endTitle != nil)
     }
 
     @Test("After the breath the second question says it again, plainly")
@@ -40,5 +48,19 @@ struct VanSessionEndTests {
         #expect(PipMoment(after: .releaseAll) == .tumble)
         // Locked's 10-second hold isn't a van way out: straight to the receipt.
         #expect(PipMoment(after: .emergencyRelease) == nil)
+    }
+
+    @Test("An evening session ends with the morning, with no moment for Pip, however it ended; a day session has one")
+    func noMomentAfterTheEvening() throws {
+        for reason in [EndReason.completed, .endedEarly] {
+            let day = FocusDay(at(2026, 10, 23, 22, 30))
+            let evening = day.session(minutes: 30, reason: reason,
+                                      plan: FocusFixtures.plan(minutes: 510, endsAt: at(2026, 10, 24, 7)))
+            let record = try #require(day.ledger.sessions().first { $0.id == evening })
+            #expect(PipMoment(after: record) == nil)
+        }
+        let day = FocusDay(at(2026, 10, 23, 14))
+        let study = day.session(minutes: 50)
+        #expect(PipMoment(after: try #require(day.ledger.sessions().first { $0.id == study })) == .walkBack)
     }
 }

@@ -12,7 +12,8 @@ public enum ReceiptPicker {
     /// hidden session are never receipts.
     public static func pending(_ sessions: [SessionRecord], seen: UUID?, now: Date) -> SessionRecord? {
         var newest: (session: SessionRecord, endedAt: Date)?
-        for session in sessions where !session.isHidden && !isHalfWritten(session) {
+        // An evening session has no receipt: it ends with the morning (no sleep in Maple, 28 Nov 2026).
+        for session in sessions where !session.isHidden && !session.plan.isEvening && !isHalfWritten(session) {
             guard let endedAt = session.endedAt else { continue }
             if newest.map({ endedAt >= $0.endedAt }) ?? true { newest = (session, endedAt) }
         }
@@ -29,7 +30,8 @@ public enum ReceiptPicker {
     public static func canShow(_ id: UUID, isLoaded: Bool, running: SessionRecord?, sessions: [SessionRecord]) -> Bool {
         guard isLoaded else { return true }
         if let running, !running.isEnded, running.id != id { return false }
-        return sessions.contains { $0.id == id }
+        // An evening session has no receipt: its "Good morning" just opens Maple.
+        return sessions.contains { $0.id == id && !$0.plan.isEvening }
     }
 
     /// A blocking session that ended without its block ever confirmed: the start couldn't be written whole, so it was
