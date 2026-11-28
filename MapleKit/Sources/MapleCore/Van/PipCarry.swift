@@ -35,17 +35,17 @@ public enum PipCarry {
     /// to the grass; in the air he falls and lands with a bump and a shake; then he runs along the front of the grass,
     /// hops onto the bench and back to where he stands. Inside the van he drops onto the floor and runs to his spot.
     public struct Return: Sendable, Equatable {
-        fileprivate let legs: [Leg]
+        fileprivate let legs: [PipLeg]
         public let seconds: Double
 
         public init(x: Double, y: Double, facesLeft: Bool) {
             let drop = HomeGround.clamp(x: x, y: y)
-            var legs: [Leg] = []
+            var legs: [PipLeg] = []
             var facing = facesLeft
             var at = drop
             switch HomeGround.region(x: drop.x, y: drop.y) {
             case .maple:
-                legs.append(Leg(.cling(at), seconds: 0.35, facesLeft: facing))
+                legs.append(PipLeg(.cling(at), seconds: 0.35, facesLeft: facing))
                 let line = HomeGround.trunkLine
                 let top = line[0].y
                 let foot = line[line.count - 1]
@@ -53,29 +53,29 @@ public enum PipCarry {
                 let entryY = min(foot.y, max(top, drop.y))
                 let entry = HomePoint(Self.trunkX(at: entryY), entryY)
                 let climb = [drop, entry] + line.filter { $0.y > entryY }
-                legs.append(contentsOf: Self.walking(climb, pace: 380, stride: 70, kind: .climb, facing: &facing))
-                legs.append(Leg(.leap(from: foot, to: HomeGround.leapTo), seconds: 0.62, facesLeft: facing))
-                legs.append(Leg(.land(HomeGround.leapTo, hard: true), seconds: 0.5, facesLeft: facing))
+                legs.append(contentsOf: PipLeg.along(climb, pace: 380, stride: 70, kind: .climb, facing: &facing))
+                legs.append(PipLeg(.leap(from: foot, to: HomeGround.leapTo), seconds: 0.62, facesLeft: facing))
+                legs.append(PipLeg(.land(HomeGround.leapTo, hard: true), seconds: 0.5, facesLeft: facing))
                 at = HomeGround.leapTo
             case .vanFloor, .open:
                 let ground = groundBelow(drop)
                 if ground - drop.y > 1 {
-                    legs.append(Leg(.fall(x: drop.x, from: drop.y, to: ground), seconds: Self.fallSeconds(ground - drop.y), facesLeft: facing))
-                    legs.append(Leg(.land(HomePoint(drop.x, ground), hard: ground - drop.y > 40), seconds: ground - drop.y > 40 ? 0.5 : 0.18, facesLeft: facing))
+                    legs.append(PipLeg(.fall(x: drop.x, from: drop.y, to: ground), seconds: Self.fallSeconds(ground - drop.y), facesLeft: facing))
+                    legs.append(PipLeg(.land(HomePoint(drop.x, ground), hard: ground - drop.y > 40), seconds: ground - drop.y > 40 ? 0.5 : 0.18, facesLeft: facing))
                 } else {
-                    legs.append(Leg(.land(drop, hard: false), seconds: 0.18, facesLeft: facing))
+                    legs.append(PipLeg(.land(drop, hard: false), seconds: 0.18, facesLeft: facing))
                 }
                 at = HomePoint(drop.x, ground)
             }
             let route = HomeGround.routeHome(from: at)
-            legs.append(contentsOf: Self.walking(route, pace: 520, stride: 110, kind: .run, facing: &facing))
+            legs.append(contentsOf: PipLeg.along(route, pace: 520, stride: 110, kind: .run, facing: &facing))
             let stand = HomePoint(PipHome.standX, PipHome.standY)
             if route.last == HomeGround.doormat {
                 let bench = HomePoint(PipHome.benchX, PipHome.benchY)
-                legs.append(Leg(.hop(from: HomeGround.doormat, to: bench, height: 55), seconds: 0.4, facesLeft: facing))
-                legs.append(Leg(.hop(from: bench, to: stand, height: 50), seconds: 0.42, facesLeft: true))
+                legs.append(PipLeg(.hop(from: HomeGround.doormat, to: bench, height: 55), seconds: 0.4, facesLeft: facing))
+                legs.append(PipLeg(.hop(from: bench, to: stand, height: 50), seconds: 0.42, facesLeft: true))
             }
-            legs.append(Leg(.settle, seconds: 0.25, facesLeft: false))
+            legs.append(PipLeg(.settle, seconds: 0.25, facesLeft: false))
             self.legs = legs
             seconds = legs.reduce(0) { $0 + $1.seconds }
         }
@@ -119,24 +119,11 @@ public enum PipCarry {
             return time <= speeding ? 0.5 * gravity * time * time : 0.5 * gravity * speeding * speeding + fastest * (time - speeding)
         }
 
-        /// One leg per stretch of a way, at a steady pace, facing the way he goes.
-        private static func walking(_ points: [HomePoint], pace: Double, stride: Double, kind: Leg.Gait, facing: inout Bool) -> [Leg] {
-            var legs: [Leg] = []
-            var travelled = 0.0
-            for (a, b) in zip(points, points.dropFirst()) {
-                let length = hypot(b.x - a.x, b.y - a.y)
-                guard length > 0.5 else { continue }
-                if abs(b.x - a.x) > 2 { facing = b.x < a.x }
-                legs.append(Leg(.go(from: a, to: b, gait: kind, stride: stride, startDistance: travelled, length: length), seconds: length / pace, facesLeft: facing))
-                travelled += length
-            }
-            return legs
-        }
     }
 }
 
-/// One stretch of his way home.
-private struct Leg: Sendable, Equatable {
+/// One stretch of Pip's way at home: getting home once let go (`PipCarry.Return`), and the films (`VanFilm`).
+struct PipLeg: Sendable, Equatable {
     enum Gait: Sendable, Equatable { case climb, run }
 
     enum Kind: Sendable, Equatable {
@@ -165,6 +152,21 @@ private struct Leg: Sendable, Equatable {
         self.facesLeft = facesLeft
     }
 
+    /// One leg per stretch of a way, at a steady pace, facing the way he goes.
+    static func along(_ points: [HomePoint], pace: Double, stride: Double, kind: Gait, facing: inout Bool) -> [PipLeg] {
+        var legs: [PipLeg] = []
+        var travelled = 0.0
+        for (a, b) in zip(points, points.dropFirst()) {
+            let length = hypot(b.x - a.x, b.y - a.y)
+            guard length > 0.5 else { continue }
+            if abs(b.x - a.x) > 2 { facing = b.x < a.x }
+            legs.append(PipLeg(.go(from: a, to: b, gait: kind, stride: stride, startDistance: travelled, length: length), seconds: length / pace, facesLeft: facing))
+            travelled += length
+        }
+        return legs
+    }
+
+    /// Where he is `t` seconds into the leg.
     func pose(at t: Double) -> PipHomePose {
         let u = min(1, max(0, t / seconds))
         var pose: PipHomePose

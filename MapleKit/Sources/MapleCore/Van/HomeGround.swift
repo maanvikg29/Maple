@@ -118,7 +118,7 @@ public enum HomeGround {
 
     /// The way along the front of the grass, left to right: in front of the leaf basket, the crates and the logs, and
     /// out past the doormat to the grass right of the van.
-    private static let frontPath = [
+    static let frontPath = [
         HomePoint(60, 1770), leapTo, HomePoint(300, 1890), HomePoint(440, 1930), HomePoint(480, 2050),
         HomePoint(640, 2125), HomePoint(800, 2125), HomePoint(960, 2150), HomePoint(1120, 2120), doormat,
         HomePoint(1560, 1800), HomePoint(1780, 1780),
