@@ -64,6 +64,23 @@ public struct ClockSetting: Sendable, Equatable {
         return changed
     }
 
+    /// Where the length sits on the slider under the clock: 0 at the shortest, 1 at the longest.
+    public var sliderFraction: Double {
+        Double(minutes - DialLayout.minimumMinutes) / Double(DialLayout.maximumMinutes - DialLayout.minimumMinutes)
+    }
+
+    /// The slider under the clock (the owner, 28 Nov 2026: "add a slider instead of a plus minus button"): `fraction`
+    /// of the way from its left end (the shortest length) to its right (the longest), to the nearest step.
+    /// - Returns: Whether the length changed, for the tick.
+    @discardableResult
+    public mutating func slide(toFraction fraction: Double) -> Bool {
+        guard fraction.isFinite else { return false }
+        let span = Double(DialLayout.maximumMinutes - DialLayout.minimumMinutes)
+        let changed = set(Self.allowed(DialLayout.minimumMinutes + Int((min(1, max(0, fraction)) * span).rounded())))
+        wanted = minutes
+        return changed
+    }
+
     /// The angle of a touch `dx` to the right of and `dy` below the clock's centre, clockwise from 12.
     public static func angle(dx: Double, dy: Double) -> Double {
         let degrees = atan2(dx, -dy) * 180 / .pi

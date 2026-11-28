@@ -117,9 +117,67 @@ struct PipAtHomeTests {
         }
     }
 
-    @Test("The acts he does unprompted are the six random ones: the hop and the dance wait for their cue")
+    @Test("The acts he does unprompted are the eight random ones: the hop and the dance wait for their cue")
     func unprompted() {
-        #expect(Set(PipAct.unprompted) == [.juggle, .leafJump, .nap, .basket, .ladleTwirl, .rake])
+        #expect(Set(PipAct.unprompted) == [.juggle, .leafJump, .nap, .basket, .ladleTwirl, .rake, .stroll, .potter])
+    }
+
+    /// The frames in which he is walking: on the ground, between his stops, moving.
+    private func walking(_ frames: [(time: Double, scene: PipScene)]) -> [(dx: Double, scene: PipScene)] {
+        zip(frames, frames.dropFirst()).compactMap { before, after in
+            let dx = after.scene.pose.x - before.scene.pose.x
+            let dy = after.scene.pose.y - before.scene.pose.y
+            guard hypot(dx, dy) > 0.6, after.scene.pose.lift < 12 else { return nil }
+            return (dx, after.scene)
+        }
+    }
+
+    @Test("A stroll: he hops out onto the grass and walks about it, step by step, stopping to look round, and comes home")
+    func stroll() {
+        // The owner, 28 Nov 2026: "have pip walk around like hes just stuck in one place with the animations".
+        let frames = frames(of: .stroll)
+        // He hops out past the bench at the start and home at the end; all the middle of it is out on the grass.
+        let out = frames.filter { $0.time > 1.2 && $0.time < PipAct.stroll.seconds - 1.2 }
+        #expect(out.allSatisfy { $0.scene.pose.x > 1450 })
+        #expect(Double(out.count) / Double(frames.count) > 0.6)
+        // Out there he walks, not hops: a long way, low to the ground.
+        let steps = walking(out)
+        let distance = zip(out, out.dropFirst()).reduce(0.0) { sum, pair in
+            sum + hypot(pair.1.scene.pose.x - pair.0.scene.pose.x, pair.1.scene.pose.y - pair.0.scene.pose.y)
+        }
+        #expect(distance > 300)
+        #expect(steps.count > out.count / 3)
+        #expect(out.allSatisfy { $0.scene.pose.lift < 12 })
+        // Step by step: he bobs up and down as he goes.
+        let bobs = zip(steps, steps.dropFirst()).filter { $0.0.scene.pose.lift > 2 && $0.1.scene.pose.lift <= 2 }.count
+        #expect(bobs >= 6)
+        // He faces the way he walks.
+        for step in steps where abs(step.dx) > 0.4 {
+            #expect(step.scene.pose.facesLeft == (step.dx < 0))
+        }
+        // He stops to look round: a while out there without moving.
+        let still = zip(out, out.dropFirst()).filter { hypot($0.1.scene.pose.x - $0.0.scene.pose.x, $0.1.scene.pose.y - $0.0.scene.pose.y) < 0.05 }
+        #expect(still.count > 40)
+        // Always on the grass: right of the bench and doormat, inside the green.
+        #expect(out.allSatisfy { $0.scene.pose.x < 1780 && $0.scene.pose.y > 1740 && $0.scene.pose.y < 1900 })
+    }
+
+    @Test("Pottering: he walks along the van's floor to the cat, a heart pops up over it, and he walks back")
+    func potter() {
+        let frames = frames(of: .potter)
+        // On the floor the whole time: no hops, never off it.
+        #expect(frames.allSatisfy { $0.scene.pose.lift < 12 })
+        #expect(frames.allSatisfy { $0.scene.pose.y > 1600 && $0.scene.pose.y < 1690 && $0.scene.pose.x > 1050 })
+        #expect(frames.map(\.scene.pose.x).min()! < 1110)
+        let steps = walking(frames)
+        #expect(steps.contains { $0.dx < 0 } && steps.contains { $0.dx > 0 })
+        for step in steps where abs(step.dx) > 0.4 {
+            #expect(step.scene.pose.facesLeft == (step.dx < 0))
+        }
+        // A heart over the cat while he is by it.
+        let hearts = frames.flatMap { shown($0.scene, .heart) }
+        #expect(!hearts.isEmpty)
+        #expect(hearts.allSatisfy { $0.x > 820 && $0.x < 1000 && $0.y < 1560 })
     }
 
     // MARK: Each act
@@ -266,8 +324,9 @@ struct PipAtHomeTests {
 
     // MARK: When
 
-    @Test("He does something of his own soon after home opens, then every 10 to 20 seconds, never the same twice")
+    @Test("He does something of his own soon after home opens, then every 6 to 12 seconds, never the same twice")
     func director() {
+        // Often enough that he never seems stuck in one place (the owner, 28 Nov 2026).
         for roll in 0 ..< 200 {
             let first = PipDirector.next(after: nil, roll: UInt64(roll) &* 0x9E37_79B9_7F4A_7C15)
             #expect(first.wait >= 3 && first.wait <= 7)
@@ -276,7 +335,7 @@ struct PipAtHomeTests {
         var last: PipAct? = .juggle
         for roll in 0 ..< 600 {
             let next = PipDirector.next(after: last, roll: UInt64(roll) &* 0x9E37_79B9_7F4A_7C15)
-            #expect(next.wait >= 10 && next.wait <= 20)
+            #expect(next.wait >= 6 && next.wait <= 12)
             #expect(next.act != last)
             #expect(PipAct.unprompted.contains(next.act))
             seen.insert(next.act)

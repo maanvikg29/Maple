@@ -178,10 +178,11 @@ public enum PipIdle {
 
 /// Which act comes next unprompted, and how long he waits first. Pure: the dice are the caller's.
 public enum PipDirector {
-    /// The first, with nothing before it, comes 3 to 7 seconds after home opens; then one every 10 to 20 seconds.
+    /// The first, with nothing before it, comes 3 to 7 seconds after home opens; then one every 6 to 12 seconds, so he
+    /// never seems stuck in one place (the owner, 28 Nov 2026).
     public static func next(after last: PipAct?, roll: UInt64) -> (wait: Double, act: PipAct) {
         let acts = PipAct.unprompted.filter { $0 != last }
-        let wait = last == nil ? 3 + Double(roll % 401) / 100 : 10 + Double(roll % 1001) / 100
+        let wait = last == nil ? 3 + Double(roll % 401) / 100 : 6 + Double(roll % 601) / 100
         return (wait, acts[Int((roll / 2001) % UInt64(acts.count))])
     }
 }
