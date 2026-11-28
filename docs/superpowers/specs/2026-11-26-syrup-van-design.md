@@ -31,7 +31,7 @@ Every rule below carries one of two marks:
 | The timer | A dial on a dark page | A gauge in the workshop, then the tree |
 | Style | Dark, restrained, amber for rewards only | Warm, hand-drawn, thick outlines, busy with detail |
 
-What stays as it is: how a session starts and runs (without presets or breaks, §6.3); app blocking (without the strictness levels, §6.3); the counting rules for time saved; the streak; subjects and History; sleep and the schedule; Apple Health.
+What stays as it is: how a session starts and runs (without presets or breaks, §6.3); app blocking (without the strictness levels, §6.3); the counting rules for time saved; the streak; subjects and History; the schedule (Settings' "Evenings"). Sleep and Apple Health were removed on 29 Nov 2026: see `docs/superpowers/specs/2026-11-28-no-sleep-evening-session-design.md`.
 
 ---
 
@@ -60,7 +60,7 @@ What stays as it is: how a session starts and runs (without presets or breaks, �
 - **Special syrup buys special decorations and clothes for Pip.** **Decided.**
 - **Cooking a special leaf does not use it up.** The leaf stays in the Herbarium. It makes its special syrup once. **Decided.**
 - **Pip's belly leaf can be changed to any species the member has collected.** **Decided.**
-- **How a special leaf is earned does not change.** They still come from the milestones in the reward table (`Scripts/generate-rewards.py`) and from sleep. **Proposed.**
+- **How a special leaf is earned does not change.** They still come from the milestones in the reward table (`Scripts/generate-rewards.py`). **Proposed.** (They no longer come from sleep: no sleep in Maple, 29 Nov 2026, `docs/superpowers/specs/2026-11-28-no-sleep-evening-session-design.md`.)
 - **The rarer the leaf, the bigger what it unlocks.** **Proposed.**
 
 | Rarity | Unlocks | Example |
@@ -256,7 +256,7 @@ Everything about when a session counts is unchanged (F1 design §3). This sectio
 | History and subjects | Stay, opened from the logbook in the workshop |
 | Saved today, the streak | Stay, shown on home |
 | Profile and Settings | Stay, opened from home |
-| Sleep, wind-down, Apple Health | Stay. A leaf earned from sleep is waiting on the van's step in the morning. |
+| Sleep, wind-down, Apple Health | Removed on 29 Nov 2026 (`docs/superpowers/specs/2026-11-28-no-sleep-evening-session-design.md`). From wind-down start until morning the van's zzz starts an evening session, which rests your apps until wake time and earns nothing. |
 
 **The tab bar is dropped.** The scene is the navigation: enter, decorate, the shop, and the Herbarium as a leaf-press book. **Decided.**
 

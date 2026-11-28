@@ -1,6 +1,6 @@
 # No sleep in Maple; wind-down becomes an evening focus session: design
 
-Status: **the owner answered §6's three questions on 28 Nov 2026** (no leaves for the evening session; a sheet before it starts; drop the old ledger branch and delete the sleep ledger). Nothing here is built yet.
+Status: **Built 29 Nov 2026** (plan `docs/superpowers/plans/2026-11-29-no-sleep.md`). The owner answered §6's three questions on 28 Nov 2026: no leaves for the evening session; a sheet before it starts; drop the old ledger branch and delete the sleep ledger.
 
 What the owner said on 28 Nov 2026:
 - "remove all the sleep stuff". Earlier the same day: "no sleep feature in the app".
@@ -100,7 +100,7 @@ Each step builds with zero warnings, passes the full test suite, and is checked 
 1. Remove Apple Health and the wind-down screen: entitlements, usage strings, Privacy, onboarding's Health step.
 2. Settings and onboarding: the "Evenings" wording; drop the sleep goal, the sleep-need and wind-down questions, and the wind-down reminder.
 3. Home: drop the sleep captions; the zzz button opens the evening session's sheet.
-4. The evening session: runs until wake time, pays leaves until bedtime, and has the night scene with sleeping Pip.
+4. The evening session: runs until wake time, earns nothing, and has the night scene with sleeping Pip.
 5. Docs: `CLAUDE.md`, `README.md`, `docs/decisions.md`, the debug arguments, entitlements, and the specs' "sleep stays" lines.
 
 ## 6. The owner's answers (28 Nov 2026)
