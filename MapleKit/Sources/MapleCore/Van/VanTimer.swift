@@ -50,8 +50,9 @@ public enum VanBlocking: Sendable, Equatable {
     case needsScreenTime
     /// The member switched block mode off.
     case off
-    /// On, with nothing in the app list: choosing comes before the start.
-    case chooseApps
+    /// On, with nothing in the app list: every app is blocked (owner, 29 Nov 2026). Choosing apps narrows it.
+    case allApps
+    /// On, blocking the apps chosen.
     case on
 
     /// - Parameters:
@@ -66,7 +67,7 @@ public enum VanBlocking: Sendable, Equatable {
         } else if !wantsBlock {
             self = .off
         } else {
-            self = hasApps ? .on : .chooseApps
+            self = hasApps ? .on : .allApps
         }
     }
 
@@ -75,7 +76,7 @@ public enum VanBlocking: Sendable, Equatable {
         case .unavailable: "Plain timer · apps aren't locked"
         case .needsScreenTime: "Screen Time is off · apps aren't locked"
         case .off: "Block mode is off · apps aren't locked"
-        case .chooseApps: "Choose apps to block"
+        case .allApps: "Blocking all apps"
         case .on: "Blocking your chosen apps"
         }
     }
@@ -84,7 +85,7 @@ public enum VanBlocking: Sendable, Equatable {
     public var startsPlainTimer: Bool {
         switch self {
         case .unavailable, .needsScreenTime, .off: true
-        case .chooseApps, .on: false
+        case .allApps, .on: false
         }
     }
 
@@ -92,7 +93,7 @@ public enum VanBlocking: Sendable, Equatable {
     public var canSwitch: Bool {
         switch self {
         case .unavailable, .needsScreenTime: false
-        case .off, .chooseApps, .on: true
+        case .off, .allApps, .on: true
         }
     }
 
@@ -101,7 +102,7 @@ public enum VanBlocking: Sendable, Equatable {
         switch self {
         case .unavailable, .off: nil
         case .needsScreenTime: "Turn on"
-        case .chooseApps: "Choose"
+        case .allApps: "Choose apps"
         case .on: "Change"
         }
     }

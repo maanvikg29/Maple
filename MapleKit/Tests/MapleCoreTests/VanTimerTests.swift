@@ -38,7 +38,7 @@ struct VanTimerTests {
     func blockingLine() {
         #expect(VanTimer.blockingLine(canBlock: false, wantsBlock: true, hasApps: true) == "Plain timer · apps aren't locked")
         #expect(VanTimer.blockingLine(canBlock: true, wantsBlock: false, hasApps: true) == "Block mode is off · apps aren't locked")
-        #expect(VanTimer.blockingLine(canBlock: true, wantsBlock: true, hasApps: false) == "Choose apps to block")
+        #expect(VanTimer.blockingLine(canBlock: true, wantsBlock: true, hasApps: false) == "Blocking all apps")
         #expect(VanTimer.blockingLine(canBlock: true, wantsBlock: true, hasApps: true) == "Blocking your chosen apps")
     }
 
@@ -57,10 +57,11 @@ struct VanTimerTests {
         let off = VanBlocking(buildCanBlock: true, isAllowed: true, wantsBlock: false, hasApps: true)
         #expect(off == .off)
         #expect(off.startsPlainTimer && off.rowAction == nil && off.canSwitch)
-        // On with an empty list: nothing would be blocked, so choosing comes before the start.
+        // On with nothing chosen: every app is blocked, at once; choosing apps narrows it (owner, 29 Nov 2026).
         let empty = VanBlocking(buildCanBlock: true, isAllowed: true, wantsBlock: true, hasApps: false)
-        #expect(empty == .chooseApps)
-        #expect(!empty.startsPlainTimer && empty.rowAction == "Choose" && empty.line == "Choose apps to block")
+        #expect(empty == .allApps)
+        #expect(!empty.startsPlainTimer && empty.canSwitch)
+        #expect(empty.rowAction == "Choose apps" && empty.line == "Blocking all apps")
         let on = VanBlocking(buildCanBlock: true, isAllowed: true, wantsBlock: true, hasApps: true)
         #expect(on == .on)
         #expect(!on.startsPlainTimer && on.rowAction == "Change" && on.canSwitch)

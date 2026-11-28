@@ -8,7 +8,8 @@ import SwiftUI
 /// and has no receipt (`EveningSession`). Not now closes the sheet.
 ///
 /// Block mode is the clock's own switch (`van.blocksApps`): off, or in a build that can't block, the evening runs as a
-/// plain timer. With no apps chosen, Start and the apps row go to the clock's app list first, as the clock's Start does.
+/// plain timer. With no apps chosen it locks every app, as the clock's Start does; the apps row opens the clock's app
+/// list to narrow it.
 struct EveningSessionSheet: View {
     @Environment(\.focusStores) private var focusStores
     @Environment(\.dismiss) private var dismiss
@@ -146,15 +147,9 @@ struct EveningSessionSheet: View {
             return
         }
         let blocking = blocking(stores, appSet: appSet)
-        // Block mode with no apps chosen: choosing them comes first.
-        if blocking == .chooseApps {
-            chooseApps(preset)
-            return
-        }
-        let plain = blocking.startsPlainTimer
         let request = FocusSessionStore.StartRequest(
-            preset: preset, minutes: DialLayout.minimumMinutes, appSet: plain ? nil : appSet, plainTimer: plain, from: .home,
-            until: until(stores)
+            preset: preset, minutes: DialLayout.minimumMinutes, appSet: blocking.startSet(chosen: appSet),
+            plainTimer: blocking.startsPlainTimer, from: .home, until: until(stores)
         )
         notice = nil
         Task {

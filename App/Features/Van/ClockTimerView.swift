@@ -149,17 +149,12 @@ struct ClockTimerView: View {
 
     private func start(preset: FocusPreset, appSet: AppSet?) {
         guard let focusStores, !sessions.isStarting else { return }
+        // Block mode with no apps chosen locks every app (`AppSet.allApps`); the chosen list once there is one.
         let blocking = blocking(appSet)
-        // Block mode with no apps chosen: choosing them comes first.
-        if blocking == .chooseApps {
-            tab.selectedPresetID = preset.id
-            tab.sheet = .blocking
-            return
-        }
-        let plain = blocking.startsPlainTimer
         let isFirstStart = !settings.hasStartedFocus
         let request = FocusSessionStore.StartRequest(
-            preset: preset, minutes: setting.minutes, appSet: plain ? nil : appSet, plainTimer: plain, from: .focusTab,
+            preset: preset, minutes: setting.minutes, appSet: blocking.startSet(chosen: appSet),
+            plainTimer: blocking.startsPlainTimer, from: .focusTab,
             subject: tab.subjectID(preset: preset.id, subjects: subjects)
         )
         notice = nil

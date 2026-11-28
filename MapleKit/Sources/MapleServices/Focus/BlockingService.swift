@@ -37,7 +37,8 @@ public protocol BlockingService: AnyObject {
     /// Asks iOS (or the preview) once; returns the state after.
     func requestAuthorization() async -> BlockingProbe
     func readStore() async -> ShieldStoreState
-    /// Performs `op` and reads the store back. `selection` is the app set's data, for `.apply`.
+    /// Performs `op` and reads the store back. `selection` is the app set's data, for `.apply`. An `.apply` with
+    /// `AppSet.allApps`' empty selection (the van's block mode with no apps chosen) must shield every app.
     func perform(_ op: ShieldOp, selection: Data?) async -> ShieldResult
     /// Clears every store Maple has written to (Settings › Release all apps).
     func releaseAll() async -> ShieldResult
