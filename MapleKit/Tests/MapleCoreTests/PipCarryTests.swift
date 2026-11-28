@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+@testable import MapleCore
+
+@Suite("Picking Pip up at home: he hangs from your finger, and once let go he finds his way back to his spot")
+struct PipCarryTests {
+    private let xs = stride(from: 0.0, through: 1856, by: 8).map { $0 }
+    /// Places he can be let go, across the whole picture, kept on it as a drag keeps him.
+    private var drops: [HomePoint] {
+        stride(from: 60.0, through: 1800, by: 115).flatMap { x in
+            stride(from: 280.0, through: 2200, by: 140).map { y in HomeGround.clamp(x: x, y: y) }
+        }
+    }
+
+    // MARK: The ground
+
+    @Test("The ground he lands on is on the grass everywhere, inside its front edge")
+    func landingOnGrass() {
+        for x in xs {
+            #expect(HomeGround.landing(x: x) <= HomeGround.grassFront(x: x))
+            #expect(HomeGround.landing(x: x) > 1600)
+        }
+    }
+
+    @Test("A held Pip stays over the picture: never past its sides, never below the grass's front edge")
+    func clamped() {
+        for point in [HomeGround.clamp(x: -500, y: 5000), HomeGround.clamp(x: 4000, y: -100), HomeGround.clamp(x: 900, y: 9000)] {
+            #expect(point.x >= HomeGround.leftmost && point.x <= HomeGround.rightmost)
+            #expect(point.y >= HomeGround.highest && point.y <= HomeGround.grassFront(x: point.x))
+        }
+        #expect(HomeGround.clamp(x: .nan, y: .nan) == HomeGround.clamp(x: PipHome.standX, y: PipHome.standY))
+    }
+
+    @Test("What's under a place: the maple's canopy and trunk, the van's floor inside, or open ground and sky")
+    func regions() {
+        #expect(HomeGround.region(x: 600, y: 300) == .maple)
+        #expect(HomeGround.region(x: 120, y: 500) == .maple)
+        #expect(HomeGround.region(x: 300, y: 1000) == .maple)
+        #expect(HomeGround.region(x: 1200, y: 1500) == .vanFloor)
+        #expect(HomeGround.region(x: 1185, y: 1650) == .vanFloor)
+        #expect(HomeGround.region(x: 1600, y: 400) == .open)
+        #expect(HomeGround.region(x: 900, y: 2140) == .open)
+        #expect(HomeGround.region(x: 1500, y: 1820) == .open)
+    }
+
+    @Test("The way home ends at the doormat, from anywhere on the grass, and from the van's floor goes straight to his spot")
+    func routes() {
+        for x in stride(from: 60.0, through: 1720, by: 40) {
+            let start = HomePoint(x, HomeGround.landing(x: x))
+            let route = HomeGround.routeHome(from: start)
+            #expect(route.first == start)
+            #expect(route.last == HomeGround.doormat)
+            for point in route { #expect(point.y <= HomeGround.grassFront(x: point.x) + 0.5) }
+        }
+        let inside = HomeGround.routeHome(from: HomePoint(1250, 1650))
+        #expect(inside.last == HomePoint(PipHome.standX, PipHome.standY))
+    }
+
+    // MARK: Held
+
+    @Test("Held, his feet are under your finger, they kick, and his shadow stays on the ground below")
+    func held() {
+        let up = PipCarry.held(feetX: 900, feetY: 800, velocityX: 0, facesLeft: false, time: 0.4)
+        #expect(abs(up.pose.x - 900) < 1e-9)
+        #expect(abs((up.pose.y - up.pose.lift) - 800) < 1e-9)
+        #expect(up.pose.y >= 1600)
+        #expect(up.pose.shadow < 1)
+        let kicks = stride(from: 0.0, through: 1, by: 1.0 / 30).map {
+            PipCarry.held(feetX: 900, feetY: 800, velocityX: 0, facesLeft: false, time: $0).pose.feet
+        }
+        #expect(kicks.contains { $0 != .still })
+        // Pulled right, his feet trail behind him: he leans the way he goes.
+        let pulled = PipCarry.held(feetX: 900, feetY: 800, velocityX: 1500, facesLeft: false, time: 0)
+        #expect(pulled.pose.turn > 0)
+        #expect(up.basket == .bench)
+    }
+
+    // MARK: Let go
+
+    @Test("Wherever he's let go, he starts there and ends at his spot, standing as the picture has him")
+    func everyReturnEndsHome() {
+        for drop in drops {
+            let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
+            let start = plan.feet(at: 0)
+            #expect(abs(start.x - drop.x) < 1 && abs(start.y - drop.y) < 1, "starts at \(drop)")
+            let end = plan.scene(at: plan.seconds)
+            #expect(end.pose == .rest, "ends at the stand from \(drop)")
+            #expect(plan.scene(at: plan.seconds + 5).pose == .rest)
+            #expect(plan.seconds > 0.5 && plan.seconds < 12, "\(plan.seconds) s from \(drop)")
+        }
+    }
+
+    @Test("On the way he never jumps, and never steps off the grass's front edge")
+    func smooth() {
+        for drop in drops {
+            let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
+            var last = plan.feet(at: 0)
+            for t in stride(from: 1.0 / 60, through: plan.seconds, by: 1.0 / 60) {
+                let now = plan.feet(at: t)
+                #expect(hypot(now.x - last.x, now.y - last.y) < 60, "jump at \(t) s from \(drop)")
+                #expect(now.y <= HomeGround.grassFront(x: now.x) + 1, "off the grass at \(t) s from \(drop)")
+                last = now
+            }
+        }
+    }
+
+    @Test("Let go in the sky, he falls straight down first")
+    func fallsFirst() {
+        let plan = PipCarry.Return(x: 1600, y: 400, facesLeft: false)
+        let early = plan.feet(at: 0.3)
+        #expect(abs(early.x - 1600) < 1)
+        #expect(early.y > 400 && early.y < HomeGround.landing(x: 1600))
+        #expect(plan.scene(at: 0.3).pose.feet == PipFeet.tucked)
+    }
+
+    @Test("Let go on the grass, he's down at once")
+    func onTheGrass() {
+        let plan = PipCarry.Return(x: 900, y: 2140, facesLeft: false)
+        #expect(abs(plan.feet(at: 0.1).y - 2140) < 2)
+    }
+
+    @Test("Let go in the maple, he climbs down the trunk to above the van's back door and leaps down in front of it")
+    func climbsDown() {
+        let plan = PipCarry.Return(x: 600, y: 300, facesLeft: false)
+        let path = stride(from: 0.0, through: plan.seconds, by: 1.0 / 60).map { plan.feet(at: $0) }
+        let trunkFoot = HomeGround.trunkLine.last!
+        #expect(path.contains { hypot($0.x - trunkFoot.x, $0.y - trunkFoot.y) < 12 })
+        #expect(path.contains { hypot($0.x - HomeGround.leapTo.x, $0.y - HomeGround.leapTo.y) < 12 })
+        // Down the trunk, never back up it.
+        let onTrunk = path.filter { $0.y > HomeGround.trunkLine.first!.y && $0.y < trunkFoot.y + 1 && $0.x < 600 }
+        for (a, b) in zip(onTrunk, onTrunk.dropFirst()) { #expect(b.y >= a.y - 0.5) }
+    }
+
+    @Test("Let go over the van's floor inside, he drops onto it and walks to his spot, never out onto the grass")
+    func insideTheVan() {
+        let plan = PipCarry.Return(x: 1250, y: 1450, facesLeft: false)
+        for t in stride(from: 0.0, through: plan.seconds, by: 1.0 / 60) {
+            #expect(plan.feet(at: t).y <= HomeGround.floor(x: plan.feet(at: t).x) + 1)
+        }
+        #expect(plan.seconds < 2.5)
+    }
+
+    @Test("He rushes: his feet step quickly on the run")
+    func rushes() {
+        let plan = PipCarry.Return(x: 400, y: HomeGround.landing(x: 400), facesLeft: false)
+        let feet = stride(from: 0.4, through: 2.0, by: 1.0 / 60).map { plan.scene(at: $0).pose.feet }
+        let steps = zip(feet, feet.dropFirst()).filter { $0.near.tilt < 0.02 && $1.near.tilt >= 0.02 }.count
+        #expect(steps >= 4)
+    }
+
+    // MARK: On the stage
+
+    @Test("Picked up, he leaves whatever he was doing; let go, he comes home; then he's himself again")
+    func stage() {
+        var stage = PipStage()
+        stage.play(.nap, at: 10)
+        stage.hold(at: 11, feetX: 700, feetY: 900, velocityX: 0)
+        #expect(stage.isHeld)
+        #expect(stage.isBusy(at: 11.5))
+        let held = stage.scene(at: 11.5)
+        #expect(abs(held.pose.y - held.pose.lift - 900) < 1e-9)
+        stage.drop(at: 12, feetX: 700, feetY: 900)
+        #expect(!stage.isHeld)
+        #expect(stage.isBusy(at: 12.5))
+        let plan = PipCarry.Return(x: 700, y: 900, facesLeft: false)
+        #expect(!stage.isBusy(at: 12 + plan.seconds + 0.01))
+        #expect(stage.scene(at: 12 + plan.seconds + 0.01).pose.x == PipHome.standX)
+        // A tap on the way home doesn't stop him.
+        var tapped = stage
+        tapped.tapped(at: 12.5)
+        #expect(tapped.scene(at: 12.5) == stage.scene(at: 12.5))
+    }
+
+    @Test("Grabbed again on his way home, he's back under your finger")
+    func regrab() {
+        var stage = PipStage()
+        stage.hold(at: 0, feetX: 1600, feetY: 400, velocityX: 0)
+        stage.drop(at: 0.1, feetX: 1600, feetY: 400)
+        stage.hold(at: 0.8, feetX: 1000, feetY: 600, velocityX: 0)
+        let scene = stage.scene(at: 0.9)
+        #expect(abs(scene.pose.x - 1000) < 1e-9)
+        #expect(abs(scene.pose.y - scene.pose.lift - 600) < 1e-9)
+    }
+}
