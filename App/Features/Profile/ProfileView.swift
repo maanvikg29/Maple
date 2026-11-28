@@ -58,8 +58,7 @@ private struct ProfileHome: View {
         let van = collection.context.features.syrupVan
         ScrollView {
             VStack(spacing: 0) {
-                // Nights of sleep are no part of the van (the owner, 28 Nov 2026).
-                let items = ProfileTotalItem.items(totals).filter { !van || !$0.caption.contains("night") }
+                let items = ProfileTotalItem.items(totals)
                 if van {
                     VanProfileHeader(days: ProfileSummary.days(totals), items: items)
                 } else {
@@ -260,9 +259,6 @@ struct ProfileTotalItem: Identifiable, Equatable {
         }
         if let sessions = totals.sessionsFinished {
             items.append(count(sessions, one: "session", many: "sessions"))
-        }
-        if let nights = totals.restedNights {
-            items.append(count(nights, one: "rested night", many: "rested nights"))
         }
         if let mornings = totals.phoneFreeMornings {
             items.append(count(mornings, one: "phone-free morning", many: "phone-free mornings"))

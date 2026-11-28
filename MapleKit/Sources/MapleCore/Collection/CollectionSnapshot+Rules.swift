@@ -45,7 +45,6 @@ public struct CollectionContext: Sendable, Equatable {
 extension CollectionSnapshot {
     /// Days of closing counters kept for the pace (plus one older baseline).
     static let historyDays = 30
-    static let nightsKept = 14
 
     /// Adds `increases` to the counters. Non-positive amounts are ignored, so counters never fall. Any rise marks
     /// the local day as tended, except First leaf.
@@ -153,41 +152,11 @@ extension CollectionSnapshot {
         return true
     }
 
-    /// Adds or replaces one night's outcome, keeping the last 14.
-    public mutating func recordNight(_ night: NightRecord) {
-        recentNights.removeAll { $0.day == night.day }
-        recentNights.append(night)
-        recentNights.sort { $0.day < $1.day }
-        if recentNights.count > Self.nightsKept {
-            recentNights.removeFirst(recentNights.count - Self.nightsKept)
-        }
-    }
-
-    /// Apple Health's nights (M1's importer; spec D9: there is no manual fallback, so no tap ever counts). Records
-    /// them in the ledger, settles every night whose next morning has started by `date` (from the install night),
-    /// and records what they earned: Rested nights per on-time night, plus each tracked night's outcome for vitality. Late data upgrades a settled night for 72 hours; recording the same
-    /// nights again changes nothing. Ignored before the maple is planted.
-    /// - Returns: Leaves the nights unlocked, stamped `date` (held or pending like any unlock).
-    @discardableResult
-    public mutating func recordSleep(
-        _ observations: [SleepNightObservation], at date: Date, context: CollectionContext, engine: LeafEngine = LeafEngine()
-    ) -> [LeafUnlock] {
-        guard let setup = firstLeaf?.date else { return [] }
-        let calendar = context.calendar
-        let rules = NightLedger.Rules(setup: setup, schedule: context.schedule, sleepNeedMinutes: context.sleepNeedMinutes,
-                                      calendar: calendar)
-        let changes = nights.record(observations, at: date, rules: rules)
-        guard !changes.isEmpty else { return [] }
-        record(changes.increases, at: date, calendar: calendar)
-        for night in changes.vitality { recordNight(night) }
-        return runEngine(at: date, context: context, engine: engine)
-    }
-
     /// The member replaced their schedule at `date`. Nights that had begun by then are still judged by `old`
     /// (rewards.md: edits apply from the next night, cut-off 18:00). The first schedule ever saved replaces nothing.
     public mutating func scheduleChanged(from old: WeeklySleepSchedule, to new: WeeklySleepSchedule, at date: Date, calendar: Calendar) {
         guard old != new, hasPlantedMaple else { return }
-        nights.scheduleChanged(from: old, at: date, calendar: calendar)
+        scheduleHistory.scheduleChanged(from: old, at: date, calendar: calendar)
     }
 }
 
@@ -217,11 +186,6 @@ extension CollectionSnapshot {
     public var featuredLeaf: String? {
         if let featuredSpeciesID, earned.contains(where: { $0.speciesID == featuredSpeciesID }) { return featuredSpeciesID }
         return earned.last?.speciesID
-    }
-
-    /// The tree's vitality on the day of `date`, from the nights of the week before it (spec §4.8).
-    public func vitality(at date: Date, calendar: Calendar) -> Vitality {
-        Vitality(nights: recentNights, today: LocalDay(date, calendar: calendar), calendar: calendar)
     }
 
     public func pending(at date: Date, context: CollectionContext) -> [LeafUnlock] {
@@ -310,7 +274,8 @@ extension CollectionSnapshot {
             featured: featuredLeaf,
             season: season(at: date, context: context),
             seasonDay: TreeFoliage.seasonDay(for: date, hemisphere: context.hemisphere, calendar: context.calendar),
-            vitality: vitality(at: date, calendar: context.calendar).value,
+            // Vitality came from the nights' sleep (spec §4.8), which Maple no longer reads: always full.
+            vitality: 1,
             newLeafHalos: halos,
             unlockOrder: unlocks.map(\.speciesID)
         )
@@ -325,7 +290,7 @@ extension CollectionSnapshot {
         return ProfileTotals(
             leaves: opened, tendedDays: tendedDayCount, stage: TreeStage(speciesCount: opened),
             hoursSaved: total(.hoursSaved), sessionsFinished: total(.sessionsFinished).map { Int($0) },
-            restedNights: total(.restedNights).map { Int($0) }, phoneFreeMornings: total(.phoneFreeMornings).map { Int($0) }
+            phoneFreeMornings: total(.phoneFreeMornings).map { Int($0) }
         )
     }
 }

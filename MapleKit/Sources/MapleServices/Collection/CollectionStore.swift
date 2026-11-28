@@ -176,27 +176,6 @@ public final class CollectionStore {
         mutate { $0.rarityConsent = included ? .included : .declined }
     }
 
-    /// Adds or replaces a night's outcome for vitality.
-    public func recordNight(_ night: NightRecord) {
-        mutate { $0.recordNight(night) }
-    }
-
-    /// The one call M1's Apple Health importer makes: the nights it read, each reduced to its main episode with the
-    /// best source available (`SleepNightObservation`). The sleep categories have no other source (spec D9), so a
-    /// Goodnight tap never earns anything.
-    ///
-    /// Records the nights, then settles every night since the install night whose next morning has started by
-    /// `date`: Nights tracked, On-time bedtimes, Steady mornings, Full nights, the bedtime run (the counter keeps
-    /// the best), Steady weeks and Seasons in rhythm, and each night's vitality. Nights with nothing from Apple Health
-    /// by then settle as untracked. Late data upgrades a settled night for 72 hours and never downgrades it; passing
-    /// the same nights again changes nothing, so the importer can send the last few nights on every run. Nothing is
-    /// recorded before the maple is planted.
-    /// - Returns: Leaves unlocked, stamped `date`: pending at once until Wind-down, held from Wind-down until morning.
-    @discardableResult
-    public func recordSleep(_ nights: [SleepNightObservation], at date: Date) -> [LeafUnlock] {
-        mutate { $0.recordSleep(nights, at: date, context: context, engine: engine) }
-    }
-
     /// The one call `FocusSessionStore` makes: replayed sessions' credit (`HoursCredit`). Records it in the focus book
     /// and raises the focus counters to its totals, each leaf dated when its credit was proven. Passing the same
     /// credit again changes nothing, so the session store sends every open day's sessions on each replay.
@@ -243,8 +222,6 @@ public final class CollectionStore {
     /// Structural growth g.
     public var growth: Double { TreeGrowth.structure(tendedDays: snapshot.tendedDayCount) }
     public var stage: TreeStage { TreeStage(speciesCount: openedCount) }
-    /// The tree's vitality on the day of `date`, from the week of nights before it (spec §4.8).
-    public func vitality(at date: Date) -> Vitality { snapshot.vitality(at: date, calendar: context.calendar) }
     public var totals: ProfileTotals { snapshot.totals(context: context) }
     /// Every Maple day's focus credit.
     public var focus: FocusBook { snapshot.focus }
@@ -254,8 +231,7 @@ public final class CollectionStore {
     public func unlock(for speciesID: String) -> LeafUnlock? { snapshot.unlock(for: speciesID) }
     public func isUnseen(_ speciesID: String) -> Bool { snapshot.isUnseen(speciesID) }
 
-    /// What the member has granted (`context.permissions`, which `HealthPermission` keeps real), plus a sleep
-    /// tracker once Apple Health has delivered a night with asleep time.
+    /// What the member has granted (`context.permissions`).
     public var permissions: GrantedPermissions { snapshot.permissions(in: context) }
 
     public func availability(of category: RewardCategoryID) -> LeafAvailability {

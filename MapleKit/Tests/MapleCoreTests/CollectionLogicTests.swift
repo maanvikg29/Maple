@@ -58,24 +58,6 @@ struct CollectionCounterTests {
         #expect(abs(window - 1) < 1e-9)
     }
 
-    @Test("Apple Health's on-time nights earn Rested nights")
-    func restedNights() throws {
-        let calendar = utc
-        var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
-        let context = CollectionContext(schedule: .standard, permissions: [], calendar: calendar, hemisphere: .northern)
-        snapshot.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 20), calendar: calendar)
-        _ = snapshot.runEngine(at: at(2026, 10, 1, 20), context: context, engine: LeafEngine())
-        // Three on-time nights (onset 23:10 against bed 23:00), each settled at the next morning.
-        let observations = (1...3).map { day in
-            SleepNightObservation(onset: at(2026, 10, day, 23, 10), finalWake: at(2026, 10, day + 1, 7), asleepMinutes: 450,
-                                  source: .watchOrTracker, calendar: calendar)
-        }
-        let unlocks = snapshot.recordSleep(observations, at: at(2026, 10, 4, 9), context: context)
-        #expect(snapshot.counters[.restedNights] == 3)
-        #expect(unlocks.map(\.speciesID) == [try #require(RewardCatalog.shared.rungs(in: .restedNights).first).speciesID])
-        #expect(snapshot.counters.keys.allSatisfy { [.firstLeaf, .restedNights].contains($0) })
-    }
-
     @Test("A collection saved by the old table loads, keeps its leaves and carries on-time nights over")
     func oldCollectionLoads() throws {
         let json = #"""
@@ -87,23 +69,6 @@ struct CollectionCounterTests {
         #expect(snapshot.counters[.restedNights] == 11)
         #expect(snapshot.counters[.firstLeaf] == 1)
         #expect(snapshot.hasPlantedMaple)
-    }
-
-    @Test("Recording sleep keeps no bedtime run and raises nothing but Rested nights")
-    func noBedtimeRun() throws {
-        let calendar = utc
-        var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
-        let context = CollectionContext(schedule: .standard, permissions: [], calendar: calendar, hemisphere: .northern)
-        snapshot.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 20), calendar: calendar)
-        _ = snapshot.runEngine(at: at(2026, 10, 1, 20), context: context)
-        let observations = (1...6).map { day in
-            SleepNightObservation(onset: at(2026, 10, day, 23, 5), finalWake: at(2026, 10, day + 1, 7), asleepMinutes: 450,
-                                  source: .watchOrTracker, calendar: calendar)
-        }
-        snapshot.recordSleep(observations, at: at(2026, 10, 7, 9), context: context)
-        #expect(Set(snapshot.counters.keys) == [.firstLeaf, .restedNights])
-        let encoded = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
-        #expect(!encoded.contains("currentBedtimeRun"))
     }
 }
 
@@ -210,25 +175,10 @@ struct CollectionRevealTests {
         snapshot.pin(nil)
         #expect(snapshot.pinnedSpeciesID == nil)
     }
-
-    @Test("Nights keep the last 14, one per day")
-    func nights() {
-        var snapshot = planted()
-        for day in 1...20 {
-            snapshot.recordNight(NightRecord(day: LocalDay(year: 2026, month: 9, day: day), onTime: day % 2 == 0, fullNight: nil, scrollFree: nil))
-        }
-        snapshot.recordNight(NightRecord(day: LocalDay(year: 2026, month: 9, day: 20), onTime: false, fullNight: nil, scrollFree: nil))
-        #expect(snapshot.recentNights.count == 14)
-        #expect(snapshot.recentNights.last == NightRecord(day: LocalDay(year: 2026, month: 9, day: 20), onTime: false, fullNight: nil, scrollFree: nil))
-        #expect(snapshot.vitality(at: at(2026, 9, 21, 7), calendar: utc).value < 1)
-        // Six weeks later those nights are long gone: full vitality again (spec §4.8).
-        #expect(snapshot.vitality(at: at(2026, 11, 1, 7), calendar: utc).value == 1)
-    }
 }
 
 @Suite("Collection: tree and totals")
 struct CollectionTreeTests {
-    /// Apple Health connected, so the sleep categories can be earned.
     private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     /// Planted on 1 Oct, three on-time nights and an hour saved on each of the next three days, everything opened by
@@ -327,9 +277,7 @@ struct CollectionTreeTests {
         #expect(totals.leaves == snapshot.earned.count)
         #expect(totals.tendedDays == 3)
         #expect(totals.stage == .sapling)
-        // Rested nights went with Apple Health: its counter is kept, but it has no total. The focus categories need
-        // Screen Time.
-        #expect(totals.restedNights == nil)
+        // The focus categories need Screen Time.
         #expect(totals.hoursSaved == nil && totals.sessionsFinished == nil && totals.phoneFreeMornings == nil)
         var everything = context
         everything.features = .all
@@ -337,14 +285,13 @@ struct CollectionTreeTests {
         #expect(snapshot.totals(context: everything).hoursSaved == 3)
     }
 
-    @Test("Profile totals: hours saved, sessions, rested nights and mornings, each only once it can be earned")
+    @Test("Profile totals: hours saved, sessions and mornings, each only once it can be earned")
     func focusTotals() {
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
         snapshot.counters = [.hoursSaved: 12.5, .sessionsFinished: 9, .restedNights: 4, .phoneFreeMornings: 2]
         let now = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
         let today = snapshot.totals(context: now)
         #expect(today.hoursSaved == nil && today.sessionsFinished == nil && today.phoneFreeMornings == nil)
-        #expect(today.restedNights == nil)
         let f2 = CollectionContext(schedule: .standard, permissions: [.screenTime],
                                    features: ShippedFeatures(releases: [.m1, .f1, .f2]), calendar: utc, hemisphere: .northern)
         let later = snapshot.totals(context: f2)
@@ -364,5 +311,38 @@ struct CollectionTreeTests {
         var screenTime = context
         screenTime.permissions = [.screenTime]
         #expect(!snapshot.nextRungIDs(at: now, context: screenTime).isEmpty)
+    }
+}
+
+@Suite("Reveals across wind-down")
+struct RevealAcrossWindDownTests {
+    private let context = CollectionContext(schedule: .standard, permissions: [.screenTime], calendar: utc, hemisphere: .northern)
+
+    @Test("Leaves opened in Evening are placed after Wind-down begins; held leaves never open")
+    func revealAcrossWindDown() {
+        var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 21))
+        snapshot.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 21), calendar: utc)
+        snapshot.runEngine(at: at(2026, 10, 1, 21), context: context)
+        snapshot.openReveals(nil, at: at(2026, 10, 1, 21, 5), context: context)
+        let first = species(.hoursSaved, rung: 0), second = species(.hoursSaved, rung: 1)
+        snapshot.raise(.hoursSaved, to: 1, at: at(2026, 10, 2, 14), calendar: utc)        // pending at once
+        snapshot.runEngine(at: at(2026, 10, 2, 14), context: context)
+        snapshot.raise(.hoursSaved, to: 2, at: at(2026, 10, 2, 22, 20), calendar: utc)    // wind-down: held
+        snapshot.runEngine(at: at(2026, 10, 2, 22, 20), context: context)
+
+        let sessionStart = at(2026, 10, 2, 22, 14)                     // Evening; wind-down starts 22:15
+        let place = at(2026, 10, 2, 22, 30)
+        #expect(snapshot.phase(at: sessionStart, context: context) == .evening)
+        #expect(snapshot.phase(at: place, context: context) == .windDown)
+        #expect(snapshot.revealable(at: sessionStart, context: context).map(\.speciesID) == [first])
+
+        var unchanged = snapshot
+        #expect(unchanged.openReveals([first], at: place, context: context).isEmpty)
+
+        let placed = snapshot.openReveals([first, second], at: place, eligibleAt: sessionStart, context: context)
+        #expect(placed.map(\.speciesID) == [first])
+        #expect(snapshot.revealedAt[first] == place)
+        #expect(snapshot.revealsOpened == 2)
+        #expect(snapshot.waiting.map(\.speciesID) == [second])
     }
 }

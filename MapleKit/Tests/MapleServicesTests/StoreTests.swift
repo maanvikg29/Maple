@@ -91,10 +91,10 @@ struct CollectionStoreTests {
         #expect(store.treeInputs(at: now).species.map(\.speciesID) == ["saccharum"])
         #expect(store.nowState(at: now, locale: Locale(identifier: "en_GB")).phase == .day)
         #expect(store.totals.leaves == 1)
-        #expect(store.vitality(at: now).value == 1)
+        #expect(store.treeInputs(at: now).vitality == 1)
     }
 
-    @Test("Mark all seen, and nights")
+    @Test("Mark all seen")
     func housekeeping() {
         let store = CollectionStore(storage: JSONStorage(.memory), context: testContext, now: at(2026, 10, 1, 9))
         store.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 9))
@@ -103,10 +103,6 @@ struct CollectionStoreTests {
         #expect(store.isUnseen("saccharum") && store.isUnseen("rubrum"))
         store.markAllSeen()
         #expect(!store.isUnseen("saccharum") && !store.isUnseen("rubrum"))
-
-        store.recordNight(NightRecord(day: LocalDay(year: 2026, month: 10, day: 3), onTime: false, fullNight: nil, scrollFree: nil))
-        #expect(store.vitality(at: at(2026, 10, 4, 7)).value == 0.4)
-        #expect(store.vitality(at: at(2026, 10, 4, 7)).isQuiet)
     }
 
     @Test("Progress is cached per change, and recomputed after one")
@@ -165,7 +161,7 @@ struct ScheduleStoreTests {
         #expect(collection.revealable(at: at(2026, 10, 1, 23, 45)).map(\.speciesID) == ["saccharum"])
 
         // The first schedule replaces nothing.
-        #expect(collection.snapshot.nights.pastSchedules.isEmpty)
+        #expect(collection.snapshot.scheduleHistory.pastSchedules.isEmpty)
 
         // Later saves change the schedule only.
         let later = SleepSchedule(bedtime: ClockTime(hour: 23), wake: ClockTime(hour: 7), windDownMinutes: 60)
@@ -174,8 +170,8 @@ struct ScheduleStoreTests {
         #expect(collection.schedule == .everyNight(later))
 
         // Nights already under way when it changed keep the schedule they began with.
-        #expect(collection.snapshot.nights.pastSchedules
-            == [NightLedger.PastSchedule(through: LocalDay(year: 2026, month: 10, day: 2), schedule: .everyNight(mine))])
+        #expect(collection.snapshot.scheduleHistory.pastSchedules
+            == [ScheduleHistory.PastSchedule(through: LocalDay(year: 2026, month: 10, day: 2), schedule: .everyNight(mine))])
 
         let reloadedCollection = CollectionStore(storage: JSONStorage(.file(folder.appendingPathComponent("collection.json"))), context: testContext)
         let reloaded = ScheduleStore(storage: JSONStorage(.file(folder.appendingPathComponent("schedule.json"))), collection: reloadedCollection)
@@ -237,31 +233,19 @@ struct ScheduleStoreTests {
 
     /// Review finding "schedule-edit-same-night": rewards.md, "Schedule edits apply from the next night (cut-off
     /// 18:00 local), so a target can't be moved after the fact".
-    @Test("Moving bedtime later once the night has begun never rescues that night")
+    @Test("Moving bedtime once the night has begun leaves that night on the old schedule")
     func scheduleEditSameNight() {
         let collection = CollectionStore(storage: JSONStorage(.memory), context: testContext, now: at(2026, 10, 1, 12))
         let schedules = ScheduleStore(storage: JSONStorage(.memory), collection: collection)
         schedules.save(.standard, at: at(2026, 10, 1, 12))                                    // bedtime 23:00
-        collection.openReveals(at: at(2026, 10, 1, 12, 5))
-        collection.recordSleep([], at: at(2026, 10, 5, 12))                                    // settled through the 4th
 
-        // 23:40 on the 5th, already late: bedtime moves to 00:00, and sleep comes at 23:45.
+        // 23:40 on the 5th: bedtime moves to 00:00.
         let midnight = SleepSchedule(bedtime: ClockTime(hour: 0), wake: ClockTime(hour: 7), windDownMinutes: 45)
         schedules.save(.everyNight(midnight), at: at(2026, 10, 5, 23, 40))
         #expect(collection.schedule == .everyNight(midnight))
-        let tonight = SleepNightObservation(onset: at(2026, 10, 5, 23, 45), finalWake: at(2026, 10, 6, 7), asleepMinutes: 440,
-                                            source: .watchOrTracker, calendar: utc)
-        collection.recordSleep([tonight], at: at(2026, 10, 6, 7, 30))
-        #expect(collection.snapshot.nights.recent.last?.night == LocalDay(year: 2026, month: 10, day: 5))
-        #expect(collection.snapshot.nights.recent.last?.outcome == .late)
-        #expect(collection.snapshot.counters[.restedNights, default: 0] == 0)
-
-        // From the next night on, 00:00 is the bedtime.
-        let next = SleepNightObservation(onset: at(2026, 10, 7, 0, 10), finalWake: at(2026, 10, 7, 7), asleepMinutes: 400,
-                                         source: .watchOrTracker, calendar: utc)
-        collection.recordSleep([next], at: at(2026, 10, 7, 7, 30))
-        #expect(collection.snapshot.nights.recent.last?.outcome == .onTime)
-        #expect(collection.snapshot.counters[.restedNights] == 1)
+        let history = collection.snapshot.scheduleHistory
+        #expect(history.schedule(for: LocalDay(year: 2026, month: 10, day: 5), current: collection.schedule) == .standard)
+        #expect(history.schedule(for: LocalDay(year: 2026, month: 10, day: 6), current: collection.schedule) == .everyNight(midnight))
     }
 }
 

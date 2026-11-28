@@ -6,7 +6,7 @@ import Testing
 @testable import MapleDesign
 
 /// Home's presentational logic (spec §3, §4.11, §8.4, §8.6): the vertical rhythm, what VoiceOver says, the Streak
-/// sheet's nights and the Tree view's zoom, pan and hit testing.
+/// sheet and the Tree view's zoom, pan and hit testing.
 @Suite("Home")
 @MainActor
 struct HomeTests {
@@ -215,21 +215,11 @@ struct HomeTests {
         #expect(HomeDateText.dayMonth(date, locale: Locale(identifier: "en_US"), calendar: calendar) == "October 10")
     }
 
-    // MARK: Streak nights
-
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar
     }()
-    private let lastNight = LocalDay(year: 2026, month: 10, day: 9)
-
-    private func nights(_ onTime: [Bool?]) -> [NightRecord] {
-        // Oldest first, ending last night.
-        onTime.enumerated().map { index, value in
-            NightRecord(day: lastNight.adding(days: index - onTime.count + 1, calendar: calendar), onTime: value, fullNight: nil, scrollFree: nil)
-        }
-    }
 
     // MARK: Tree view
 

@@ -52,8 +52,8 @@ struct OnboardingStoreTests {
         #expect(schedules.save(week, at: at(2026, 10, 9, 21)).isEmpty)
         #expect(collection.snapshot.unlocks.map(\.speciesID) == ["saccharum"])
         // Friday night began under the weekly schedule; the two edits at 20:00 and 21:00 that evening are kept.
-        #expect(collection.snapshot.nights.pastSchedules.map(\.through) == [LocalDay(year: 2026, month: 10, day: 9), LocalDay(year: 2026, month: 10, day: 9)])
-        #expect(collection.snapshot.nights.times(for: LocalDay(year: 2026, month: 10, day: 9), current: collection.schedule, calendar: utc).bedtime
+        #expect(collection.snapshot.scheduleHistory.pastSchedules.map(\.through) == [LocalDay(year: 2026, month: 10, day: 9), LocalDay(year: 2026, month: 10, day: 9)])
+        #expect(collection.snapshot.scheduleHistory.times(for: LocalDay(year: 2026, month: 10, day: 9), current: collection.schedule, calendar: utc).bedtime
             == at(2026, 10, 10, 0, 30))
         // Tonight's schedule follows the store's clock.
         schedules.clock = .fixed(at(2026, 10, 9, 22))

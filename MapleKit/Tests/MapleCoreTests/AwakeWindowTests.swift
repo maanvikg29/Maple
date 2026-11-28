@@ -51,7 +51,7 @@ struct AwakeWindowTests {
     func pastSchedule() {
         let early = WeeklySleepSchedule.everyNight(SleepSchedule(bedtime: ClockTime(hour: 21), wake: ClockTime(hour: 6), windDownMinutes: 30))
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1))
-        snapshot.nights.pastSchedules = [NightLedger.PastSchedule(through: oct23, schedule: .standard)]
+        snapshot.scheduleHistory = ScheduleHistory(pastSchedules: [ScheduleHistory.PastSchedule(through: oct23, schedule: .standard)])
         let context = CollectionContext(schedule: early, calendar: utc, hemisphere: .northern)
         let tonight = snapshot.focusWindow(at: at(2026, 10, 23, 20, 30), context: context)
         #expect(tonight.window.end == at(2026, 10, 23, 23))

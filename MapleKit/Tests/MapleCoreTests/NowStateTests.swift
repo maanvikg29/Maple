@@ -443,39 +443,6 @@ struct LeafRemainderTests {
 
 @Suite("Vitality")
 struct VitalityTests {
-    private func night(_ day: Int, onTime: Bool? = nil, full: Bool? = nil, scrollFree: Bool? = nil) -> NightRecord {
-        NightRecord(day: LocalDay(year: 2026, month: 10, day: day), onTime: onTime, fullNight: full, scrollFree: scrollFree)
-    }
-
-    @Test("No data is full vitality")
-    func noData() {
-        #expect(Vitality(last7Nights: []).value == 1)
-        #expect(Vitality(last7Nights: [night(1), night(2)]).value == 1)
-    }
-
-    @Test("All three shares, weighted 0.5, 0.25, 0.25")
-    func weights() {
-        let perfect = (1...7).map { night($0, onTime: true, full: true, scrollFree: true) }
-        #expect(Vitality(last7Nights: perfect).value == 1)
-        let rough = (1...7).map { night($0, onTime: false, full: false, scrollFree: false) }
-        #expect(abs(Vitality(last7Nights: rough).value - 0.4) < 1e-9)
-        #expect(Vitality(last7Nights: rough).isQuiet)
-        let mixed = (1...4).map { night($0, onTime: true, full: false, scrollFree: false) }
-            + (5...8).map { night($0, onTime: false, full: true, scrollFree: true) }
-        // The last 7 nights only: on time 3/7, full 4/7, scroll-free 4/7.
-        let score = 0.5 * 3 / 7 + 0.25 * 4 / 7 + 0.25 * 4 / 7
-        #expect(abs(Vitality(last7Nights: mixed).value - (0.4 + 0.6 * score)) < 1e-9)
-    }
-
-    @Test("Unavailable shares hand their weight to the others")
-    func redistribution() {
-        let onTimeOnly = (1...6).map { night($0, onTime: $0 <= 3) }
-        #expect(abs(Vitality(last7Nights: onTimeOnly).value - 0.7) < 1e-9)
-        let noScreenTime = (1...4).map { night($0, onTime: true, full: $0 <= 2) }
-        // on time 1, full 0.5, weights 2/3 and 1/3.
-        #expect(abs(Vitality(last7Nights: noScreenTime).value - (0.4 + 0.6 * (2.0 / 3 + 0.5 / 3))) < 1e-9)
-    }
-
     @Test("Quiet below 0.55")
     func quiet() {
         #expect(!Vitality(value: 0.55).isQuiet)

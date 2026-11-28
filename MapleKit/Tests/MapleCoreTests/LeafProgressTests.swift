@@ -203,7 +203,6 @@ struct CollectionSnapshotTests {
         snapshot.revealedAt = ["saccharum": at(2026, 10, 1, 9, 5)]
         snapshot.history = [DailyCounters(day: LocalDay(year: 2026, month: 10, day: 1), counters: [.firstLeaf: 1])]
         snapshot.tendedDays = [LocalDay(year: 2026, month: 10, day: 2)]
-        snapshot.recentNights = [NightRecord(day: LocalDay(year: 2026, month: 10, day: 2), onTime: true, fullNight: nil, scrollFree: nil)]
         snapshot.pinnedSpeciesID = "rubrum"
         snapshot.featuredSpeciesID = "saccharum"
         snapshot.rarityConsent = .included

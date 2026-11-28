@@ -199,7 +199,7 @@ struct WeeklyScheduleTests {
     }
 }
 
-@Suite("Weekly schedule: Home and the night ledger")
+@Suite("Weekly schedule: Home and the schedule history")
 struct WeeklyScheduleRulesTests {
     private let weekend = SleepSchedule(bedtime: ClockTime(hour: 0, minute: 30), wake: ClockTime(hour: 9), windDownMinutes: 60)
     private var week: WeeklySleepSchedule { WeeklySleepSchedule(weekday: .standard, weekend: weekend) }
@@ -255,59 +255,22 @@ struct WeeklyScheduleRulesTests {
         return snapshot
     }
 
-    private func sleep(_ night: LocalDay, onset: Date, wake: Date) -> SleepNightObservation {
-        SleepNightObservation(night: night, onset: onset, finalWake: wake, asleepMinutes: 480, source: .watchOrTracker)
-    }
-
-    @Test("A Friday night is judged by the weekend schedule: its bedtime, its wake and its later settling")
-    func fridayNight() {
-        let context = CollectionContext(schedule: week, permissions: [], calendar: utc, hemisphere: .northern)
-        var snapshot = planted(at: at(2026, 10, 8, 20), context: context)
-        // Thursday night: bed 23:00, asleep 23:10, up 07:05.
-        let thursday = sleep(day(10, 8), onset: at(2026, 10, 8, 23, 10), wake: at(2026, 10, 9, 7, 5))
-        snapshot.recordSleep([thursday], at: at(2026, 10, 9, 6, 30), context: context)
-        // Friday night: asleep 00:20 (late against 23:00, on time against 00:30), up 09:10 (steady against 09:00).
-        let friday = sleep(day(10, 9), onset: at(2026, 10, 10, 0, 20), wake: at(2026, 10, 10, 9, 10))
-        // At 07:00 on Saturday the weekend morning hasn't started: the night waits.
-        #expect(snapshot.recordSleep([friday], at: at(2026, 10, 10, 7), context: context).isEmpty)
-        #expect(snapshot.nights.settledThrough == day(10, 8))
-        snapshot.recordSleep([], at: at(2026, 10, 10, 8), context: context)
-        #expect(snapshot.nights.settledThrough == day(10, 9))
-        // Sunday night wakes into Monday: weekday again, so 00:20 is late.
-        snapshot.recordSleep([sleep(day(10, 10), onset: at(2026, 10, 11, 0, 20), wake: at(2026, 10, 11, 9))], at: at(2026, 10, 11, 8), context: context)
-        snapshot.recordSleep([sleep(day(10, 11), onset: at(2026, 10, 12, 0, 20), wake: at(2026, 10, 12, 7))], at: at(2026, 10, 12, 6), context: context)
-
-        #expect(snapshot.nights.recent.map(\.outcome) == [.onTime, .onTime, .onTime, .late])
-        #expect(snapshot.nights.recent.map(\.steadyMorning) == [true, true, true, true])
-        #expect(snapshot.counters[.restedNights] == 3)
-    }
-
     @Test("A weekend schedule added on a Friday evening applies from the next night (18:00 cut-off)")
     func weekendAddedOnFriday() {
-        var context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
+        let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
         var snapshot = planted(at: at(2026, 10, 8, 20), context: context)
         // At 20:00 on Friday the member adds the weekend schedule: Friday night has begun under 23:00 every night.
         snapshot.scheduleChanged(from: .standard, to: week, at: at(2026, 10, 9, 20), calendar: utc)
-        context.schedule = week
-        #expect(snapshot.nights.pastSchedules == [NightLedger.PastSchedule(through: day(10, 9), schedule: .standard)])
-
-        snapshot.recordSleep([], at: at(2026, 10, 9, 12), context: context)                                  // Thursday: untracked
-        let friday = sleep(day(10, 9), onset: at(2026, 10, 10, 0, 20), wake: at(2026, 10, 10, 9, 10))
-        // Friday is judged by the old schedule: it settles at 06:00 and 00:20 is late; 09:10 isn't a steady morning.
-        snapshot.recordSleep([friday], at: at(2026, 10, 10, 6, 30), context: context)
-        #expect(snapshot.nights.settledThrough == day(10, 9))
-        // Saturday night uses the new weekend schedule.
-        let saturday = sleep(day(10, 10), onset: at(2026, 10, 11, 0, 20), wake: at(2026, 10, 11, 9, 10))
-        snapshot.recordSleep([saturday], at: at(2026, 10, 11, 8), context: context)
-
-        #expect(snapshot.nights.recent.map(\.outcome) == [.untracked, .late, .onTime])
-        #expect(snapshot.nights.recent.map(\.steadyMorning) == [false, false, true])
+        #expect(snapshot.scheduleHistory.pastSchedules == [ScheduleHistory.PastSchedule(through: day(10, 9), schedule: .standard)])
+        // Friday night keeps the old 23:00 bedtime; Saturday night takes the weekend 00:30.
+        #expect(snapshot.scheduleHistory.times(for: day(10, 9), current: week, calendar: utc).bedtime == at(2026, 10, 9, 23))
+        #expect(snapshot.scheduleHistory.times(for: day(10, 10), current: week, calendar: utc).bedtime == at(2026, 10, 11, 0, 30))
     }
 
     @Test("A past schedule saved before weekend schedules decodes as the same schedule every night")
     func pastScheduleMigration() throws {
         let old = Data(#"{"through":"2026-10-02","schedule":{"bedtime":{"hour":22,"minute":0},"wake":{"hour":7,"minute":0},"windDownMinutes":45}}"#.utf8)
-        let past = try JSONDecoder().decode(NightLedger.PastSchedule.self, from: old)
+        let past = try JSONDecoder().decode(ScheduleHistory.PastSchedule.self, from: old)
         #expect(past.through == day(10, 2))
         #expect(past.schedule == .everyNight(SleepSchedule(bedtime: ClockTime(hour: 22), wake: ClockTime(hour: 7), windDownMinutes: 45)))
     }

@@ -19,7 +19,7 @@ public struct UpcomingNight: Sendable, Hashable {
 
     /// The night's name: the evening it begins on, as the night ledger names nights (18:00 to 18:00 local).
     public func name(in calendar: Calendar) -> LocalDay {
-        NightLedger.night(containing: bedtime, calendar: calendar)
+        ScheduleHistory.night(containing: bedtime, calendar: calendar)
     }
 }
 
