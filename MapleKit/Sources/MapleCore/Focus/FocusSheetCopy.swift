@@ -64,6 +64,8 @@ public enum FocusSheetCopy {
     /// VoiceOver's label for Block these · Only these.
     public static let modeLabel = "Which apps rest"
     public static let keepOneChosen = "Choose at least one app, site or category. This list stays as it was."
+    /// The van's way back to blocking every app once a list is chosen: the list itself stays as it is.
+    public static let blockAllApps = "Block all apps instead"
     /// Over the limit, Save is off: the counter's own limit note, and what to do.
     public static let overLimit = "\(SelectionText.limitNote). Choose a category to cover more."
     public static let onlyTheseNote = "Only these counts with 20 or fewer apps and sites, and no categories."

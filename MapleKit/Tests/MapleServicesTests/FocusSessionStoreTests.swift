@@ -521,6 +521,22 @@ struct FocusSessionStoreTests {
         #expect(h.activity.current == nil)
     }
 
+    @Test("A session blocking all apps confirms its block, records the empty allow list, and counts like a chosen list")
+    func allApps() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        var request = h.request()
+        request.appSet = .allApps
+        guard case .started(let id) = await h.store.start(request) else { Issue.record("not started"); return }
+        #expect(h.blocking.store == .applied(session: id))
+        let plan = try #require(h.store.running?.plan)
+        #expect(plan.kind == .blocking && plan.selection == .allApps && plan.appSetID == AppSet.allApps.id)
+        h.advance(minutes: 50)
+        await h.store.refresh()
+        #expect(h.store.lastEnded?.endReason == .completed)
+        #expect(h.collection.focus.totalSeconds == 3000)
+    }
+
     @Test("Review Focus 5: a second Start while one is starting or running is refused")
     func doubleStart() async {
         let h = Harness()

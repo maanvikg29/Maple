@@ -2,6 +2,10 @@
 
 Newest first. Each entry: what was decided, why, and what it affects.
 
+## 2026-11-29 — Block mode blocks every app until apps are chosen
+The owner: "when block mode selected, all apps should be blocked on default... and the choose apps to block feature is there to like select if ppl dont want all apps to be blocked". With block mode on and nothing chosen, the clock and the evening sheet read "Blocking all apps · Choose apps", and Start starts at once instead of opening the app list first. Such a session locks `AppSet.allApps`: never saved and none of the member's lists, an allow list with nothing on it (`SelectionSummary.allApps`), which qualifies, so it counts like a chosen list. "Choose apps" narrows it to a list; once the preset has a list with apps, the Blocking sheet offers "Block all apps instead", which takes the preset off its list and keeps the list. No member's list changes. Real Screen Time blocking isn't built in any build yet; F1-paid's blocker must shield every app for `AppSet.allApps`.
+Affects: `VanBlocking` (`.allApps` replaces `.chooseApps`), `SelectionSummary.allApps`, `AppSet.allApps`, `VanBlocking.startSet(chosen:)`, `FocusSheetCopy.blockAllApps`; `ClockTimerView`, `EveningSessionSheet`, `BlockingSheet`.
+
 ## 2026-11-29 — No sleep in Maple; the zzz starts an evening session
 The owner, 28 Nov: "remove all the sleep stuff". The design is `docs/superpowers/specs/2026-11-28-no-sleep-evening-session-design.md`, which overrides spec D9, `CLAUDE.md`'s sleep lines and the syrup van design's "sleep stays" lines.
 - **Apple Health is gone**: the HealthKit entitlements and usage strings in both tiers, the importer, the permission, the primer, onboarding's Health step, Privacy's row and the "Turn on Apple Health" prompts. The stale `health.json`, `sleep-import.json` and `bedside.json` are deleted at launch.

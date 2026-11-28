@@ -173,6 +173,7 @@ Everything about when a session counts is unchanged (F1 design §3). This sectio
 
 - **One block mode.** **Decided** (owner, 2026-11-26: "just a block mode"). Under the clock, one control for blocking: which apps are blocked, opened from a line such as "Blocking 6 apps ›". **Decided** (owner, 2026-11-26, "yes to all"):
   - **Block mode can be switched off** with one switch, and the session then runs as a plain timer. It earns the same leaves.
+  - **On, it blocks every app until apps are chosen.** **Decided** (owner, 2026-11-29: "when block mode selected, all apps should be blocked on default... the choose apps to block feature is there to like select if ppl dont want all apps to be blocked"). The line reads "Blocking all apps · Choose apps"; choosing a list narrows it to those apps, and "Block all apps instead" goes back.
   - **No strictness levels.** **Decided** (owner, 2026-11-26: "no strictness feature"; it replaces the same day's answer to keep them). Gentle, Steady and Locked are gone, with the chooser, the hold to start and the emergency release. Every session starts with one tap and has one way out, the same whether it blocks apps or not (§6.6).
   - **Breaks are dropped for now.** They belonged to the presets.
 - **Subject:** "Maths ›" (from the Study record). **Decided** (owner, 2026-11-26).

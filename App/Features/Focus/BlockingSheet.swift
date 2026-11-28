@@ -10,6 +10,9 @@ import MapleServices
 /// while it would change nothing, and an unchanged list is never saved again, so an expired one keeps "Some apps need
 /// choosing again" until something is chosen.
 ///
+/// With the van, block mode locks every app until a list is chosen (owner, 29 Nov 2026), so once the preset has a list
+/// with apps, "Block all apps instead" takes the preset off it. The list itself stays as it is, to choose again.
+///
 /// F1 has no real picker: launches on the DEBUG preview blocker show `FakeAppPicker`; every other build says it can't
 /// lock apps, where F1-paid puts Apple's picker. `.large`, with the counter and Save pinned at the bottom. The line
 /// under the counter keeps its room whether or not it shows, so a tick that brings it moves nothing (§4.6), except at
@@ -70,6 +73,10 @@ struct BlockingSheet: View {
                     .foregroundStyle(theme.colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, theme.spacing.md)
+                if offersAllApps {
+                    TextLink(FocusSheetCopy.blockAllApps, chevron: false, action: blockAllApps)
+                        .padding(.top, theme.spacing.xs)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, theme.spacing.listMargin)
@@ -237,6 +244,13 @@ struct BlockingSheet: View {
         )
     }
 
+    /// With the van, a preset whose list has apps can go back to blocking every app.
+    private var offersAllApps: Bool {
+        guard collection.context.features.syrupVan, let id = presets.preset(id: preset.id)?.appSetID,
+              let set = appSets.set(id: id) else { return false }
+        return !set.summary.isEmpty
+    }
+
     /// The primary capsule's dimmed variant from the evening on (D11).
     private var isQuietHours: Bool {
         switch collection.phase(at: clock.now()) {
@@ -257,6 +271,15 @@ struct BlockingSheet: View {
         #if DEBUG
         choice = PickerChoice(data: set.selection, summary: set.summary)
         #endif
+    }
+
+    /// Takes the preset off its list, so the van's block mode locks every app again. The list stays as it is.
+    private func blockAllApps() {
+        if var updated = presets.preset(id: preset.id) {
+            updated.appSetID = nil
+            presets.update(updated)
+        }
+        dismiss()
     }
 
     private func save() {

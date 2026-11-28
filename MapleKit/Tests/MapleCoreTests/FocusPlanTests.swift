@@ -33,6 +33,13 @@ struct FocusPlanTests {
         #expect(!SelectionSummary(mode: .onlyThese, apps: 3, sites: 0, categories: 1).qualifies)
     }
 
+    @Test("All apps is an allow list with nothing on it: every app is blocked, and it qualifies")
+    func allApps() {
+        let all = SelectionSummary.allApps
+        #expect(all == SelectionSummary(mode: .onlyThese, apps: 0, sites: 0, categories: 0))
+        #expect(all.qualifies)
+    }
+
     @Test("More than 50 app or web tokens never qualifies, because iOS would block nothing")
     func tokenLimit() {
         #expect(SelectionSummary(mode: .blockThese, apps: 50, sites: 50, categories: 0).qualifies)

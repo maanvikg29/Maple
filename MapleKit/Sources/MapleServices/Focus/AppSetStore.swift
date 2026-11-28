@@ -24,6 +24,13 @@ nonisolated public struct AppSet: Codable, Sendable, Equatable, Identifiable {
         self.tokensExpired = tokensExpired
     }
 
+    /// Every app (`SelectionSummary.allApps`): what the van's block mode locks while no apps are chosen (owner, 29 Nov
+    /// 2026). It is never saved and is none of the member's lists. With no selection of its own, F1-paid's blocker
+    /// must shield every app for it (`.all()`), not nothing.
+    public static let allApps = AppSet(
+        id: UUID(uuidString: "6D61706C-6500-4153-4554-0000000000A1")!, name: "All apps", summary: .allApps
+    )
+
     /// Distractions, Study apps and Bedtime, empty.
     public static func starters() -> [AppSet] {
         let empty = SelectionSummary(mode: .blockThese, apps: 0, sites: 0, categories: 0)
@@ -32,6 +39,18 @@ nonisolated public struct AppSet: Codable, Sendable, Equatable, Identifiable {
             AppSet(id: studyAppsID, name: "Study apps", summary: empty),
             AppSet(id: bedtimeID, name: "Bedtime", summary: empty),
         ]
+    }
+}
+
+nonisolated extension VanBlocking {
+    /// The list a van start locks: every app while none are chosen, the chosen list once there is one, nothing for a
+    /// plain timer.
+    public func startSet(chosen: AppSet?) -> AppSet? {
+        switch self {
+        case .unavailable, .needsScreenTime, .off: nil
+        case .allApps: .allApps
+        case .on: chosen
+        }
     }
 }
 

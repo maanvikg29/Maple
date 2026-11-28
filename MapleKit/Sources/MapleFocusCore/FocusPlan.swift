@@ -91,6 +91,10 @@ public struct SelectionSummary: Codable, Sendable, Hashable {
         self.categories = categories
     }
 
+    /// Every app: an allow list with nothing on it, so everything iOS lets an app block is blocked. It is what the van's
+    /// block mode locks while no apps are chosen (owner, 29 Nov 2026), and it qualifies.
+    public static let allApps = SelectionSummary(mode: .onlyThese, apps: 0, sites: 0, categories: 0)
+
     public var isEmpty: Bool { apps == 0 && sites == 0 && categories == 0 }
 
     public var withinTokenLimit: Bool { apps <= Self.tokenLimit && sites <= Self.tokenLimit }

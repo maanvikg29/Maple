@@ -37,6 +37,8 @@ struct FocusSheetCopyTests {
         #expect(SelectionText.limitNote == "Up to \(SelectionSummary.tokenLimit) apps can rest at once")
         #expect(FocusSheetCopy.overLimit == "\(SelectionText.limitNote). Choose a category to cover more.")
         #expect(FocusSheetCopy.pickerUnavailable == "This version of Maple can't lock apps.")
+        // The van's way back to its default once a list is chosen (owner, 29 Nov 2026).
+        #expect(FocusSheetCopy.blockAllApps == "Block all apps instead")
         #expect(FocusSheetCopy.breakOption(false) == "No break")
         #expect(FocusSheetCopy.breakOption(true) == "One 5-minute break")
     }
@@ -52,7 +54,7 @@ struct FocusSheetCopyTests {
             FocusSheetCopy.couldNotSave, FocusSheetCopy.listsLabel, FocusSheetCopy.modeLabel,
             FocusSheetCopy.keepOneChosen, FocusSheetCopy.overLimit,
             FocusSheetCopy.onlyTheseNote, FocusSheetCopy.footer, FocusSheetCopy.pickerUnavailable,
-            FocusSheetCopy.clearIntention,
+            FocusSheetCopy.clearIntention, FocusSheetCopy.blockAllApps,
         ] + [false, true].map(FocusSheetCopy.breakOption)
             + [SelectionSummary.Mode.blockThese, .onlyThese].map(FocusSheetCopy.modeTitle)
         for line in lines {
