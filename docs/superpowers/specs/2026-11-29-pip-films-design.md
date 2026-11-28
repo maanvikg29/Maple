@@ -117,7 +117,7 @@ When a foot lifts, you see the floor where it was, as you would.
 - **Camera:** a centre `(x, y)` in home-picture pixels and a zoom relative to home's fit scale.
   - **Home framing:** the home canvas centre (928, 2018), zoom 1.
   - **Maple scene framing:** (600, 1300), zoom `k = tree.scale / home.scale` (1.55 on an iPhone 17).
-  - **Canopy close-up for the dissolves:** (600, 820), zoom 2.2. It frames only the maple and the van's top, so Pip is out of it.
+  - **Canopy close-up for the dissolves:** (600, 800), zoom 2.6. It frames only the maple and the van's top, so Pip is out of it, and its top is inside the picture's, so the canopy never ends in bare sky. No frame of a film shows past either picture's edge.
   - **Drawing a scene at a camera:** draw it at its own fit, scale it by `zoom / base` about the screen's middle, and shift it by `(base centre − camera centre) × home.scale × zoom`.
 - **Pip at home, in home-picture pixels** (`PipHome`):
   - Stand (1185, 1650).

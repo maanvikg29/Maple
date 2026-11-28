@@ -4,7 +4,8 @@ import Testing
 
 @Suite("Pip's films: carrying his basket to the maple as a session starts, and home again as it ends")
 struct VanFilmTests {
-    private let k = 1.55
+    /// The maple scene's fit over home's on a phone the shape of their pictures (1.55 on an iPhone 17).
+    private let k = VanCanvas.home.height / VanCanvas.tree.height
     private let films: [VanFilm] = [.start, .end, .endEarly]
 
     private func frames(_ film: VanFilm, step: Double = 1.0 / 60) -> [(time: Double, frame: VanFilmFrame)] {
@@ -41,12 +42,28 @@ struct VanFilmTests {
     func cameras() {
         #expect(VanCamera.home == VanCamera(x: 928, y: 2018, zoom: 1))
         #expect(VanCamera.tree(k: 1.55) == VanCamera(x: 600, y: 1300, zoom: 1.55))
-        #expect(VanCamera.canopy == VanCamera(x: 600, y: 820, zoom: 2.2))
+        #expect(VanCamera.canopy == VanCamera(x: 600, y: 800, zoom: 2.6))
         #expect(VanCamera.mix(.home, .canopy, 0) == .home)
         #expect(VanCamera.mix(.home, .canopy, 1) == .canopy)
         let half = VanCamera.mix(.home, .canopy, 0.5)
         #expect(half.zoom > 1 && half.zoom < 2.2)
         #expect(VanCamera.mix(.home, .canopy, .nan) == .home)
+    }
+
+    @Test("The camera never shows past the picture: the maple runs on off the screen, never ending in bare sky")
+    func insideThePicture() {
+        for film in films {
+            for (time, frame) in frames(film) {
+                let view = shown(frame.camera)
+                #expect(view.top >= -0.5, "\(film) shows above the picture at \(time): \(view.top)")
+                #expect(view.left >= -0.5, "\(film) shows left of the picture at \(time)")
+                #expect(view.right <= VanCanvas.home.width + 0.5, "\(film) shows right of home's picture at \(time)")
+                // The maple scene is narrower than home's picture.
+                if frame.dissolve > 0 {
+                    #expect(view.right <= VanCanvas.tree.width + 0.5, "\(film) shows right of the maple scene at \(time)")
+                }
+            }
+        }
     }
 
     // MARK: Their ends

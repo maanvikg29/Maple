@@ -21,8 +21,10 @@ public struct VanCamera: Sendable, Equatable {
         VanCamera(x: 600, y: 1300, zoom: k.isFinite && k > 0 ? k : 1)
     }
 
-    /// Close in on the maple's canopy and the van's roof, where the two scenes are the same pixels: Pip is out of it.
-    public static let canopy = VanCamera(x: 600, y: 820, zoom: 2.2)
+    /// Close in on the maple's canopy and trunk, where the two scenes are the same pixels: Pip is out of it. Its top is
+    /// just inside the picture's, so the canopy runs on off the screen and never ends in bare sky (the owner, 29 Nov
+    /// 2026: "when it zooms in the tree ends ... make it full beyond").
+    public static let canopy = VanCamera(x: 600, y: 800, zoom: 2.6)
 
     /// Part of the way from `a` to `b`: the centre moves straight, the zoom evenly in ratio, so it never seems to lurch.
     public static func mix(_ a: VanCamera, _ b: VanCamera, _ u: Double) -> VanCamera {
