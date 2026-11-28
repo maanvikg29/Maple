@@ -119,27 +119,57 @@ struct ReceiptView: View {
                         at: time, counted: frame.marks.map { $0 == .lit }, gold: model.isGold, leafOpened: fill.opened > 0,
                         reduceMotion: reduceMotion
                     )
-                    screen(model, session: session, frame: frame, centre: centre, finish: finish, again: again)
+                    if collection.context.features.syrupVan {
+                        vanScreen(model, session: session, finish: finish, time: time)
+                    } else {
+                        screen(model, session: session, frame: frame, centre: centre, finish: finish, again: again)
+                    }
                 }
             }
             .task(id: plays) { await playFinish(plays, markCount: frame.marks.count, announcing: model.dialLabel) }
         }
     }
 
-    private func screen(
-        _ model: ReceiptModel, session: SessionRecord, frame: DialFrame, centre: ReceiptFlow.CentreLeaf?,
-        finish: FinishFrame, again: AgainAction?
-    ) -> some View {
+    /// The session's title, "Study · Chemistry ch. 4", and its subject link, "Biology ›": a wrong pick is put right
+    /// here, where the session is still fresh (F2 Study record).
+    private func heading(_ session: SessionRecord) -> (title: String, subjectLink: HeaderLink?) {
         let subject = subjects.name(for: session.subjectID)
         let title = FocusCopy.sessionTitle(presetName: session.plan.presetName, subject: subject,
                                            intention: notes.intention(for: session.id))
-        // "Biology ›": a wrong pick is put right here, where the session is still fresh (F2 Study record). It sits in
-        // the top bar's empty room, so the receipt's lines and controls stay where they were.
         let hasSubjects = !subjects.active.isEmpty
         let subjectLink = collection.context.features.studyRecord
             ? HeaderLink(title: SubjectCopy.line(name: subject, hasSubjects: hasSubjects),
                          spoken: SubjectCopy.spoken(name: subject, hasSubjects: hasSubjects)) { tab.sheet = .retag(session.id) }
             : nil
+        return (title, subjectLink)
+    }
+
+    /// With the van: the same receipt, drawn the van's way (`VanReceiptScreen`), its counted time poured into the
+    /// clock's gauge as syrup.
+    private func vanScreen(_ model: ReceiptModel, session: SessionRecord, finish: FinishFrame, time: Double) -> some View {
+        let heading = heading(session)
+        let wedge = VanGauge.wedge(plannedMinutes: model.layout.plannedMinutes)
+        return VanReceiptScreen(
+            title: heading.title, subtitle: model.subtitle, note: model.note, noteSpoken: model.noteSpoken,
+            gauge: VanReceiptGauge.Reading(
+                wedge: wedge, runs: VanGauge.syrup(marks: model.marks, wedge: wedge), numeral: model.numeral,
+                label: model.dialLabel, hint: model.savedHint
+            ),
+            caption: model.caption, timeLine: model.timeLine, breakdown: model.breakdown,
+            breakdownSpoken: model.breakdownSpoken, reflectionPrompt: model.reflectionPrompt, choices: model.choices,
+            subject: heading.subjectLink, finish: finish, time: time,
+            onSaved: { openSavedToday(model) }, onReflect: reflect, onDone: done
+        )
+    }
+
+    private func screen(
+        _ model: ReceiptModel, session: SessionRecord, frame: DialFrame, centre: ReceiptFlow.CentreLeaf?,
+        finish: FinishFrame, again: AgainAction?
+    ) -> some View {
+        // The subject link sits in the top bar's empty room, so the receipt's lines and controls stay where they were.
+        let heading = heading(session)
+        let title = heading.title
+        let subjectLink = heading.subjectLink
         return SessionScreen(
             title: title, subtitle: model.subtitle, headerLink: subjectLink, headerLinkOpacity: finish.lineOpacity
         ) { diameter in
