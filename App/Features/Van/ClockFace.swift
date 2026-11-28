@@ -1,4 +1,5 @@
 import MapleCore
+import MapleDesign
 import SwiftUI
 
 /// A slice of the face, from 12 clockwise.

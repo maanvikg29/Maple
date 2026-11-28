@@ -68,7 +68,9 @@ struct VanTreeMomentView: View {
                                 .rotationEffect(.radians(pail.turn), anchor: VanTreePip.pailMiddle)
                                 .position(place(pail.x, pail.y))
                         }
-                        Image(kind == .tumble ? "VanTreePipAlone" : "VanTreePip")
+                        // With the basket gone from his paw, his arm hangs at his side (the owner, 28 Nov 2026: "why is
+                        // pip's left hand always out make him more natural").
+                        Image(kind == .tumble ? "VanTreePipRest" : "VanTreePip")
                             .resizable()
                             .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
                             // He squashes onto his feet, and turns about his middle.

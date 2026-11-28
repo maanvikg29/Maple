@@ -37,21 +37,31 @@ private struct SurfaceModifier: ViewModifier {
         case .level0:
             content
         case .level1:
-            content
-                .background {
-                    shape.fill(pressed ? theme.colors.surface2 : theme.colors.surface1)
-                }
-                .overlay {
-                    // The van's plates have the picture's solid outline; the night's tiles are lit from the top.
-                    Group {
-                        if theme.look == .van {
-                            shape.strokeBorder(theme.colors.hairlineTop, lineWidth: theme.elevation.hairlineWidth)
-                        } else {
-                            shape.strokeBorder(theme.topLitHairline, lineWidth: theme.elevation.hairlineWidth)
-                        }
+            if theme.look == .van {
+                // The van's plates are drawn by hand, in the picture's dark line (the owner, 28 Nov 2026: "the lines
+                // they are not perfect they feel like they have been drawn").
+                let outline = HandDrawnShape.Outline.roundedRect(radius: radius)
+                content
+                    .background {
+                        HandDrawnShape(outline: outline, part: .fill, lineWidth: theme.elevation.hairlineWidth)
+                            .fill(pressed ? theme.colors.surface2 : theme.colors.surface1)
                     }
-                    .allowsHitTesting(false)
-                }
+                    .overlay {
+                        HandDrawnShape(outline: outline, part: .ink, lineWidth: theme.elevation.hairlineWidth)
+                            .fill(theme.colors.hairlineTop, style: FillStyle(eoFill: true))
+                            .allowsHitTesting(false)
+                    }
+            } else {
+                content
+                    .background {
+                        shape.fill(pressed ? theme.colors.surface2 : theme.colors.surface1)
+                    }
+                    .overlay {
+                        // The night's tiles are lit from the top.
+                        shape.strokeBorder(theme.topLitHairline, lineWidth: theme.elevation.hairlineWidth)
+                            .allowsHitTesting(false)
+                    }
+            }
         case .level2:
             content
                 .background {

@@ -58,42 +58,33 @@ private struct ProfileHome: View {
         let van = collection.context.features.syrupVan
         ScrollView {
             VStack(spacing: 0) {
+                // Nights of sleep are no part of the van (the owner, 28 Nov 2026).
+                let items = ProfileTotalItem.items(totals).filter { !van || !$0.caption.contains("night") }
                 if van {
-                    // With the van, Pip (his own picture) in place of the maple's leaf.
-                    Image("VanTreePipAlone")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 132)
-                        .padding(.top, theme.spacing.xs)
-                        .accessibilityHidden(true)
+                    VanProfileHeader(days: ProfileSummary.days(totals), items: items)
                 } else {
                     FeaturedLeaf()
                         .padding(.top, theme.spacing.xs)
-                }
 
-                VStack(spacing: theme.spacing.xxs) {
-                    Text(van ? "Pip's van" : "Your maple")
-                        .font(MapleFont.screenTitle)
-                        .tracking(-0.3)
-                        .foregroundStyle(theme.colors.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    // The van has no leaf types, so no count of species: only the days.
-                    if let line = van ? ProfileSummary.days(totals) : ProfileSummary.line(totals) {
-                        Text(line)
+                    VStack(spacing: theme.spacing.xxs) {
+                        Text("Your maple")
+                            .font(MapleFont.screenTitle)
+                            .tracking(-0.3)
+                            .foregroundStyle(theme.colors.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(ProfileSummary.line(totals))
                             .font(MapleFont.callout)
                             .monospacedDigit()
                             .foregroundStyle(theme.colors.textSecondary)
-                            .accessibilityLabel(van ? line : ProfileSummary.spoken(totals))
+                            .accessibilityLabel(ProfileSummary.spoken(totals))
                     }
-                }
-                .multilineTextAlignment(.center)
-                .padding(.top, theme.spacing.lg)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, theme.spacing.lg)
 
-                // Nights of sleep are no part of the van (the owner, 28 Nov 2026).
-                let items = ProfileTotalItem.items(totals).filter { !van || !$0.caption.contains("night") }
-                if !items.isEmpty {
-                    ProfileTotalsRow(items: items)
-                        .padding(.top, theme.spacing.xl)
+                    if !items.isEmpty {
+                        ProfileTotalsRow(items: items)
+                            .padding(.top, theme.spacing.xl)
+                    }
                 }
 
                 ProfileListGroup {
@@ -149,6 +140,78 @@ private struct FeaturedLeaf: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(species.map { "Featured leaf: \($0.displayName)" } ?? "Your maple's first bud")
         .accessibilityAddTraits(.isImage)
+    }
+}
+
+/// The top of the profile with the van: Pip's drawn face in a big round frame, "Pip's van" and the days under it,
+/// and the totals on small drawn cards with their pictures (the owner, 28 Nov 2026, of the whole-body picture and the
+/// plain numbers: "this isnt looking any good add pip's headshot here").
+private struct VanProfileHeader: View {
+    let days: String?
+    let items: [ProfileTotalItem]
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VanMedallion(name: "VanIconPip", size: 118, fill: VanPalette.goldLight)
+                .padding(.top, 6)
+            Text("Pip's van")
+                .font(.system(.title, design: .rounded).weight(.heavy))
+                .foregroundStyle(VanPalette.outline)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 14)
+            if let days {
+                Text(days)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(VanPalette.outline.opacity(0.65))
+                    .padding(.top, 2)
+            }
+            if !items.isEmpty {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
+                    ForEach(items) { item in
+                        card(item)
+                    }
+                }
+                .padding(.top, 22)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func card(_ item: ProfileTotalItem) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                VanIcon(name: Self.icon(for: item), size: 34)
+                Text(item.value)
+                    .font(.system(.title2, design: .rounded).weight(.heavy))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Text(item.caption)
+                .font(.system(.footnote, design: .rounded).weight(.semibold))
+                .opacity(0.7)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(VanPalette.outline)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .vanInked(.roundedRect(radius: 18), fill: VanPalette.cream)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.spoken)
+    }
+
+    /// Time saved is the timer's clock, sessions the study record's notebook.
+    private static func icon(for item: ProfileTotalItem) -> String {
+        if item.caption.contains("hour") { return "VanIconClock" }
+        if item.caption.contains("session") { return "VanIconRecord" }
+        return "VanIconBasket"
     }
 }
 
