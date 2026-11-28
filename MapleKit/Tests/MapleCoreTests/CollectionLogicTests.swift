@@ -62,7 +62,7 @@ struct CollectionCounterTests {
     func restedNights() throws {
         let calendar = utc
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
-        let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: calendar, hemisphere: .northern)
+        let context = CollectionContext(schedule: .standard, permissions: [], calendar: calendar, hemisphere: .northern)
         snapshot.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 20), calendar: calendar)
         _ = snapshot.runEngine(at: at(2026, 10, 1, 20), context: context, engine: LeafEngine())
         // Three on-time nights (onset 23:10 against bed 23:00), each settled at the next morning.
@@ -93,7 +93,7 @@ struct CollectionCounterTests {
     func noBedtimeRun() throws {
         let calendar = utc
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
-        let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: calendar, hemisphere: .northern)
+        let context = CollectionContext(schedule: .standard, permissions: [], calendar: calendar, hemisphere: .northern)
         snapshot.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 20), calendar: calendar)
         _ = snapshot.runEngine(at: at(2026, 10, 1, 20), context: context)
         let observations = (1...6).map { day in
@@ -229,7 +229,7 @@ struct CollectionRevealTests {
 @Suite("Collection: tree and totals")
 struct CollectionTreeTests {
     /// Apple Health connected, so the sleep categories can be earned.
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     /// Planted on 1 Oct, three on-time nights and an hour saved on each of the next three days, everything opened by
     /// the 4th.
@@ -285,7 +285,7 @@ struct CollectionTreeTests {
         // Every category earnable, so there are more than three candidates.
         var all = context
         all.features = .all
-        all.permissions = [.appleHealth, .screenTime]
+        all.permissions = [.screenTime]
         let tree = snapshot.treeInputs(at: now, context: all)
         let next = snapshot.nextLeaf(at: now, context: all)
         #expect(tree.buds.count == 3)
@@ -327,16 +327,13 @@ struct CollectionTreeTests {
         #expect(totals.leaves == snapshot.earned.count)
         #expect(totals.tendedDays == 3)
         #expect(totals.stage == .sapling)
-        #expect(totals.restedNights == 3)
-        // The focus categories ship with F1 and F2.
+        // Rested nights went with Apple Health: its counter is kept, but it has no total. The focus categories need
+        // Screen Time.
+        #expect(totals.restedNights == nil)
         #expect(totals.hoursSaved == nil && totals.sessionsFinished == nil && totals.phoneFreeMornings == nil)
-        // Without Apple Health no sleep category can count, so it has no total.
-        var withoutHealth = context
-        withoutHealth.permissions = []
-        #expect(snapshot.totals(context: withoutHealth).restedNights == nil)
         var everything = context
         everything.features = .all
-        everything.permissions = [.appleHealth, .screenTime]
+        everything.permissions = [.screenTime]
         #expect(snapshot.totals(context: everything).hoursSaved == 3)
     }
 
@@ -344,11 +341,11 @@ struct CollectionTreeTests {
     func focusTotals() {
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1, 12))
         snapshot.counters = [.hoursSaved: 12.5, .sessionsFinished: 9, .restedNights: 4, .phoneFreeMornings: 2]
-        let now = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+        let now = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
         let today = snapshot.totals(context: now)
         #expect(today.hoursSaved == nil && today.sessionsFinished == nil && today.phoneFreeMornings == nil)
-        #expect(today.restedNights == 4)
-        let f2 = CollectionContext(schedule: .standard, permissions: [.appleHealth, .screenTime],
+        #expect(today.restedNights == nil)
+        let f2 = CollectionContext(schedule: .standard, permissions: [.screenTime],
                                    features: ShippedFeatures(releases: [.m1, .f1, .f2]), calendar: utc, hemisphere: .northern)
         let later = snapshot.totals(context: f2)
         #expect(later.hoursSaved == 12.5 && later.sessionsFinished == 9 && later.phoneFreeMornings == 2)
@@ -361,9 +358,11 @@ struct CollectionTreeTests {
         let rows = snapshot.progress(at: now, context: context)
         #expect(rows.count == 155)
         let nights = try #require(rows.first { $0.speciesID == species(.restedNights, rung: 1) })
-        #expect(nights.current == 3)
-        #expect(nights.estimatedDays != nil)
+        #expect(nights.current == 3)                               // the counter is kept
+        #expect(nights.availability == .dormant && nights.estimatedDays == nil)
         #expect(snapshot.almostThere(at: now, context: context).count <= 6)
-        #expect(!snapshot.nextRungIDs(at: now, context: context).isEmpty)
+        var screenTime = context
+        screenTime.permissions = [.screenTime]
+        #expect(!snapshot.nextRungIDs(at: now, context: screenTime).isEmpty)
     }
 }

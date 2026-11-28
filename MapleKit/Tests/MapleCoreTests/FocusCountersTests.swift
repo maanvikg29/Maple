@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Focus counters")
 struct FocusCountersTests {
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     private func planted() -> CollectionSnapshot {
         var snapshot = CollectionSnapshot.empty(profileID: UUID(), createdAt: at(2026, 10, 1))
@@ -149,7 +149,7 @@ struct FocusCountersTests {
         var snapshot = planted()
         var all = context
         all.features = .all
-        all.permissions = [.appleHealth, .screenTime]
+        all.permissions = [.screenTime]
         let days = [19, 20, 21].map { LocalDay(year: 2026, month: 10, day: $0) }
         snapshot.applyFocus(days.map { credit(seconds: 1800, provenAt: at(2026, 10, $0.day, 12), day: $0) }, at: at(2026, 10, 21, 13), context: all)
         func sevenDays(_ date: Date) -> Double? {

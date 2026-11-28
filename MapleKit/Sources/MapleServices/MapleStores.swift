@@ -10,9 +10,6 @@ public struct MapleStores {
     public let collection: CollectionStore
     public let schedule: ScheduleStore
     public let shares: LeafShareStore
-    /// Apple Health: the one permission this build can grant, and only once the member has been through Apple's
-    /// prompt. DEBUG demos are granted what their launch arguments say.
-    public let health: HealthPermission
     /// This launch's Focus stores: sessions, presets, app sets and intentions (F1 design §7.6).
     public let focus: FocusStores
     /// "Now" for every screen: live, frozen inside a phase by `-MapleDemoPhase`, or (Focus demos) moved into it and still
@@ -41,20 +38,20 @@ public struct MapleStores {
         return live(liveActivity: liveActivity)
     }
 
-    /// The member's own collection, schedule, rarity cache and Apple Health record, saved in `directory`.
+    /// The member's own collection, schedule and rarity cache, saved in `directory`. Files from features Maple no
+    /// longer has are deleted first (`RetiredFiles`).
     ///
-    /// Permissions are real: Apple Health is granted only once the member has been through Apple's prompt
-    /// (`HealthPermission`), and nothing else can be granted in this build.
+    /// Permissions are real: Screen Time is granted by the Focus stores once iOS allows it, never by default.
     ///
     /// The calendar is the autoupdating one, so a new time zone moves phases and days with the member; the app
     /// calls `collection.systemTimeChanged()` on a time-zone change to refresh what screens already drew.
     public static func live(
         directory: URL = MapleContainer.directory(), calendar: Calendar = .autoupdatingCurrent, now: Date = .now,
-        healthAuthorizer: any HealthAuthorizing = HealthKitAuthorizer(), focusMode: LaunchMode = .live, sessionSeconds: Int? = nil,
+        focusMode: LaunchMode = .live, sessionSeconds: Int? = nil,
         liveActivity: any LiveActivityController = NoLiveActivityController()
     ) -> MapleStores {
-        let health = HealthPermission.live(directory: directory, authorizer: healthAuthorizer)
-        let context = CollectionContext(permissions: health.permissions, calendar: calendar, hemisphere: .current)
+        RetiredFiles.remove(in: directory)
+        let context = CollectionContext(calendar: calendar, hemisphere: .current)
         let collection = CollectionStore(
             storage: JSONStorage(.file(directory.appending(path: collectionFile))), context: context, now: now
         )
@@ -72,10 +69,9 @@ public struct MapleStores {
         #else
         focus = .live(directory: directory, collection: collection, liveActivity: liveActivity)
         #endif
-        var stores = MapleStores(collection: collection, schedule: schedule, shares: shares, health: health, focus: focus, clock: .live,
+        var stores = MapleStores(collection: collection, schedule: schedule, shares: shares, focus: focus, clock: .live,
                                  seasonOverride: nil)
-        // The sandbox is not the live store: nothing that treats the live one specially (the system calendar, Health's
-        // background delivery) runs against its files.
+        // The sandbox is not the live store: nothing that treats the live one specially runs against its files.
         stores.isLive = focusMode == .live
         return stores
     }
@@ -83,7 +79,7 @@ public struct MapleStores {
     /// Whether the collection and schedule files could both be read (see `CollectionStore.isAvailable`).
     public var isAvailable: Bool { collection.isAvailable && schedule.isAvailable }
 
-    /// Reads the collection, schedule, Apple Health record and Focus files (presets, app sets, intentions, subjects, the van) again if
+    /// Reads the collection, schedule and Focus files (presets, app sets, intentions, subjects, the van) again if
     /// launch couldn't (before the first unlock after a restart).
     /// - Returns: Whether the collection, schedule or a Focus store changed from its placeholder, so the first-run
     ///   step must be decided again.
@@ -91,7 +87,6 @@ public struct MapleStores {
     public func reloadIfUnavailable() -> Bool {
         let collectionReloaded = collection.reloadIfUnavailable()
         let scheduleReloaded = schedule.reloadIfUnavailable()
-        let healthReloaded = health.reloadIfUnavailable()
         let presetsReloaded = focus.presets.reloadIfUnavailable()
         let appSetsReloaded = focus.appSets.reloadIfUnavailable()
         let notesReloaded = focus.notes.reloadIfUnavailable()
@@ -101,7 +96,6 @@ public struct MapleStores {
             // The collection's placeholder had the standard schedule; give it the member's again.
             collection.schedule = schedule.weekly
         }
-        if collectionReloaded || healthReloaded { health.apply(to: collection) }
         return collectionReloaded || scheduleReloaded || presetsReloaded || appSetsReloaded || notesReloaded
     }
 
@@ -111,9 +105,9 @@ public struct MapleStores {
     /// (`-MapleDemoFresh`), or an in-memory copy of the member's own collection when only the phase, season or rarity
     /// is overridden.
     ///
-    /// Permissions: `-MapleDemoPermissions` when given; otherwise demo collections are granted Apple Health and a
-    /// sleep tracker (`DemoData.defaultPermissions`), so their leaves show earned progress; a fresh first run gets
-    /// nothing; and a copy of the member's own collection gets their own Apple Health record.
+    /// Permissions: `-MapleDemoPermissions` when given; otherwise demo collections are granted Screen Time
+    /// (`DemoData.defaultPermissions`), so their leaves show earned progress; a fresh first run and a copy of the
+    /// member's own collection get nothing (the Focus stores grant Screen Time as they would live).
     ///
     /// Focus (F1 design §7.6, §8.2): `-MapleDemoShip f1` ships exactly M1 and F1 (`.current` otherwise). Any Focus
     /// argument asks for a scenario (`FocusDemoScenario`): the demo collection gets its Focus history, the clock starts
@@ -129,12 +123,7 @@ public struct MapleStores {
         let usesDemo = options.usesDemoCollection
         let scenario: FocusDemoScenario? = options.hasFocusArguments && !options.fresh ? FocusDemoScenario(options) : nil
         let day = options.demoDay(from: now, calendar: calendar) ?? now
-        let savedHealth = JSONStorage<HealthConnection>(.file(directory.appending(path: HealthPermission.file))).load()
-        let permissions = options.permissions
-            ?? (options.fresh ? [] : usesDemo ? DemoData.defaultPermissions : (savedHealth ?? HealthConnection()).permissions)
-        let connection = permissions.contains(.appleHealth)
-            ? HealthConnection(promptCompletedAt: savedHealth?.promptCompletedAt ?? now) : HealthConnection()
-        let health = HealthPermission(storage: JSONStorage(.memory, initial: connection))
+        let permissions = options.permissions ?? (!options.fresh && usesDemo ? DemoData.defaultPermissions : [])
         let context = CollectionContext(
             permissions: permissions, features: options.ship ?? .current, calendar: calendar, hemisphere: .current,
             seasonOverride: options.season
@@ -181,7 +170,7 @@ public struct MapleStores {
         schedule.clock = clock
         let provider: any LeafShareProvider = options.rarity ? PreviewLeafShareProvider() : UnconfiguredLeafShareProvider()
         let shares = LeafShareStore(provider: provider, storage: JSONStorage(.memory), features: context.features, clock: clock)
-        return MapleStores(collection: collection, schedule: schedule, shares: shares, health: health,
+        return MapleStores(collection: collection, schedule: schedule, shares: shares,
                            focus: .demo(collection: collection, clock: clock, options: options,
                                         liveActivity: NoLiveActivityController()),
                            clock: clock,

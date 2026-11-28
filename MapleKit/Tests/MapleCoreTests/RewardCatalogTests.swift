@@ -128,8 +128,8 @@ struct RewardCatalogTests {
 
     @Test("Requirements follow the reward table, and no copy says a tap counts")
     func metadata() {
-        // Rested nights come from Apple Health only: no manual fallback (D9).
-        #expect(RewardCategoryInfo(.restedNights).requirement == .appleHealth)
+        // Rested nights is retired with Apple Health (`ShippedFeatures.retired`): it needs nothing, and nothing earns it.
+        #expect(RewardCategoryInfo(.restedNights).requirement == RewardRequirement.none)
         #expect(RewardCategoryInfo(.firstLeaf).requirement == RewardRequirement.none)
         for id in rewards.categories.map(\.id) where id != .firstLeaf && id != .restedNights {
             #expect(RewardCategoryInfo(id).requirement == .screenTime, "\(id)")
@@ -172,7 +172,7 @@ struct FocusCategoryTests {
     @Test("The seven focus categories, in Herbarium order, with their needs and releases")
     func info() {
         #expect(focus.map { RewardCategoryInfo($0).order } == [0, 1, 2, 3, 4, 5, 6])
-        #expect(focus.map { RewardCategoryInfo($0).requirement } == [.none, .screenTime, .screenTime, .screenTime, .screenTime, .screenTime, .appleHealth])
+        #expect(focus.map { RewardCategoryInfo($0).requirement } == [.none, .screenTime, .screenTime, .screenTime, .screenTime, .screenTime, .none])
         #expect(focus.map { RewardCategoryInfo($0).release } == [.m1, .f1, .f1, .f1, .f2, .f2, .m1])
         #expect(focus.map { RewardCategoryInfo($0).designPace } == [1, 1.9, 1, 0.8, 0.5, 0.5, 0.6])
         #expect(RewardCategoryInfo(.hoursSaved).definition == "Time your chosen apps stayed locked while you were awake.")
@@ -199,7 +199,7 @@ struct FocusCategoryTests {
         #expect(f1.focus && f1.screenTime && !f1.sleepSounds)
         #expect(ShippedFeatures(releases: [.m1, .f1, .f2]).sleepSounds)
         #expect(f1.isShipped(.hoursSaved) && !f1.isShipped(.bedtimeKept))
-        #expect(ShippedFeatures.current.isShipped(.restedNights) && ShippedFeatures.current.isShipped(.firstLeaf))
+        #expect(!ShippedFeatures.current.isShipped(.restedNights) && ShippedFeatures.current.isShipped(.firstLeaf))
     }
 
     @Test("Remainders in each category's own words")

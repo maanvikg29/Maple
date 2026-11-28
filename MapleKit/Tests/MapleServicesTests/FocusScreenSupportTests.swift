@@ -7,7 +7,7 @@ import Testing
 
 /// F1 shipped, Apple Health on: Focus leaves can open, and the hours leaves need Screen Time.
 private let f1Context = CollectionContext(
-    schedule: .standard, permissions: [.appleHealth], features: ShippedFeatures(releases: [.m1, .f1]), calendar: utc,
+    schedule: .standard, permissions: [], features: ShippedFeatures(releases: [.m1, .f1]), calendar: utc,
     hemisphere: .northern
 )
 
@@ -300,7 +300,7 @@ struct FocusStoresConstructionTests {
 
         let launched = RecordingLiveActivityController()
         let liveMade = MapleStores.live(directory: try temporaryDirectory(), calendar: utc, now: at(2026, 10, 23, 9),
-                                        healthAuthorizer: FakeHealthAuthorizer(), liveActivity: launched)
+                                        liveActivity: launched)
         let launchedID = try await plainStart(liveMade.focus)
         #expect(launched.shownSessions == [launchedID])
     }

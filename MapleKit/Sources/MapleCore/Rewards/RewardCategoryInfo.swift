@@ -11,20 +11,16 @@ public enum RewardCategoryID: String, Codable, Sendable, CaseIterable {
     case restedNights = "rested_nights"
 }
 
-/// What a category needs from the system before its leaves can be earned. Rested nights come from Apple Health
-/// (rewards.json data sources, spec D9): there is no manual self-report fallback, so a Goodnight tap never counts as
-/// a night. The focus categories need Screen Time, which Maple's blocking runs on.
+/// What a category needs from the system before its leaves can be earned. The focus categories need Screen Time,
+/// which Maple's blocking runs on.
 public enum RewardRequirement: Sendable, Equatable {
     case none
-    /// Sleep from Apple Health: any of the source ladder's sources (a Watch or tracker, another app, or iPhone's
-    /// in-bed estimate).
-    case appleHealth
     case screenTime
 }
 
 /// The action a leaf's detail screen can offer to make progress.
 public enum RewardAction: Sendable, Equatable {
-    case startWindDown, startFocus
+    case startFocus
 }
 
 /// The app release that ships a category (focus spec §4.1): M1 now, F1 with the Focus tab, F2 with scheduled blocks.
@@ -82,13 +78,14 @@ public struct RewardCategoryInfo: Sendable {
                       short: { "\($0)-day streak" }, earned: { "For a \($0)-day focus streak" })
             return
         case .bedtimeKept:
-            self.init(id, order: 5, requirement: .screenTime, action: .startWindDown, release: .f2, designPace: 0.5,
+            self.init(id, order: 5, requirement: .screenTime, action: nil, release: .f2, designPace: 0.5,
                       definition: "Your wind-down ran to bedtime with no unlock, early end or phone break.",
                       short: { "\($0) \(plural($0, "night"))" },
                       earned: { $0 == 1 ? "For your first bedtime kept" : "For \($0) bedtimes kept" })
             return
         case .restedNights:
-            self.init(id, order: 6, requirement: .appleHealth, action: .startWindDown, release: .m1, designPace: 0.6,
+            // Retired with Apple Health (`ShippedFeatures.retired`): nothing earns it any more.
+            self.init(id, order: 6, requirement: .none, action: nil, release: .m1, designPace: 0.6,
                       definition: "Asleep no later than 30 minutes after your bedtime, from Apple Health.",
                       short: { "\($0) rested" },
                       earned: { $0 == 1 ? "For your first rested night" : "For \($0) rested nights" })

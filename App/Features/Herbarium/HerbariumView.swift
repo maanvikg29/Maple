@@ -53,8 +53,6 @@ struct HerbariumView: View {
                         pendingShowOnMaple = id
                         self.sheet = nil
                     })
-            case .health(let request):
-                HealthPrimerSheet(speciesID: request.speciesID)
             }
         }
         .fullScreenCover(item: $reveal) { route in
@@ -442,13 +440,10 @@ struct HerbariumView: View {
         }
     }
 
-    /// A section missing a permission: Apple Health shows the primer, drawing the section's lowest locked leaf.
+    /// A section missing a permission: Screen Time opens the Focus tab's Needs Screen Time.
     private func turnOnAction(for section: HerbariumSection) -> (() -> Void)? {
         guard let permission = section.permission, permission.canBeTurnedOn else { return nil }
-        let leaf = section.entries.first { !$0.isUnlocked }?.id
-        return {
-            turnOnPermission(permission, speciesID: leaf, showHealthPrimer: { sheet = .health($0) }, router: router)
-        }
+        return { turnOnPermission(permission, router: router) }
     }
 
     /// The Search sheet has closed for "Show on my maple": now Home can open the Tree view.
@@ -489,18 +484,15 @@ struct HerbariumView: View {
     #endif
 }
 
-/// The sheets the Herbarium presents (spec §2.3): Filter `.medium`, Search `.large`, and the Apple Health primer
-/// `.medium` from a section's "Turn on".
+/// The sheets the Herbarium presents (spec §2.3): Filter `.medium` and Search `.large`.
 enum HerbariumSheet: Identifiable, Hashable {
     case filter
     case search(String)
-    case health(HealthPrimerRequest)
 
     var id: String {
         switch self {
         case .filter: "filter"
         case .search: "search"
-        case .health(let request): request.id
         }
     }
 }

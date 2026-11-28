@@ -7,7 +7,7 @@ import Testing
 @Suite("Nights: Apple Health to counters")
 struct NightLedgerTests {
     /// Bedtime 23:00, wake 07:00, 45 minutes of wind-down; Apple Health connected; a 7-hour sleep need.
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     private func day(_ month: Int, _ day: Int) -> LocalDay { LocalDay(year: 2026, month: month, day: day) }
 
@@ -309,22 +309,6 @@ struct NightLedgerTests {
         #expect(fresh.nights.pastSchedules.isEmpty)
     }
 
-    @Test("Asleep time from Apple Health adds the sleep-tracker permission")
-    func sleepTracker() {
-        var snapshot = planted()
-        #expect(snapshot.permissions(in: context) == [.appleHealth])
-        night(&snapshot, day(10, 1), onset: (22, 50), source: .iPhoneInBed)
-        #expect(snapshot.permissions(in: context) == [.appleHealth])
-        night(&snapshot, day(10, 2), onset: (22, 50))
-        #expect(snapshot.permissions(in: context) == [.appleHealth, .sleepTracker])
-
-        // Without Apple Health granted, nothing is implied.
-        var none = context
-        none.permissions = []
-        #expect(snapshot.permissions(in: none).isEmpty)
-        #expect(snapshot.availability(of: .restedNights, context: none) == .needsAppleHealth)
-    }
-
     @Test("After weeks away the nights settle as untracked, and any run has ended")
     func longAbsence() {
         var snapshot = planted()
@@ -445,7 +429,7 @@ struct NightLedgerTests {
 
 @Suite("Review fixes: runs, vitality and reveals")
 struct ReviewFixTests {
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     @Test("Vitality only reads the week before today: a six-week gap is full vitality")
     func vitalityWindow() {

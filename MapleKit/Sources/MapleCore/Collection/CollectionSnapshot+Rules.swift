@@ -237,12 +237,9 @@ extension CollectionSnapshot {
         RevealSchedule.revealable(unlocks, at: date, schedule: context.schedule, calendar: context.calendar)
     }
 
-    /// What the member has granted, plus a sleep tracker once Apple Health has delivered a night with asleep time
-    /// (rewards.json `full_nights`: with iPhone in-bed data only, Full nights need "Apple Watch or a sleep tracker").
+    /// What the member has granted.
     public func permissions(in context: CollectionContext) -> GrantedPermissions {
-        var granted = context.permissions
-        if granted.contains(.appleHealth), nights.sawAsleepTime { granted.insert(.sleepTracker) }
-        return granted
+        context.permissions
     }
 
     public func availability(of category: RewardCategoryID, context: CollectionContext) -> LeafAvailability {

@@ -262,7 +262,7 @@ private enum DesignCellFixtures {
             ("Next", entry("sieboldianum", current: 9, next: true)),
             ("Next · ≈", entry("zarei", current: 120, next: true)),
             ("Locked", entry("amamiense")),
-            ("Needs permission", entry("campestre", availability: .needsAppleHealth)),
+            ("Needs permission", entry("campestre", availability: .needsScreenTime)),
             ("Dormant", entry("griseum", availability: .dormant, share: .notEarnableYet)),
         ]
         return fixtures.compactMap { caption, entry in

@@ -8,10 +8,15 @@ public struct ShippedFeatures: Sendable, Hashable {
     /// The syrup van is the app's home: the scene replaces the tree home's stage, the tab bar and the start screen
     /// (syrup van design §9, §12 step 3). Off, the app is as it was before the van.
     public var syrupVan: Bool
+    /// Categories nothing in this build can earn, whatever release they came with.
+    public var retired: Set<RewardCategoryID>
 
-    public init(releases: Set<RewardRelease>, syrupVan: Bool = false) {
+    /// - Parameter retired: Defaults to what this build has retired (`retiredWithSleep`). Tests of builds from before
+    ///   (`ShippedFeatures(releases: [.m1], retired: [])`, the M1 sleep build) pass what was retired then.
+    public init(releases: Set<RewardRelease>, syrupVan: Bool = false, retired: Set<RewardCategoryID> = Self.retiredWithSleep) {
         self.releases = releases
         self.syrupVan = syrupVan
+        self.retired = retired
     }
 
     /// What this build ships: the M1 sleep loop, F1's Focus and the syrup van. F2 (phone-free mornings, bedtime kept, sleep sounds)
@@ -22,8 +27,13 @@ public struct ShippedFeatures: Sendable, Hashable {
     /// Every release, for previews and tests of later screens.
     public static let all = ShippedFeatures(releases: Set(RewardRelease.allCases), syrupVan: true)
 
+    /// Rested nights came only from Apple Health, which Maple no longer reads (the owner, 28 Nov 2026: "remove all the
+    /// sleep stuff"), so nothing can earn it any more. Its counter is kept, and it stays in rewards.json until the
+    /// species cleanup.
+    public static let retiredWithSleep: Set<RewardCategoryID> = [.restedNights]
+
     public func isShipped(_ category: RewardCategoryID) -> Bool {
-        releases.contains(RewardCategoryInfo(category).release)
+        !retired.contains(category) && releases.contains(RewardCategoryInfo(category).release)
     }
 
     /// The Focus tab, sessions and their leaves (F1).
@@ -37,12 +47,11 @@ public struct ShippedFeatures: Sendable, Hashable {
     public var screenTime: Bool { releases.contains(.f1) }
 }
 
-/// System permissions the member has granted. Categories that need a missing one show "Needs Apple Health" or
-/// "Needs Screen Time" and are left out of next-leaf, buds, Almost there and pacing (D9).
+/// System permissions the member has granted. Categories that need a missing one show "Needs Screen Time" and are
+/// left out of next-leaf, buds, Almost there and pacing (D9).
 ///
-/// The live app grants only what is real: Apple Health once the member has been through Apple's Health prompt
-/// (`HealthPermission` in MapleServices), never by default. DEBUG demo launches may grant more
-/// (`-MapleDemoPermissions`).
+/// The live app grants only what is real, never by default. DEBUG demo launches may grant more
+/// (`-MapleDemoPermissions`). Bits 0 and 1 were Apple Health and a sleep tracker (no sleep in Maple, 28 Nov 2026).
 public struct GrantedPermissions: OptionSet, Sendable, Hashable, Codable {
     public let rawValue: Int
 
@@ -50,12 +59,6 @@ public struct GrantedPermissions: OptionSet, Sendable, Hashable, Codable {
         self.rawValue = rawValue
     }
 
-    /// Sleep data from Apple Health.
-    public static let appleHealth = GrantedPermissions(rawValue: 1 << 0)
-    /// Asleep-stage data from an Apple Watch or another sleep tracker, read through Apple Health. Not a system
-    /// prompt: the collection adds it once Apple Health has delivered a night with asleep time
-    /// (`CollectionSnapshot.permissions(in:)`), and DEBUG demos may grant it.
-    public static let sleepTracker = GrantedPermissions(rawValue: 1 << 1)
     public static let screenTime = GrantedPermissions(rawValue: 1 << 2)
 }
 
@@ -74,8 +77,6 @@ extension LeafAvailability {
         switch RewardCategoryInfo(category).requirement {
         case .none:
             self = .available
-        case .appleHealth:
-            self = permissions.contains(.appleHealth) ? .available : .needsAppleHealth
         case .screenTime:
             guard blocking.canBlock else {
                 self = .notInThisBuild
@@ -87,8 +88,8 @@ extension LeafAvailability {
 }
 
 extension LeafAvailability {
-    /// A permission is missing that the member can turn on from Maple (Apple Health, Screen Time).
+    /// A permission is missing that the member can turn on from Maple (Screen Time).
     public var canBeTurnedOn: Bool {
-        self == .needsAppleHealth || self == .needsScreenTime
+        self == .needsScreenTime
     }
 }

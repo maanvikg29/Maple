@@ -1,8 +1,8 @@
 import Foundation
 
 /// The first run's screens, in order (spec §8.8). Four questions, one per screen; "Your sleep schedule", which opens
-/// with a schedule proposed from the answers and whose save earns the First-steps leaf (the Sugar maple); the Apple
-/// Health primer; the notifications primer; then the sprout, the reveal and "Place on your maple".
+/// with a schedule proposed from the answers and whose save earns the First-steps leaf (the Sugar maple); the
+/// notifications primer; then the sprout, the reveal and "Place on your maple".
 public enum OnboardingStep: String, Codable, Sendable, CaseIterable {
     /// "When do you need to be up on weekdays?"
     case weekdayWake
@@ -14,24 +14,22 @@ public enum OnboardingStep: String, Codable, Sendable, CaseIterable {
     case windDown
     /// "Your sleep schedule": the proposal, adjustable; "Save schedule" earns the Sugar maple.
     case schedule
-    /// The Apple Health primer ("Not now" allowed).
-    case health
     /// The notifications primer.
     case notifications
     /// The sprout with its bud, the Sugar maple's reveal and "Place on your maple".
     case sprout
 
     /// The steps before the sprout, each with its place on the progress hairline.
-    public static let setup: [OnboardingStep] = [.weekdayWake, .weekendWake, .sleepNeed, .windDown, .schedule, .health, .notifications]
+    public static let setup: [OnboardingStep] = [.weekdayWake, .weekendWake, .sleepNeed, .windDown, .schedule, .notifications]
 
     public var isQuestion: Bool {
         switch self {
         case .weekdayWake, .weekendWake, .sleepNeed, .windDown: true
-        case .schedule, .health, .notifications, .sprout: false
+        case .schedule, .notifications, .sprout: false
         }
     }
 
-    /// How far along the progress hairline this step is (1 / 7 on the first question); nil for the sprout, which has
+    /// How far along the progress hairline this step is (1 / 6 on the first question); nil for the sprout, which has
     /// no hairline.
     public var progress: Double? {
         Self.setup.firstIndex(of: self).map { Double($0 + 1) / Double(Self.setup.count) }
@@ -41,7 +39,7 @@ public enum OnboardingStep: String, Codable, Sendable, CaseIterable {
     /// way back to it, so it is never asked twice.
     public var previous: OnboardingStep? {
         switch self {
-        case .weekdayWake, .health, .notifications, .sprout: nil
+        case .weekdayWake, .notifications, .sprout: nil
         case .weekendWake: .weekdayWake
         case .sleepNeed: .weekendWake
         case .windDown: .sleepNeed
@@ -56,10 +54,19 @@ public enum OnboardingStep: String, Codable, Sendable, CaseIterable {
         case .weekendWake: .sleepNeed
         case .sleepNeed: .windDown
         case .windDown: .schedule
-        case .schedule: .health
-        case .health: .notifications
+        case .schedule: .notifications
         case .notifications, .sprout: .sprout
         }
+    }
+
+    /// A saved step, including steps that are gone: Apple Health's primer (no sleep in Maple, 28 Nov 2026) became the
+    /// notifications step.
+    init?(saved raw: String) {
+        if raw == "health" {
+            self = .notifications
+            return
+        }
+        self.init(rawValue: raw)
     }
 }
 
@@ -153,19 +160,16 @@ public struct OnboardingProgress: Codable, Sendable, Hashable {
     public var answers: OnboardingAnswers
     /// "Your sleep schedule" as the member left it, when they changed the proposal; nil shows the proposal.
     public var scheduleDraft: WeeklySleepSchedule?
-    /// The member answered the Apple Health primer (Continue or "Not now").
-    public var healthAnswered: Bool
     /// The member answered the notifications primer.
     public var notificationsAnswered: Bool
 
     public init(
         step: OnboardingStep = .weekdayWake, answers: OnboardingAnswers = OnboardingAnswers(),
-        scheduleDraft: WeeklySleepSchedule? = nil, healthAnswered: Bool = false, notificationsAnswered: Bool = false
+        scheduleDraft: WeeklySleepSchedule? = nil, notificationsAnswered: Bool = false
     ) {
         self.step = step
         self.answers = answers
         self.scheduleDraft = scheduleDraft
-        self.healthAnswered = healthAnswered
         self.notificationsAnswered = notificationsAnswered
     }
 
@@ -179,7 +183,6 @@ public struct OnboardingProgress: Codable, Sendable, Hashable {
     public func resume(hasSavedSchedule: Bool, firstLeaf: LeafUnlock?) -> OnboardingStep? {
         if firstLeaf?.revealed == true { return nil }
         if hasSavedSchedule || firstLeaf != nil {
-            if !healthAnswered { return .health }
             if !notificationsAnswered { return .notifications }
             return .sprout
         }
@@ -199,15 +202,14 @@ public struct OnboardingProgress: Codable, Sendable, Hashable {
     // MARK: Codable (tolerant: missing or unknown values take their defaults)
 
     private enum CodingKeys: String, CodingKey {
-        case step, answers, scheduleDraft, healthAnswered, notificationsAnswered
+        case step, answers, scheduleDraft, notificationsAnswered
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        step = (try? c.decodeIfPresent(String.self, forKey: .step)).flatMap(OnboardingStep.init(rawValue:)) ?? .weekdayWake
+        step = (try? c.decodeIfPresent(String.self, forKey: .step)).flatMap(OnboardingStep.init(saved:)) ?? .weekdayWake
         answers = (try? c.decodeIfPresent(OnboardingAnswers.self, forKey: .answers)) ?? OnboardingAnswers()
         scheduleDraft = (try? c.decodeIfPresent(WeeklySleepSchedule.self, forKey: .scheduleDraft)) ?? nil
-        healthAnswered = (try? c.decodeIfPresent(Bool.self, forKey: .healthAnswered)) ?? false
         notificationsAnswered = (try? c.decodeIfPresent(Bool.self, forKey: .notificationsAnswered)) ?? false
     }
 
@@ -216,7 +218,6 @@ public struct OnboardingProgress: Codable, Sendable, Hashable {
         try c.encode(step, forKey: .step)
         try c.encode(answers, forKey: .answers)
         try c.encodeIfPresent(scheduleDraft, forKey: .scheduleDraft)
-        try c.encode(healthAnswered, forKey: .healthAnswered)
         try c.encode(notificationsAnswered, forKey: .notificationsAnswered)
     }
 }

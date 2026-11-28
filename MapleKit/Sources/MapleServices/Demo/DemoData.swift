@@ -10,7 +10,7 @@ nonisolated public enum DemoData {
     public static let defaultSpecies = 23
     public static let defaultDays = 41
     /// Permissions a demo collection assumes unless `-MapleDemoPermissions` says otherwise.
-    public static let defaultPermissions: GrantedPermissions = [.appleHealth, .sleepTracker]
+    public static let defaultPermissions: GrantedPermissions = []
 
     /// A Focus history for a demo collection (F1b): finished days making the streak, and the hours counted before
     /// today. It fixes the collection's three focus counters, so every focus leaf below them is earned and none above.
@@ -178,13 +178,6 @@ nonisolated public enum DemoData {
             return today.adding(days: -offset, calendar: calendar)
         }.sorted()
 
-        // A good week: on time 6 of 7, full nights 5 of 7 when Apple Health is on.
-        let onTime = [true, true, false, true, true, true, true]
-        let full = [true, false, true, true, false, true, true]
-        snapshot.recentNights = (0..<7).map { index in
-            NightRecord(day: today.adding(days: index - 7, calendar: calendar), onTime: onTime[index],
-                        fullNight: permissions.contains(.sleepTracker) ? full[index] : nil, scrollFree: nil)
-        }
         return snapshot
     }
 

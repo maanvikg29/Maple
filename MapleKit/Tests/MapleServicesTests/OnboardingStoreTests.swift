@@ -109,17 +109,11 @@ struct OnboardingStoreTests {
         var run = launch(folder)
         run.onboarding.go(to: .schedule)
         run.stores.schedule.save(run.onboarding.scheduleShown, at: at(2026, 10, 1, 21, 30))
-        run.onboarding.go(to: .health)
-
-        // Killed on the Apple Health primer.
-        run = launch(folder)
-        #expect(run.stores.schedule.resumeFirstRun(at: at(2026, 10, 1, 21, 40)) == .sprout)
-        #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .health)
-        run.onboarding.answered(.health)
-        #expect(run.onboarding.progress.step == .notifications)
+        run.onboarding.go(to: .notifications)
 
         // Killed on the notifications primer; even a file that still says "schedule" can't bring the schedule back.
         run = launch(folder)
+        #expect(run.stores.schedule.resumeFirstRun(at: at(2026, 10, 1, 21, 40)) == .sprout)
         #expect(run.onboarding.step(schedule: run.stores.schedule, collection: run.stores.collection) == .notifications)
         run.onboarding.answered(.notifications)
         run.onboarding.go(to: .schedule)

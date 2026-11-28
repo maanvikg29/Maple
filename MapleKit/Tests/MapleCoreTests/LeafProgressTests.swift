@@ -35,27 +35,24 @@ struct LocalDayTests {
 
 @Suite("Shipped features and availability")
 struct AvailabilityTests {
-    @Test("M1 and F1 categories ship today; F2's don't")
+    @Test("M1 and F1 categories ship today, except retired Rested nights; F2's don't")
     func shipped() {
         let shipped = RewardCategoryID.allCases.filter { ShippedFeatures.current.isShipped($0) }
-        #expect(shipped == [.firstLeaf, .hoursSaved, .sessionsFinished, .focusStreak, .restedNights])
+        #expect(shipped == [.firstLeaf, .hoursSaved, .sessionsFinished, .focusStreak])
         #expect(ShippedFeatures.current.focus)
         #expect(!ShippedFeatures.current.sleepSounds)
         #expect(ShippedFeatures.all.focus && ShippedFeatures.all.sleepSounds)
-        #expect(RewardCategoryID.allCases.allSatisfy { ShippedFeatures.all.isShipped($0) })
+        #expect(RewardCategoryID.allCases.allSatisfy { ShippedFeatures.all.isShipped($0) == ($0 != .restedNights) })
     }
 
     @Test("Availability is requirement × permissions × shipped releases")
     func availability() {
         let none = GrantedPermissions()
-        let health: GrantedPermissions = [.appleHealth]
-        let tracker: GrantedPermissions = [.appleHealth, .sleepTracker]
+        let tracker: GrantedPermissions = []
         // The M1 build, before F1 shipped: the focus categories were dormant.
         let m1 = ShippedFeatures(releases: [.m1])
         #expect(LeafAvailability(category: .firstLeaf, permissions: none, features: m1) == .available)
-        #expect(LeafAvailability(category: .restedNights, permissions: none, features: m1) == .needsAppleHealth)
-        #expect(LeafAvailability(category: .restedNights, permissions: health, features: m1) == .available)
-        #expect(LeafAvailability(category: .restedNights, permissions: tracker, features: m1) == .available)
+        #expect(LeafAvailability(category: .restedNights, permissions: none, features: m1) == .dormant)
         // An unshipped category is dormant whatever the permissions.
         #expect(LeafAvailability(category: .hoursSaved, permissions: [.screenTime], features: m1) == .dormant)
         #expect(LeafAvailability(category: .bedtimeKept, permissions: tracker, features: m1) == .dormant)
@@ -72,11 +69,20 @@ struct AvailabilityTests {
         let all = ShippedFeatures.all
         #expect(LeafAvailability(category: .hoursSaved, permissions: [.screenTime], features: all, blocking: .unavailableInBuild) == .notInThisBuild)
         #expect(LeafAvailability(category: .hoursSaved, permissions: [], features: all, blocking: .preview) == .needsScreenTime)
-        #expect(LeafAvailability(category: .restedNights, permissions: [.appleHealth], features: all, blocking: .unavailableInBuild) == .available)
+        #expect(LeafAvailability(category: .restedNights, permissions: [], features: all, blocking: .unavailableInBuild) == .dormant)
         // The free build ships F1 but can't block: "Not available in this build"; F2's stay dormant.
         #expect(LeafAvailability(category: .hoursSaved, permissions: [], features: .current, blocking: .unavailableInBuild) == .notInThisBuild)
         #expect(LeafAvailability(category: .phoneFreeMornings, permissions: [], features: .current, blocking: .unavailableInBuild) == .dormant)
         #expect(!LeafAvailability.notInThisBuild.canBeTurnedOn)
+    }
+
+    @Test("Rested nights is retired with Apple Health: dormant whatever is granted, never a permission to turn on")
+    func restedNightsRetired() {
+        for features in [ShippedFeatures.current, .all, ShippedFeatures(releases: [.m1])] {
+            let availability = LeafAvailability(category: .restedNights, permissions: [.screenTime], features: features)
+            #expect(availability == .dormant)
+            #expect(!availability.canBeTurnedOn)
+        }
     }
 }
 
@@ -159,22 +165,19 @@ struct LeafProgressBuilderTests {
 
     @Test("Estimates come from the 14-day rate, else the design pace; none when unavailable")
     func estimates() throws {
-        let history = [DailyCounters(day: LocalDay(year: 2026, month: 9, day: 26), counters: [.restedNights: 3])]
-        let rows = build(counters: [.restedNights: 10], history: history, permissions: [.appleHealth])
-        let fourteen = try #require(rows.first { $0.category == .restedNights && $0.threshold == 14 })
-        #expect(fourteen.estimatedDays == 8)                       // 4 to go at 0.5 a day
-        let fresh = build(counters: [:], permissions: [.appleHealth])
-        let first = try #require(fresh.first { $0.category == .restedNights && $0.threshold == 3 })
-        #expect(first.estimatedDays == 3 / RewardCategoryInfo(.restedNights).designPace)
-        // Without Apple Health no sleep leaf has an estimate (D9: left out of pacing).
-        let without = build(counters: [.restedNights: 10], history: history)
-        let nights = try #require(without.first { $0.category == .restedNights && $0.threshold == 14 })
-        #expect(nights.availability == .needsAppleHealth)
-        #expect(nights.estimatedDays == nil)
-        #expect(nights.current == 10)
-        let focus = try #require(rows.first { $0.category == .hoursSaved })
-        #expect(focus.availability == .needsScreenTime)
-        #expect(focus.estimatedDays == nil)
+        let history = [DailyCounters(day: LocalDay(year: 2026, month: 9, day: 26), counters: [.sessionsFinished: 11])]
+        let rows = build(counters: [.sessionsFinished: 18], history: history, permissions: [.screenTime])
+        let rung = try #require(rows.first { $0.category == .sessionsFinished && $0.threshold == 25 })
+        #expect(rung.estimatedDays == 14)                          // 7 to go at 0.5 a day
+        let fresh = build(counters: [:], permissions: [.screenTime])
+        let first = try #require(fresh.first { $0.category == .sessionsFinished && $0.threshold == 1 })
+        #expect(first.estimatedDays == 1 / RewardCategoryInfo(.sessionsFinished).designPace)
+        // Without Screen Time no focus leaf has an estimate (left out of pacing).
+        let without = build(counters: [.sessionsFinished: 18], history: history)
+        let missing = try #require(without.first { $0.category == .sessionsFinished && $0.threshold == 25 })
+        #expect(missing.availability == .needsScreenTime)
+        #expect(missing.estimatedDays == nil)
+        #expect(missing.current == 18)
     }
 
     @Test("Each rung knows the rung below it, for the dial's fill")

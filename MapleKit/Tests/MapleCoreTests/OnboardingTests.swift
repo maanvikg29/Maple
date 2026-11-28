@@ -4,9 +4,9 @@ import Testing
 
 @Suite("Onboarding: questions, proposal and resuming")
 struct OnboardingTests {
-    @Test("The steps run questions, schedule, Apple Health, notifications, sprout; back only before the schedule is saved")
+    @Test("The steps run questions, schedule, notifications, sprout; back only before the schedule is saved")
     func steps() {
-        #expect(OnboardingStep.setup == [.weekdayWake, .weekendWake, .sleepNeed, .windDown, .schedule, .health, .notifications])
+        #expect(OnboardingStep.setup == [.weekdayWake, .weekendWake, .sleepNeed, .windDown, .schedule, .notifications])
         var step = OnboardingStep.weekdayWake
         var order = [step]
         while step != .sprout {
@@ -17,9 +17,8 @@ struct OnboardingTests {
         #expect(OnboardingStep.weekdayWake.previous == nil)
         #expect(OnboardingStep.weekendWake.previous == .weekdayWake)
         #expect(OnboardingStep.schedule.previous == .windDown)
-        #expect(OnboardingStep.health.previous == nil)
         #expect(OnboardingStep.notifications.previous == nil)
-        #expect(OnboardingStep.weekdayWake.progress == 1.0 / 7)
+        #expect(OnboardingStep.weekdayWake.progress == 1.0 / 6)
         #expect(OnboardingStep.notifications.progress == 1)
         #expect(OnboardingStep.sprout.progress == nil)
         #expect(OnboardingStep.allCases.filter(\.isQuestion) == [.weekdayWake, .weekendWake, .sleepNeed, .windDown])
@@ -67,11 +66,9 @@ struct OnboardingTests {
 
         // Saved: the questions and the schedule are done, whatever step the file names.
         progress.step = .windDown
-        #expect(progress.resume(hasSavedSchedule: true, firstLeaf: sugarMaple) == .health)
-        #expect(progress.resume(hasSavedSchedule: true, firstLeaf: nil) == .health)
-        #expect(progress.resume(hasSavedSchedule: false, firstLeaf: sugarMaple) == .health)
-        progress.healthAnswered = true
         #expect(progress.resume(hasSavedSchedule: true, firstLeaf: sugarMaple) == .notifications)
+        #expect(progress.resume(hasSavedSchedule: true, firstLeaf: nil) == .notifications)
+        #expect(progress.resume(hasSavedSchedule: false, firstLeaf: sugarMaple) == .notifications)
         progress.notificationsAnswered = true
         #expect(progress.resume(hasSavedSchedule: true, firstLeaf: sugarMaple) == .sprout)
         // The Sugar maple on the tree: the first run is over.
@@ -95,7 +92,7 @@ struct OnboardingTests {
         let progress = OnboardingProgress(
             step: .sleepNeed,
             answers: OnboardingAnswers(weekdayWake: ClockTime(hour: 6, minute: 45), weekendWake: ClockTime(hour: 8, minute: 30), sleepNeedMinutes: 510, windDownMinutes: 60),
-            scheduleDraft: .standard, healthAnswered: true
+            scheduleDraft: .standard, notificationsAnswered: true
         )
         let data = try JSONEncoder().encode(progress)
         #expect(try JSONDecoder().decode(OnboardingProgress.self, from: data) == progress)
@@ -104,5 +101,12 @@ struct OnboardingTests {
         let decoded = try JSONDecoder().decode(OnboardingProgress.self, from: odd)
         #expect(decoded == OnboardingProgress())
         #expect(try JSONDecoder().decode(OnboardingProgress.self, from: Data("{}".utf8)) == OnboardingProgress())
+    }
+
+    @Test("A run saved on the Apple Health step, which is gone, resumes at notifications")
+    func legacyHealthStep() throws {
+        let json = #"{"step":"health","notificationsAnswered":false}"#
+        let progress = try JSONDecoder().decode(OnboardingProgress.self, from: Data(json.utf8))
+        #expect(progress.step == .notifications)
     }
 }

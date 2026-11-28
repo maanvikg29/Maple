@@ -12,7 +12,7 @@ import Observation
 /// onboarding.step(schedule: schedule, collection: collection)   // the screen to show now (nil: the tabs)
 /// onboarding.answers.sleepNeedMinutes = 480                     // saves at once
 /// onboarding.go(to: .sleepNeed)
-/// onboarding.answered(.health)                                  // "Not now" or Apple's sheet closed
+/// onboarding.answered(.notifications)                           // "Not now" or Apple's sheet closed
 /// ```
 ///
 /// The schedule and the Sugar maple live in their own stores; once a schedule is saved the questions and the
@@ -95,14 +95,10 @@ public final class OnboardingStore {
         }
     }
 
-    /// The member answered a primer: Apple Health or notifications.
+    /// The member answered a primer: notifications.
     public func answered(_ step: OnboardingStep) {
         change { progress in
-            switch step {
-            case .health: progress.healthAnswered = true
-            case .notifications: progress.notificationsAnswered = true
-            default: break
-            }
+            if step == .notifications { progress.notificationsAnswered = true }
             progress.step = step.next
         }
     }

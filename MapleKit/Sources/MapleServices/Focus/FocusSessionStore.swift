@@ -653,8 +653,8 @@ public final class FocusSessionStore {
         }
     }
 
-    /// Grants `.screenTime` in the collection while blocking is available and allowed, as `HealthPermission` does
-    /// for Apple Health, and tells it what this build can do.
+    /// Grants `.screenTime` in the collection while blocking is available and allowed, and tells it what this build
+    /// can do.
     private func syncPermission() {
         var context = collection.context
         context.blocking = blocking.capability

@@ -261,7 +261,7 @@ struct WeeklyScheduleRulesTests {
 
     @Test("A Friday night is judged by the weekend schedule: its bedtime, its wake and its later settling")
     func fridayNight() {
-        let context = CollectionContext(schedule: week, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+        let context = CollectionContext(schedule: week, permissions: [], calendar: utc, hemisphere: .northern)
         var snapshot = planted(at: at(2026, 10, 8, 20), context: context)
         // Thursday night: bed 23:00, asleep 23:10, up 07:05.
         let thursday = sleep(day(10, 8), onset: at(2026, 10, 8, 23, 10), wake: at(2026, 10, 9, 7, 5))
@@ -284,7 +284,7 @@ struct WeeklyScheduleRulesTests {
 
     @Test("A weekend schedule added on a Friday evening applies from the next night (18:00 cut-off)")
     func weekendAddedOnFriday() {
-        var context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+        var context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
         var snapshot = planted(at: at(2026, 10, 8, 20), context: context)
         // At 20:00 on Friday the member adds the weekend schedule: Friday night has begun under 23:00 every night.
         snapshot.scheduleChanged(from: .standard, to: week, at: at(2026, 10, 9, 20), calendar: utc)

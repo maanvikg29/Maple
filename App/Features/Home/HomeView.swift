@@ -7,7 +7,6 @@ import MapleServices
 /// No cards, no rows, no titles: the first screen is the scene, the numeral and the next leaf on black.
 struct HomeView: View {
     @Environment(CollectionStore.self) private var collection
-    @Environment(HealthSleepImporter.self) private var sleep
     @Environment(AppRouter.self) private var router
     @Environment(\.mapleClock) private var clock
     @Environment(\.theme) private var theme
@@ -53,7 +52,7 @@ struct HomeView: View {
             let focus = focusStatus()
             let content = HomeContent(
                 collection: collection, now: now, bedside: bedside.state(at: now, collection: collection),
-                lastNight: sleep.lastNightSleep(at: now), noSleepHint: sleep.showsNoSleepHint(at: now),
+                lastNight: nil, noSleepHint: false,
                 focus: focus, provisionalSeconds: provisionalSeconds()
             )
             Group {
@@ -91,8 +90,6 @@ struct HomeView: View {
                 ProfileView()
                     .presentationDetents([.large])
                     .presentationBackground(theme.colors.surface2)
-            case .health(let request):
-                HealthPrimerSheet(speciesID: request.speciesID)
             case .savedToday:
                 SavedTodaySheet()
                     #if DEBUG
@@ -313,8 +310,7 @@ struct HomeView: View {
             NextLeafRow(row) {
                 pushedLeaf = progress.speciesID
             } turnOn: {
-                turnOnPermission(progress.availability, speciesID: progress.speciesID,
-                                 showHealthPrimer: { sheet = .health($0) }, router: router)
+                turnOnPermission(progress.availability, router: router)
             }
             .zoomSource(id: progress.speciesID, in: zoom)
         }
@@ -411,7 +407,7 @@ struct HomeView: View {
     }
 
     #if DEBUG
-    /// `-MapleDemoPresent tree|tree:<id>|saved|streak|leaf:<id>|health` on the Home tab (docs/debug-launch-arguments.md).
+    /// `-MapleDemoPresent tree|tree:<id>|saved|streak|leaf:<id>` on the Home tab (docs/debug-launch-arguments.md).
     private func applyDemoPresentation() {
         guard !demoApplied else { return }
         demoApplied = true
@@ -423,8 +419,6 @@ struct HomeView: View {
             cover = .tree(focusing: nil)
         case let value where value.hasPrefix("tree:"):
             cover = .tree(focusing: String(value.dropFirst("tree:".count)))
-        case "health":
-            sheet = .health(HealthPrimerRequest())
         case "saved":
             sheet = .savedToday
         case "streak":
@@ -438,18 +432,15 @@ struct HomeView: View {
     #endif
 }
 
-/// Home's sheets (spec §2.3): Profile `.large`, the Apple Health primer `.medium` from the needs-permission row, and
-/// the Focus sheets: Saved today from the numeral, the streak from the header (F1 design §5.9, §5.15).
+/// Home's sheets (spec §2.3): Profile `.large`, and the Focus sheets: Saved today from the numeral, the streak from the header (F1 design §5.9, §5.15).
 enum HomeSheet: Identifiable, Hashable {
     case profile
-    case health(HealthPrimerRequest)
     case savedToday
     case streak
 
     var id: String {
         switch self {
         case .profile: "profile"
-        case .health(let request): request.id
         case .savedToday: "savedToday"
         case .streak: "streak"
         }

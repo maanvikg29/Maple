@@ -6,7 +6,7 @@ import Testing
 /// counted as a loss (the store then keeps a copy of the file); a field that is simply missing is not.
 @Suite("Collection decoding")
 struct CollectionDecodingTests {
-    private let context = CollectionContext(schedule: .standard, permissions: [.appleHealth], calendar: utc, hemisphere: .northern)
+    private let context = CollectionContext(schedule: .standard, permissions: [], calendar: utc, hemisphere: .northern)
 
     /// Two unlocks (the Sugar maple and the first hours leaf) and some counters.
     private func twoLeaves() -> CollectionSnapshot {

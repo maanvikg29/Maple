@@ -9,8 +9,7 @@ import MapleServices
 ///    (which becomes Settings › Sleep goal) and the wind-down length.
 /// 2. "Your sleep schedule", opening on the schedule proposed from the answers. Saving it through `ScheduleStore`
 ///    earns the First-steps leaf (the Sugar maple).
-/// 3. The Apple Health primer ("Not now" allowed), then the reminders primer (`OnboardingNotificationsStep`,
-///    skipped once iOS has been asked).
+/// 3. The reminders primer (`OnboardingNotificationsStep`, skipped once iOS has been asked).
 /// 4. The scene with the 44 pt sprout and its neutral bud on the hill; the bud turns amber. "Your maple",
 ///    "Tap to open your first leaf".
 /// 5. The full reveal of the Sugar maple ("For setting your sleep schedule"), at any hour.
@@ -134,8 +133,6 @@ private struct PlantYourMapleScreen: View {
                 onBack: { go(to: .windDown) },
                 onSave: save
             )
-        case .health:
-            OnboardingHealthStep { answered(.health) }
         case .notifications:
             OnboardingNotificationsStep { answered(.notifications) }
         case .sprout:
@@ -161,7 +158,7 @@ private struct PlantYourMapleScreen: View {
         schedule.save(newSchedule, at: now)
         // Saving the first schedule earns the Sugar maple; `resumeFirstRun` repairs a save that didn't record it.
         guard schedule.resumeFirstRun(at: now) == .sprout else { return onFinish() }
-        go(to: .health)
+        go(to: .notifications)
         // The primers were answered on an earlier run (its schedule since lost, or the DEBUG sandbox, whose schedule
         // is its own while the onboarding file isn't): straight on to the leaf, as the last primer's answer does,
         // rather than an empty screen.
@@ -349,14 +346,12 @@ private struct PlantYourMapleScreen: View {
             if demo == "schedule:weekend" { answers.weekendWake = ClockTime(hour: 9) }
             onboarding.answers = answers
             onboarding.go(to: .schedule)
-        case "health", "notifications":
+        case "notifications":
             if !schedule.hasSavedSchedule { schedule.save(onboarding.scheduleShown, at: clock.now()) }
-            if demo == "notifications" { onboarding.answered(.health) }
-            onboarding.go(to: demo == "health" ? .health : .notifications)
+            onboarding.go(to: .notifications)
             stepOverride = .setup
         case "seed", "sprout", "reveal", "placed":
             if !schedule.hasSavedSchedule { schedule.save(.standard, at: clock.now()) }
-            onboarding.answered(.health)
             onboarding.answered(.notifications)
             applyEndDemo(demo)
         default:
@@ -396,7 +391,7 @@ private struct PlantYourMapleScreen: View {
 
     /// `-MapleDemoFirstRunAutoplay <seconds>`: taps through the first run on its own, pausing that long on each
     /// screen: Continue on each question (keeping its default answer), "Save schedule" on the proposal, "Not now" on
-    /// the Apple Health primer (Apple's own sheet needs a real tap), then the amber bud and "Place on your maple".
+    /// the reminders primer, then the amber bud and "Place on your maple".
     /// Unlike the other onboarding arguments it acts on a live launch: it writes the member's files exactly as the
     /// taps would (docs/debug-launch-arguments.md).
     private func autoplay() {
@@ -411,9 +406,6 @@ private struct PlantYourMapleScreen: View {
                 case .schedule:
                     try? await Task.sleep(for: .seconds(pause))
                     if setupStep == .schedule { save(onboarding.scheduleShown) }
-                case .health:
-                    try? await Task.sleep(for: .seconds(pause))
-                    if setupStep == .health { answered(.health) }
                 case .notifications:
                     // "Not now" on the reminders primer (iOS's own prompt needs a real tap).
                     try? await Task.sleep(for: .seconds(pause))

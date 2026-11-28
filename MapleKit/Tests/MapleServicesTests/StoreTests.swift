@@ -69,7 +69,7 @@ struct CollectionStoreTests {
     func derived() {
         // The M1 build, where Rested nights is the only ladder: this test is about the derived values, not the release.
         let m1 = CollectionContext(
-            schedule: .standard, permissions: [.appleHealth], features: ShippedFeatures(releases: [.m1]), calendar: utc,
+            schedule: .standard, permissions: [], features: ShippedFeatures(releases: [.m1], retired: []), calendar: utc,
             hemisphere: .northern
         )
         let store = CollectionStore(storage: JSONStorage(.memory), context: m1, now: at(2026, 10, 1, 9))
@@ -303,30 +303,30 @@ struct LeafShareStoreTests {
     @Test("Unconfigured: not enough members, and dormant leaves are not earnable")
     func unconfigured() async {
         let shares = store(UnconfiguredLeafShareProvider())
-        #expect(shares.share(for: "saccharinum") == .loading)
+        #expect(shares.share(for: "maximowiczianum") == .loading)
         await shares.refreshIfNeeded()
-        #expect(shares.share(for: "saccharinum") == .notEnoughMembers(soFar: nil))
+        #expect(shares.share(for: "maximowiczianum") == .notEnoughMembers(soFar: nil))
         #expect(shares.share(for: "sempervirens") == .notEarnableYet)     // phone-free mornings: F2
-        #expect(shares.estimate(for: "saccharinum") == nil)
+        #expect(shares.estimate(for: "maximowiczianum") == nil)
         #expect(shares.memberCount == nil)
     }
 
     @Test("Fetches at most once a day and caches the result on disk")
     func caching() async throws {
         let folder = try temporaryDirectory()
-        let provider = StubShareProvider(.success(counts(members: 12_480, ["saccharinum": 2_746])))
+        let provider = StubShareProvider(.success(counts(members: 12_480, ["maximowiczianum": 2_746])))
         let shares = store(provider, folder: folder)
         await shares.refreshIfNeeded()
         await shares.refreshIfNeeded()
         #expect(await provider.calls == 1)
-        #expect(shares.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(shares.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
         #expect(shares.memberCount == 12_400)
         #expect(shares.weekStart == at(2026, 9, 28))
-        #expect(shares.estimate(for: "saccharinum") != nil)
+        #expect(shares.estimate(for: "maximowiczianum") != nil)
 
         // A new launch reads the cache without asking again.
         let relaunched = store(provider, folder: folder, clock: .fixed(now.addingTimeInterval(23 * 3600)))
-        #expect(relaunched.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(relaunched.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
         await relaunched.refreshIfNeeded()
         #expect(await provider.calls == 1)
 
@@ -344,28 +344,28 @@ struct LeafShareStoreTests {
         let provider = StubShareProvider(.failure(Offline()))
         let fresh = store(provider, folder: folder)
         await fresh.refreshIfNeeded()
-        #expect(fresh.share(for: "saccharinum") == .neverFetched)
+        #expect(fresh.share(for: "maximowiczianum") == .neverFetched)
 
-        await provider.set(.success(counts(members: 12_400, ["saccharinum": 2_728])))
+        await provider.set(.success(counts(members: 12_400, ["maximowiczianum": 2_728])))
         await fresh.refreshIfNeeded()
-        #expect(fresh.share(for: "saccharinum") == .value(display: "22%", asOf: now))
+        #expect(fresh.share(for: "maximowiczianum") == .value(display: "22%", asOf: now))
 
         await provider.set(.failure(Offline()))
         let later = store(provider, folder: folder, clock: .fixed(now.addingTimeInterval(49 * 3600)))
         await later.refreshIfNeeded()
-        #expect(later.share(for: "saccharinum") == .stale(display: "22%", asOf: now))
-        #expect(later.estimate(for: "saccharinum") == nil)
+        #expect(later.share(for: "maximowiczianum") == .stale(display: "22%", asOf: now))
+        #expect(later.estimate(for: "maximowiczianum") == nil)
     }
 
     @Test("A cache from another provider is ignored")
     func providerChange() async throws {
         let folder = try temporaryDirectory()
         await store(UnconfiguredLeafShareProvider(), folder: folder).refreshIfNeeded()
-        let provider = StubShareProvider(identifier: "cloudkit", .success(counts(members: 5_000, ["saccharinum": 900])))
+        let provider = StubShareProvider(identifier: "cloudkit", .success(counts(members: 5_000, ["maximowiczianum": 900])))
         let upgraded = store(provider, folder: folder)
-        #expect(upgraded.share(for: "saccharinum") == .loading)
+        #expect(upgraded.share(for: "maximowiczianum") == .loading)
         await upgraded.refreshIfNeeded()
         #expect(await provider.calls == 1)
-        #expect(upgraded.share(for: "saccharinum") == .value(display: "18%", asOf: now))
+        #expect(upgraded.share(for: "maximowiczianum") == .value(display: "18%", asOf: now))
     }
 }

@@ -182,12 +182,12 @@ struct HomeTests {
         #expect(HomeSpeech.waiting(2) == "2 new leaves are waiting")
     }
 
-    @Test("Without Apple Health the row names the leaf and what it needs, with Turn on Apple Health")
+    @Test("Without Screen Time the row names the leaf and what it needs, with Turn on Screen Time")
     func needsPermission() {
-        let rubrum = LeafProgress(speciesID: "saccharinum", category: .restedNights, threshold: 3, tier: .firstSteps, current: 0,
-                                  availability: .needsAppleHealth, state: .locked, estimatedDays: nil)
-        #expect(HomeSpeech.needsPermission(rubrum) == "Next leaf: Silver maple. Needs Apple Health.")
-        #expect(HerbariumCopy.turnOnTitle(rubrum.availability) == "Turn on Apple Health")
+        let rubrum = LeafProgress(speciesID: "rubrum", category: .hoursSaved, threshold: 1, tier: .firstSteps, current: 0,
+                                  availability: .needsScreenTime, state: .locked, estimatedDays: nil)
+        #expect(HomeSpeech.needsPermission(rubrum) == "Next leaf: Red maple. Needs Screen Time.")
+        #expect(HerbariumCopy.turnOnTitle(rubrum.availability) == "Turn on Screen Time")
         // Home's copy rule: one line of 7 words or fewer.
         #expect((HerbariumCopy.turnOnTitle(rubrum.availability) ?? "").split(separator: " ").count <= 7)
         #expect(NextLeafRow.Content.needsPermission(rubrum) != .waiting(count: 1))

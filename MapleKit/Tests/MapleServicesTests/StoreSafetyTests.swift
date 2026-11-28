@@ -332,31 +332,4 @@ struct StoreSafetyTests {
         #expect(MapleStores.live(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
             .collection.followsSystemCalendar)
     }
-
-    @Test("Apple Health's nights are recorded, settled the next morning and saved")
-    func appleHealthNights() throws {
-        let folder = try temporaryDirectory()
-        let url = folder.appendingPathComponent(MapleStores.collectionFile)
-        var context = testContext
-        context.permissions = [.appleHealth]
-        let store = CollectionStore(storage: JSONStorage(.file(url)), context: context, now: at(2026, 10, 1, 21))
-        let nights = (1...3).map { day in
-            SleepNightObservation(onset: at(2026, 10, day, 22, 55), finalWake: at(2026, 10, day + 1, 7), asleepMinutes: 460,
-                                  source: .watchOrTracker, calendar: utc)
-        }
-        let night = nights[0]
-        #expect(store.recordSleep([night], at: at(2026, 10, 2, 7, 10)).isEmpty)       // not planted yet
-        #expect(store.snapshot.counters.isEmpty)
-        store.raise(.firstLeaf, to: 1, at: at(2026, 10, 1, 21))
-        store.openReveals(at: at(2026, 10, 1, 21, 5))
-        #expect(store.recordSleep([night], at: at(2026, 10, 2, 3)).isEmpty)            // the morning hasn't started
-        let unlocked = store.recordSleep(nights, at: at(2026, 10, 4, 7, 10))
-        #expect(unlocked.map(\.speciesID) == ["saccharinum"])                           // three rested nights
-        #expect(store.revealable(at: at(2026, 10, 4, 7, 10)).count == 1)
-        #expect(store.snapshot.nights.run == 3)
-
-        let reloaded = CollectionStore(storage: JSONStorage(.file(url)), context: context)
-        #expect(reloaded.snapshot == store.snapshot)
-        #expect(reloaded.recordSleep(nights, at: at(2026, 10, 4, 9)).isEmpty)
-    }
 }

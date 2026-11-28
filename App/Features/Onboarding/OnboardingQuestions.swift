@@ -29,7 +29,7 @@ struct OnboardingQuestionView: View {
                 case .weekendWake: WeekendWakeQuestion()
                 case .sleepNeed: SleepNeedQuestion()
                 case .windDown: WindDownQuestion()
-                case .schedule, .health, .notifications, .sprout: EmptyView()
+                case .schedule, .notifications, .sprout: EmptyView()
                 }
             }
             .padding(.top, theme.spacing.xxl)
