@@ -38,8 +38,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
     public var sleepGoalMinutes: Int
     /// A soft sound as a leaf opens. Off by default (spec §8.7).
     public var revealSound: Bool
-    /// "Time to wind down" at the start of wind-down. On by default; sent only once iOS allows notifications.
-    public var windDownReminder: Bool
     /// "Session done" at a session's planned end. On by default (F1-23).
     public var sessionEndReminder: Bool
     /// The daily study reminder's time; nil while it is off (the default, F1-4).
@@ -55,7 +53,7 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
 
     public init(
         hemisphere: HemisphereChoice = .automatic, sleepGoalMinutes: Int = AppSettings.defaultSleepGoalMinutes,
-        revealSound: Bool = false, windDownReminder: Bool = true, sessionEndReminder: Bool = true,
+        revealSound: Bool = false, sessionEndReminder: Bool = true,
         studyReminder: ClockTime? = nil, hasStartedFocus: Bool = false, lastReceiptSeen: UUID? = nil,
         plainTimerChosen: Bool = false
     ) {
@@ -63,7 +61,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         self.hemisphere = hemisphere
         self.sleepGoalMinutes = AppSettings.validSleepGoal(sleepGoalMinutes)
         self.revealSound = revealSound
-        self.windDownReminder = windDownReminder
         self.sessionEndReminder = sessionEndReminder
         self.studyReminder = studyReminder
         self.hasStartedFocus = hasStartedFocus
@@ -71,10 +68,11 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         self.plainTimerChosen = plainTimerChosen
     }
 
-    // MARK: Codable (tolerant: missing or unknown values take their defaults)
+    // MARK: Codable (tolerant: missing or unknown values take their defaults; an older file's "windDownReminder"
+    // and "morningLeafReminder" are ignored and go at the next save)
 
     private enum CodingKeys: String, CodingKey {
-        case version, hemisphere, sleepGoalMinutes, revealSound, windDownReminder, sessionEndReminder, studyReminder
+        case version, hemisphere, sleepGoalMinutes, revealSound, sessionEndReminder, studyReminder
         case hasStartedFocus, lastReceiptSeen, plainTimerChosen
     }
 
@@ -87,7 +85,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
             (try? c.decodeIfPresent(Int.self, forKey: .sleepGoalMinutes)) ?? AppSettings.defaultSleepGoalMinutes
         )
         revealSound = (try? c.decodeIfPresent(Bool.self, forKey: .revealSound)) ?? false
-        windDownReminder = (try? c.decodeIfPresent(Bool.self, forKey: .windDownReminder)) ?? true
         sessionEndReminder = (try? c.decodeIfPresent(Bool.self, forKey: .sessionEndReminder)) ?? true
         studyReminder = try? c.decodeIfPresent(ClockTime.self, forKey: .studyReminder)
         hasStartedFocus = (try? c.decodeIfPresent(Bool.self, forKey: .hasStartedFocus)) ?? false
@@ -101,7 +98,6 @@ nonisolated public struct SettingsSnapshot: Codable, Sendable, Equatable {
         try c.encode(hemisphere, forKey: .hemisphere)
         try c.encode(sleepGoalMinutes, forKey: .sleepGoalMinutes)
         try c.encode(revealSound, forKey: .revealSound)
-        try c.encode(windDownReminder, forKey: .windDownReminder)
         try c.encode(sessionEndReminder, forKey: .sessionEndReminder)
         try c.encodeIfPresent(studyReminder, forKey: .studyReminder)
         try c.encode(hasStartedFocus, forKey: .hasStartedFocus)
@@ -191,12 +187,6 @@ public final class AppSettings {
         set { change { $0.revealSound = newValue } }
     }
 
-    /// "Time to wind down" at the start of wind-down (Profile › Settings). On until the member turns it off.
-    public var windDownReminder: Bool {
-        get { snapshot.windDownReminder }
-        set { change { $0.windDownReminder = newValue } }
-    }
-
     /// "Session done" at a session's planned end. On by default (F1-23).
     public var sessionEndReminder: Bool {
         get { snapshot.sessionEndReminder }
@@ -245,7 +235,7 @@ public final class AppSettings {
 
     /// The reminder switches, as `ReminderPlan` reads them.
     public var reminders: ReminderSettings {
-        ReminderSettings(windDown: windDownReminder, sessionEnd: sessionEndReminder, studyReminder: studyReminderTime)
+        ReminderSettings(sessionEnd: sessionEndReminder, studyReminder: studyReminderTime)
     }
 
     public var canIncreaseSleepGoal: Bool { sleepGoalMinutes < Self.sleepGoalRange.upperBound }

@@ -32,7 +32,7 @@ private final class InputsHarness {
     }
 
     func plan() -> ReminderPlan? {
-        ReminderInputs.plan(collection: collection, schedule: schedule, settings: settings, windDownOpenedAt: nil,
+        ReminderInputs.plan(collection: collection, schedule: schedule, settings: settings,
                             sessions: sessions, locale: Locale(identifier: "en_GB"))
     }
 
@@ -50,24 +50,14 @@ private final class InputsHarness {
 struct ReminderSessionInputsTests {
     @Test("Nothing is planned before the store's first replay, so a pending end is never removed")
     func waitsForReplay() async throws {
-        // The build before the van, which still has wind-down.
-        let h = InputsHarness(features: ShippedFeatures(releases: [.m1, .f1], syrupVan: false))
+        let h = InputsHarness()
+        h.settings.studyReminderTime = ClockTime(hour: 16)
         #expect(!h.sessions.isLedgerReadable)
         #expect(h.plan() == nil)
         await h.sessions.refresh()
         let plan = try #require(h.plan())
-        #expect(plan.requests.contains { $0.kind == .windDown })
+        #expect(plan.requests.contains { $0.kind == .studyReminder })
         #expect(!plan.requests.contains { $0.kind == .sessionEnd })
-    }
-
-    @Test("With the van there is no wind-down reminder, whatever the switch says: Maple has no sleep feature now")
-    func noWindDownWithTheVan() async throws {
-        let h = InputsHarness()
-        #expect(h.collection.context.features.syrupVan)
-        #expect(h.settings.windDownReminder)
-        await h.sessions.refresh()
-        let plan = try #require(h.plan())
-        #expect(!plan.requests.contains { $0.kind == .windDown })
     }
 
     @Test("A running session's end is planned at its planned end, named by its id")

@@ -7,7 +7,7 @@ import MapleServices
 /// Keeps Maple's reminders in step with the member's day and their sessions (F1 design §6). It reschedules
 /// (`NotificationScheduler.reschedule(plan:now:)`) on every foreground, and whenever the plan's inputs change:
 /// - a schedule save, a reminder switch or the study time;
-/// - wind-down mode opening, and iOS's permission answer;
+/// - iOS's permission answer;
 /// - a session starting or ending, and the session store's first replay;
 /// - a time-zone or clock change.
 ///
@@ -22,7 +22,6 @@ struct ReminderUpkeep: ViewModifier {
     @Environment(ScheduleStore.self) private var schedule
     @Environment(AppSettings.self) private var settings
     @Environment(FocusSessionStore.self) private var sessions
-    private let bedside = BedsideLog.shared
 
     #if DEBUG
     @Environment(NotificationRouter.self) private var notifications
@@ -47,9 +46,7 @@ struct ReminderUpkeep: ViewModifier {
             }
             #if DEBUG
             .task {
-                await ReminderDemo.postIfRequested(
-                    reminders: reminders, schedule: schedule, collection: collection, sessions: sessions, locale: locale
-                )
+                await ReminderDemo.postIfRequested(reminders: reminders, collection: collection, sessions: sessions)
             }
             .task { await ReminderDemo.tapIfRequested(notifications: notifications, sessions: sessions) }
             .fullScreenCover(isPresented: $showsDemoStep) {
@@ -62,7 +59,7 @@ struct ReminderUpkeep: ViewModifier {
     private var inputs: ReminderInputsState {
         ReminderInputsState(
             schedule: schedule.weekly, savedAt: schedule.savedAt, nightSchedule: collection.schedule,
-            settings: settings.reminders, windDownOpenedAt: bedside.session.startedAt, authorization: reminders.authorization,
+            settings: settings.reminders, authorization: reminders.authorization,
             ledgerReadable: sessions.isLedgerReadable, runningSession: sessions.reminderSession,
             lastSessionStart: sessions.lastSessionStart
         )
@@ -71,8 +68,7 @@ struct ReminderUpkeep: ViewModifier {
     private func reschedule() async {
         // Nil until the session store's first replay (`ReminderInputs.plan(…sessions:…)`).
         guard let plan = ReminderInputs.plan(
-            collection: collection, schedule: schedule, settings: settings, windDownOpenedAt: bedside.session.startedAt,
-            sessions: sessions, locale: locale
+            collection: collection, schedule: schedule, settings: settings, sessions: sessions, locale: locale
         ) else { return }
         await reminders.reschedule(plan: plan, now: sessions.now)
     }
@@ -84,7 +80,6 @@ private struct ReminderInputsState: Equatable {
     var savedAt: Date?
     var nightSchedule: WeeklySleepSchedule
     var settings: ReminderSettings
-    var windDownOpenedAt: Date?
     var authorization: ReminderAuthorization
     /// The session store has replayed its ledger: the first replay schedules the first plan.
     var ledgerReadable: Bool

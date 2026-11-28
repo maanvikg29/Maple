@@ -92,8 +92,7 @@ public final class UserNotificationCenter: NotificationCentering {
     }
 }
 
-/// Maple's local notifications: wind-down, a session's end and the opt-in study reminder, nothing else (focus spec
-/// §8). One instance for the app, created by `MapleApp` and injected with `.environment(_:)`.
+/// Maple's local notifications: a session's end and the opt-in study reminder, nothing else (focus spec §8). One instance for the app, created by `MapleApp` and injected with `.environment(_:)`.
 ///
 /// ```swift
 /// @Environment(NotificationScheduler.self) private var reminders
@@ -121,6 +120,8 @@ public final class NotificationScheduler {
     @ObservationIgnored private let clock: MapleClock
     /// The reschedule in progress; each waits for the one before, so two never interleave.
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// What an older build named its wind-down reminders.
+    static let retiredWindDownPrefix = ReminderKind.identifierPrefix + "windDown."
     private static var logger: Logger { Logger(subsystem: "com.maanvikgupta.maple", category: "reminders") }
 
     public init(center: any NotificationCentering, clock: MapleClock = .live, authorization: ReminderAuthorization = .notDetermined) {
@@ -182,8 +183,8 @@ public final class NotificationScheduler {
         return isAllowed
     }
 
-    /// Makes Maple's pending requests exactly the plan's: removes the ones it no longer has, adds (or replaces)
-    /// the rest, and clears delivered ones that no longer hold. Only the next 7 days are ever pending, and nothing
+    /// Makes Maple's pending requests exactly the plan's: removes the ones it no longer has (an older build's wind-down
+    /// reminders among them), adds (or replaces) the rest, and clears a delivered wind-down banner an older build left. Only the next 7 days are ever pending, and nothing
     /// while iOS doesn't allow Maple to notify. Requests other apps' code made are never touched.
     /// - Parameter now: The moment the plan was made for: `FocusSessionStore.now` (trusted time), so a session's end
     ///   fires after its real time left even when the clock has been moved. Nil uses the scheduler's own clock.
@@ -222,12 +223,9 @@ public final class NotificationScheduler {
             }
         }
 
-        if !plan.staleDelivered.isEmpty {
-            let outdated = await center.deliveredIdentifiers().filter { identifier in
-                ReminderKind(identifier: identifier).map(plan.staleDelivered.contains) ?? false
-            }
-            if !outdated.isEmpty { center.removeDelivered(outdated) }
-        }
+        // Wind-down went with sleep (28 Nov 2026): its banners no longer mean anything.
+        let retired = await center.deliveredIdentifiers().filter { $0.hasPrefix(Self.retiredWindDownPrefix) }
+        if !retired.isEmpty { center.removeDelivered(retired) }
         if added != scheduled { scheduled = added }
     }
 

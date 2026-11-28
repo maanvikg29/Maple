@@ -5,7 +5,8 @@ import MapleDesign
 import MapleServices
 
 /// Settings › reminders (spec §8.7, F1 design §5.12 and §6) as one Level-1 group, saved at once through `AppSettings`
-/// and rescheduled by `ReminderUpkeep`: wind-down and, once Focus ships, a session's end and the daily study reminder.
+/// and rescheduled by `ReminderUpkeep`: a session's end and the daily study reminder. It shows once Focus ships; the
+/// wind-down reminder went with sleep (28 Nov 2026).
 ///
 /// A switch shows on only when its reminder will really come: iOS must allow Maple's notifications. Until iOS has
 /// been asked, a status line says nothing is sent, and "Allow reminders" (or turning a switch on) opens the
@@ -30,24 +31,20 @@ struct RemindersSettingsGroup: View {
     @State private var primerFollows = false
 
     var body: some View {
+        if collection.context.features.focus { group }
+    }
+
+    private var group: some View {
         let window = studyWindow
-        VStack(alignment: .leading, spacing: theme.spacing.sm) {
+        return VStack(alignment: .leading, spacing: theme.spacing.sm) {
             ProfileListGroup {
-                // With the van Maple has no sleep feature, and no wind-down (`ReminderInputs`).
-                if !collection.context.features.syrupVan {
-                    ProfileSettingRow("Wind-down reminder", detail: Text("As wind-down begins, with your bedtime.")) {
-                        ProfileToggle("Wind-down reminder", isOn: binding(\.windDownReminder))
-                    }
+                ProfileSettingRow(FocusSettingsCopy.sessionEndTitle, detail: Text(FocusSettingsCopy.sessionEndDetail)) {
+                    ProfileToggle(FocusSettingsCopy.sessionEndTitle, isOn: binding(\.sessionEndReminder))
                 }
-                if collection.context.features.focus {
-                    ProfileSettingRow(FocusSettingsCopy.sessionEndTitle, detail: Text(FocusSettingsCopy.sessionEndDetail)) {
-                        ProfileToggle(FocusSettingsCopy.sessionEndTitle, isOn: binding(\.sessionEndReminder))
-                    }
-                    ProfileSettingRow(FocusSettingsCopy.studyTitle, detail: Text(studyDetail(window)), link: studyLink(window)) {
-                        ProfileToggle(FocusSettingsCopy.studyTitle, isOn: studyBinding(window))
-                            // Nothing to turn on while the schedule leaves no daytime; a saved time can still go.
-                            .disabled(window == nil && settings.studyReminderTime == nil)
-                    }
+                ProfileSettingRow(FocusSettingsCopy.studyTitle, detail: Text(studyDetail(window)), link: studyLink(window)) {
+                    ProfileToggle(FocusSettingsCopy.studyTitle, isOn: studyBinding(window))
+                        // Nothing to turn on while the schedule leaves no daytime; a saved time can still go.
+                        .disabled(window == nil && settings.studyReminderTime == nil)
                 }
             }
             .disabled(reminders.authorization == .denied)
