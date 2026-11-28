@@ -1,4 +1,5 @@
 #if DEBUG
+import MapleCore
 import SwiftUI
 
 /// DEBUG only: opens the app-level screens named by `-MapleDemoPresent` on launch, so each can be screenshotted
@@ -6,7 +7,7 @@ import SwiftUI
 /// Settings in the Profile sheet, which then opens the schedule editor (`SleepDemo`). Feature-level routes are
 /// handled by the features themselves, and `onboarding` by `RootView`'s first-run gate (`MapleApp.needsOnboarding`).
 private enum DemoPresentation: String, Identifiable {
-    case reveal, profile, schedule, tumble, walk
+    case reveal, profile, schedule, tumble, walk, film
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ private enum DemoPresentation: String, Identifiable {
     var isSheet: Bool { self == .profile || self == .schedule }
 
     static var requested: DemoPresentation? {
+        if UserDefaults.standard.string(forKey: "MapleDemoFilm") != nil { return .film }
         guard let value = UserDefaults.standard.string(forKey: "MapleDemoPresent") else { return nil }
         if value.hasPrefix("schedule:") { return .schedule }
         return DemoPresentation(rawValue: value)
@@ -29,15 +31,31 @@ private struct DemoPresenter: ViewModifier {
             .fullScreenCover(item: $cover) { presentation in
                 switch presentation {
                 case .reveal: RevealFlow()
-                // The van's two moments at the maple, played (or held, `-MapleDemoMomentAt`) over the app.
-                case .tumble: VanTreeMomentView(kind: .tumble) {}
-                case .walk: VanTreeMomentView(kind: .walkBack) {}
+                // Pip's films (`-MapleDemoFilm start|end|endEarly[:seconds]`), played or held over the app; the old
+                // names for the two at a session's end play their films.
+                case .tumble: VanFilmPlayer(film: .endEarly, onDone: {})
+                case .walk: VanFilmPlayer(film: .end, leaves: (60, 72), onDone: {})
+                case .film: Self.film()
                 case .profile, .schedule: EmptyView()
                 }
             }
             .sheet(item: $sheet) { presentation in
                 ProfileView(path: presentation == .schedule ? [.settings] : nil)
             }
+    }
+}
+
+extension DemoPresenter {
+    /// `-MapleDemoFilm <film>` plays it; `<film>:<seconds>` holds that frame.
+    @ViewBuilder
+    fileprivate static func film() -> some View {
+        let parts = (UserDefaults.standard.string(forKey: "MapleDemoFilm") ?? "").split(separator: ":").map(String.init)
+        let film: VanFilm = switch parts.first {
+        case "end": .end
+        case "endEarly": .endEarly
+        default: .start
+        }
+        VanFilmPlayer(film: film, leaves: film == .end ? (60, 72) : nil, onDone: {}, heldAt: parts.count > 1 ? Double(parts[1]) : nil)
     }
 }
 

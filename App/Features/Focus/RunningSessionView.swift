@@ -37,6 +37,10 @@ struct RunningSessionView: View {
 
     /// The last touch, on the store's trusted time: the screen dims 30 seconds after it.
     @State private var lastTouch: Date?
+    /// The session whose start film has played (`VanFilm.start`), so it plays once, even across a relaunch.
+    @AppStorage("van.filmedStart") private var filmedStart = ""
+    /// When this screen's start film began; nil when there is none.
+    @State private var filmBegan: Date?
     @State private var isTakingBreak = false
     @State private var isEndingBreak = false
     /// How many of this session's leaf openings have been announced, so each is announced once.
@@ -227,7 +231,8 @@ struct RunningSessionView: View {
                     // Breaks are dropped with the van (syrup van design §6.3).
                     // The van has no leaf types, so its tree reads the time alone.
                     spoken: model.spokenTime, progress: Self.progress(session, at: now), endTitle: endPath.title, breakTitle: nil,
-                    dimmed: dimmed, onMinimise: minimise, onEnd: takeEndPath, onBreak: takeBreak, controlsFocused: $controlsFocused
+                    dimmed: dimmed, onMinimise: minimise, onEnd: takeEndPath, onBreak: takeBreak, controlsFocused: $controlsFocused,
+                    filmBegan: filmBegan
                 )
             } else {
                 dialScreen(model, session: session, now: now, dimmed: dimmed)
@@ -342,6 +347,7 @@ struct RunningSessionView: View {
 
     private func appeared() {
         wake()
+        decideFilm()
         #if DEBUG
         applyDemo()
         #endif
@@ -349,6 +355,16 @@ struct RunningSessionView: View {
 
     private func wake() {
         lastTouch = sessions.now
+    }
+
+    /// Pip's film as the session starts (`VanFilm.start`): once a session, with the van, as it comes from the clock.
+    /// Not for an evening's session, not with Reduce Motion, and not when the screen comes back more than 12 seconds
+    /// in (a relaunch goes straight to the maple).
+    private func decideFilm() {
+        guard collection.context.features.syrupVan, !reduceMotion, let session, !session.plan.isEvening,
+              filmedStart != session.id.uuidString, sessions.now.timeIntervalSince(session.countdownStart) < 12 else { return }
+        filmBegan = Date()
+        filmedStart = session.id.uuidString
     }
 
     private func minimise() {

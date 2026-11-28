@@ -82,28 +82,13 @@ struct VanHomeView: View {
                 let length = { (value: Double) in value * scale }
                 let shown = view.shown(width: proxy.size.width, height: proxy.size.height)
                 ZStack {
-                    VanPalette.sky
-                    Image("VanHomePicture")
-                        .resizable()
-                        .frame(width: length(canvas.width), height: length(VanCanvas.homePictureHeight))
-                        .position(canvas.point(canvas.width / 2, VanCanvas.homePictureHeight / 2, in: proxy.size))
-                        .accessibilityHidden(true)
                     // The picture, alive: its smoke, flags, fire, lights and cat, Pip, and the maple's leaves coming
                     // down over everything. With Reduce Motion the picture is as it is, and Pip with it.
                     TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || heldPip != nil || holdsStill)) { timeline in
-                        let alive = timeline.date.timeIntervalSince(appeared)
-                        ZStack {
-                            if !reduceMotion {
-                                VanAmbientLayer(part: .behind, time: heldAmbience ?? alive, canvas: canvas, size: proxy.size)
-                            }
-                            VanPipLayer(
-                                scene: heldPip ?? pip.scene(at: timeline.date.timeIntervalSinceReferenceDate, still: reduceMotion),
-                                canvas: canvas, size: proxy.size, inMaple: inMaple
-                            )
-                            if !reduceMotion {
-                                VanAmbientLayer(part: .front, time: heldAmbience ?? alive, canvas: canvas, size: proxy.size)
-                            }
-                        }
+                        VanHomeScene(
+                            size: proxy.size, ambience: reduceMotion ? nil : heldAmbience ?? timeline.date.timeIntervalSince(appeared),
+                            pip: heldPip ?? pip.scene(at: timeline.date.timeIntervalSinceReferenceDate, still: reduceMotion), inMaple: inMaple
+                        )
                     }
                     // For VoiceOver, which can't tap a place in a picture: the pot and Pip. (The timer and the machines
                     // have their own buttons below.)

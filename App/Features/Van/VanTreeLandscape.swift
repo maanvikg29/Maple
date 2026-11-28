@@ -68,3 +68,16 @@ struct VanTreePipCollecting: View {
         .rotationEffect(.radians(now.lean), anchor: VanTreePip.feet)
     }
 }
+
+/// Pip's picture on the tree's canvas: his feet in the fork of the trunk (`PIP_FEET`, `PIP_SCALE` and `PIP_BOX` in
+/// `Scripts/art/concept/build_concept_art.py`).
+enum VanTreePip {
+    static let width = 610 * 0.61
+    static let height = 580 * 0.61
+    static let centreX = 440 + (305 - 310) * 0.61
+    static let centreY = 668 + (290 - 555) * 0.61
+    /// The basket's middle in his square (`PAIL_MIDDLE`), which it turns about once it flies.
+    static let pailMiddle = UnitPoint(x: 494.0 / 610, y: 476.0 / 580)
+    /// His feet in his square, which he breathes up from.
+    static let feet = UnitPoint(x: 310.0 / 610, y: 555.0 / 580)
+}

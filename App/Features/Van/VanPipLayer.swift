@@ -15,6 +15,9 @@ struct VanPipLayer: View {
     /// How far through a running session; while one runs he is up in the maple's fork with his basket, filling it, and
     /// only his breathing and blinks come from `scene`.
     var inMaple: Double?
+    /// Away from home in a film (`VanFilm`): his spot is empty, and his basket waits on the bench or is with him.
+    var away = false
+    var basketOnBench = true
 
     /// The square all of his pieces were cut to, in the picture's pixels (`HOME_BOX` in the art script).
     private static let box = (x: 940.0, y: 1310.0, side: 440.0)
@@ -28,9 +31,23 @@ struct VanPipLayer: View {
     var body: some View {
         if let inMaple {
             up(inMaple)
+        } else if away {
+            empty
         } else {
             home
         }
+    }
+
+    /// He's off with the film: the van behind his spot, the ladle on its knob, and the basket if he left it.
+    private var empty: some View {
+        ZStack {
+            sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
+            piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
+            if basketOnBench { benchBasket }
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// In the fork of the maple, where the session's picture has him, at his size at home.

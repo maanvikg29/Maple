@@ -27,9 +27,16 @@ struct VanTreeSessionView: View {
     let onEnd: () -> Void
     let onBreak: () -> Void
     var controlsFocused: AccessibilityFocusState<Bool>.Binding
+    /// When Pip's start film began (`VanFilm.start`): he takes his basket from the bench and climbs up here. Its words
+    /// wait until he settles in the fork. Nil for no film.
+    var filmBegan: Date?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
+    /// The film has played, or been skipped with a tap.
+    @State private var filmOver = false
+    /// Pip has settled in the fork (or the film was skipped): the words fade in.
+    @State private var wordsIn = false
     /// Calm: only Pip moves (the owner, 28 Nov 2026: "a button for making everything less distractive which disables
     /// the leafs falling and ... just keeps pip moving"). Kept for the next session too.
     @AppStorage("MapleVanCalm") private var calm = false
@@ -48,8 +55,12 @@ struct VanTreeSessionView: View {
                 let scale = canvas.scale(width: proxy.size.width, height: proxy.size.height)
                 // The clouds drift, Pip breathes, blinks and catches leaves for his basket, and the string lights
                 // twinkle; calm, only Pip; dimmed, all of it rests.
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !motion.anything)) { timeline in
+                TimelineView(.animation(minimumInterval: filming ? 1.0 / 60 : 1.0 / 30, paused: !motion.anything && !filming)) { timeline in
                     let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
+                    if filming, let filmBegan, timeline.date.timeIntervalSince(filmBegan) < VanFilm.start.seconds {
+                        let filmTime = max(0, timeline.date.timeIntervalSince(filmBegan))
+                        VanFilmStage(film: .start, time: filmTime, settledFraction: progress)
+                    } else {
                     let cloudTime = reduceMotion ? 0 : time - cloudsHeld - (cloudsHeldSince.map { timeline.date.timeIntervalSince($0) } ?? 0)
                     ZStack {
                         VanTreeLandscape(canvas: canvas, size: proxy.size, time: cloudTime)
@@ -64,6 +75,7 @@ struct VanTreeSessionView: View {
                         )
                         .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: proxy.size))
                     }
+                    }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
@@ -74,11 +86,34 @@ struct VanTreeSessionView: View {
             if dimmed {
                 VanPalette.outline.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
             }
+            if filming {
+                // A tap anywhere skips to Pip settled in the fork.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: endFilm)
+                    .accessibilityElement()
+                    .accessibilityLabel(VanFilmPlayer.spoken(.start))
+                    .accessibilityHint("Skips to the end")
+                    .accessibilityAddTraits(.isButton)
+            }
             words
+                .opacity(showsWords ? 1 : 0)
+                .allowsHitTesting(showsWords)
         }
         .animation(.easeInOut(duration: 0.6), value: dimmed)
         .onAppear {
             if calm { cloudsHeldSince = start }
+        }
+        .task(id: filmBegan) {
+            guard let filmBegan, !filmOver else { return }
+            // The words fade in as he settles in the fork; then the scene is the session's own.
+            let settles = 8.2 - Date().timeIntervalSince(filmBegan)
+            if settles > 0 { try? await Task.sleep(for: .seconds(settles)) }
+            guard !Task.isCancelled, !filmOver else { return }
+            withAnimation(.easeInOut(duration: 0.8)) { wordsIn = true }
+            try? await Task.sleep(for: .seconds(max(0, VanFilm.start.seconds - Date().timeIntervalSince(filmBegan))))
+            filmOver = true
         }
         .onChange(of: calm) { _, isCalm in
             if isCalm {
@@ -88,6 +123,22 @@ struct VanTreeSessionView: View {
                 cloudsHeldSince = nil
             }
         }
+    }
+
+    /// The words show at once without a film; with one, once Pip settles. (The film can be handed over a moment after
+    /// this screen first appears, so this is worked out, not set on appearing.)
+    private var showsWords: Bool {
+        filmBegan == nil || wordsIn
+    }
+
+    /// Pip's start film is playing.
+    private var filming: Bool {
+        filmBegan != nil && !filmOver
+    }
+
+    private func endFilm() {
+        filmOver = true
+        withAnimation(.easeInOut(duration: 0.5)) { wordsIn = true }
     }
 
     private var words: some View {
