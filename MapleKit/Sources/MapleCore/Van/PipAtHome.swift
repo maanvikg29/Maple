@@ -25,6 +25,10 @@ public enum PipHome {
     public static let basketX = 322.0
     public static let basketY = 1832.0
     public static let basketSize = 0.62
+    /// Where his small wicker basket stands on the bench, waiting: the middle of its bottom, near the bench's front
+    /// left, in front of where he stands.
+    public static let benchBasketX = 1190.0
+    public static let benchBasketY = 1792.0
 }
 
 /// How Pip stands on home's picture at one moment. Pure.
@@ -110,18 +114,33 @@ public struct PipProp: Sendable, Equatable {
 
 /// One frame of Pip at home: himself and whatever is with him.
 public struct PipScene: Sendable, Equatable {
+    /// His small wicker basket, the one he fills in the maple (spec `2026-11-29-pip-films-design.md` §2.1).
+    public enum Basket: Sendable, Equatable {
+        /// On the bench by the door, waiting for the next session.
+        case bench
+        /// In his paw, with this many leaves heaped in it (0 to `PipBasket.heapSlots`), tipped forward by `tip` radians
+        /// about where he holds its handle (0 hangs straight).
+        case carried(heap: Int, tip: Double)
+        /// Not at home: with him in the maple.
+        case away
+    }
+
     public var pose: PipHomePose
     public var props: [PipProp]
     /// nil while the ladle hangs on its knob; in his paw, how far round it has turned (radians, clockwise).
     public var ladleTurn: Double?
     /// He is in the leaf basket: its front and the leaves heaped at it are drawn over him.
     public var inBasket: Bool
+    public var basket: Basket
 
-    public init(pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false) {
+    public init(
+        pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false, basket: Basket = .bench
+    ) {
         self.pose = pose
         self.props = props
         self.ladleTurn = ladleTurn
         self.inBasket = inBasket
+        self.basket = basket
     }
 
     /// As the picture has it.
