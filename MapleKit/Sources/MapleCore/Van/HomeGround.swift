@@ -27,10 +27,11 @@ public enum HomeGround {
         case open
     }
 
-    /// How far a held Pip can go: his tail and nose stay on the picture, his ears below its top.
+    /// How far a held Pip can go: his tail and nose stay on the picture, and his feet below the counters and the
+    /// status bar's shade, which cover the picture's top 510 px or so.
     public static let leftmost = 140.0
     public static let rightmost = 1760.0
-    public static let highest = 280.0
+    public static let highest = 560.0
 
     /// The doormat in front of the bench: where every way home over the grass ends.
     public static let doormat = HomePoint(1260, 1900)

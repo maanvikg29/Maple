@@ -39,7 +39,7 @@ struct VanSceneView: View {
             savedTodaySeconds: savedTodaySeconds
         )
         VanHomeView(
-            model: model, now: now, streak: streak, evening: evening, cooked: cooked, cheers: cheers, isSessionRunning: running != nil,
+            model: model, now: now, streak: streak, evening: evening, cooked: cooked, cheers: cheers, inMaple: running.map { 1 - $0.plannedEnd.timeIntervalSince(now) / max(1, Double($0.plan.plannedSeconds)) },
             onEnter: openTimer,
             onCook: { if workshop.cook() > 0 { cooked += 1 } },
             onMachines: { showsMachines = true }, onHistory: { showsHistory = true },

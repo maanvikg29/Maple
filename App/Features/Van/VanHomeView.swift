@@ -20,8 +20,9 @@ struct VanHomeView: View {
     let cooked: Int
     /// How many finished sessions Pip has come home from while this view has been up: each one is a dance.
     let cheers: Int
-    /// A session is running: Pip is at the maple with his pail, so here he only stands and breathes.
-    let isSessionRunning: Bool
+    /// How far through the running session, 0 to 1; nil when none runs. While one runs Pip is up in the maple with his
+    /// basket, filling it.
+    let inMaple: Double?
     let onEnter: () -> Void
     let onCook: () -> Void
     let onMachines: () -> Void
@@ -53,8 +54,21 @@ struct VanHomeView: View {
     /// where 60 frames a second for as long as home is open isn't worth the battery.
     private var holdsStill: Bool { isCovered || isLowPower }
 
-    /// He does things of his own, and can be tapped.
+    /// He does things of his own, can be tapped, and picked up.
     private var pipPlays: Bool { !reduceMotion && !isSessionRunning && heldPip == nil }
+
+    private var isSessionRunning: Bool { inMaple != nil }
+
+    /// What a drag is doing, decided as it starts: moving the picture about, or carrying Pip, his feet this far from the
+    /// finger (in the picture's pixels).
+    private enum Dragging: Equatable {
+        case looking
+        case carrying(dx: Double, dy: Double)
+    }
+
+    @State private var dragging: Dragging?
+    /// Where a carried Pip's feet are now.
+    @State private var carriedFeet: HomePoint?
 
     private static func moment() -> Double { Date().timeIntervalSinceReferenceDate }
 
@@ -84,7 +98,7 @@ struct VanHomeView: View {
                             }
                             VanPipLayer(
                                 scene: heldPip ?? pip.scene(at: timeline.date.timeIntervalSinceReferenceDate, still: reduceMotion),
-                                canvas: canvas, size: proxy.size
+                                canvas: canvas, size: proxy.size, inMaple: inMaple
                             )
                             if !reduceMotion {
                                 VanAmbientLayer(part: .front, time: heldAmbience ?? alive, canvas: canvas, size: proxy.size)
@@ -126,7 +140,7 @@ struct VanHomeView: View {
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
                 .contentShape(Rectangle())
-                .gesture(looking(in: proxy.size))
+                .gesture(looking(in: proxy.size, canvas: canvas))
                 .sensoryFeedback(.impact(weight: .light), trigger: cooked)
             }
             .ignoresSafeArea()
@@ -165,9 +179,16 @@ struct VanHomeView: View {
 
     #if DEBUG
     /// `-MapleDemoPip <act>` plays that act a second after home opens; `<act>:<seconds>` holds its frame that far in.
-    /// `idle:<seconds>` holds a frame of him just standing.
+    /// `idle:<seconds>` holds a frame of him just standing. `-MapleDemoDrop <x>,<y>` picks him up a second after home
+    /// opens, carries him to that place in the picture, and lets him go there.
     private func showDemoPip() {
         heldAmbience = UserDefaults.standard.string(forKey: "MapleDemoAmbience").flatMap(Double.init)
+        if let drop = UserDefaults.standard.string(forKey: "MapleDemoDrop") {
+            let numbers = drop.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            if numbers.count == 2 {
+                Task { await demoCarry(to: HomePoint(numbers[0], numbers[1])) }
+            }
+        }
         guard let value = UserDefaults.standard.string(forKey: "MapleDemoPip") else { return }
         let parts = value.split(separator: ":").map(String.init)
         let seconds = parts.count > 1 ? Double(parts[1]) : nil
@@ -181,13 +202,60 @@ struct VanHomeView: View {
             }
         }
     }
+
+    private func demoCarry(to target: HomePoint) async {
+        try? await Task.sleep(for: .seconds(1))
+        let steps = 40
+        for index in 0 ... steps {
+            let u = Double(index) / Double(steps)
+            let x = PipHome.standX + (target.x - PipHome.standX) * u
+            let y = PipHome.standY - 30 + (target.y - PipHome.standY + 30) * u
+            pip.hold(at: Self.moment(), feetX: x, feetY: y, velocityX: (target.x - PipHome.standX) / 0.8)
+            try? await Task.sleep(for: .seconds(0.8 / Double(steps)))
+        }
+        pip.hold(at: Self.moment(), feetX: target.x, feetY: target.y, velocityX: 0)
+        try? await Task.sleep(for: .seconds(0.6))
+        pip.drop(at: Self.moment(), feetX: target.x, feetY: target.y)
+    }
     #endif
 
-    /// Pinch to zoom about the fingers, drag to move; letting go settles the picture back inside its limits.
-    private func looking(in size: CGSize) -> some Gesture {
+    /// A place on the screen as a place in the picture, wherever the picture has been zoomed and moved to.
+    private func pictureSpot(_ location: CGPoint, in size: CGSize, canvas: VanCanvas) -> HomePoint {
+        let shown = view.shown(width: size.width, height: size.height)
+        let zoom = max(0.01, shown.zoom)
+        let x = size.width / 2 + (location.x - size.width / 2 - shown.x) / zoom
+        let y = size.height / 2 + (location.y - size.height / 2 - shown.y) / zoom
+        let at = canvas.source(x: x, y: y, width: size.width, height: size.height)
+        return HomePoint(at.x, at.y)
+    }
+
+    /// A drag that starts on Pip picks him up and carries him (his feet stay where they were under the finger); let
+    /// go, he makes his way home. Any other drag moves the picture about; pinch to zoom about the fingers. Letting go
+    /// settles the picture back inside its limits.
+    private func looking(in size: CGSize, canvas: VanCanvas) -> some Gesture {
         MagnifyGesture()
             .simultaneously(with: DragGesture(minimumDistance: 8))
             .onChanged { value in
+                let moment = Self.moment()
+                if dragging == nil {
+                    dragging = .looking
+                    if value.first == nil, let drag = value.second, pipPlays {
+                        let start = pictureSpot(drag.startLocation, in: size, canvas: canvas)
+                        let pose = pip.scene(at: moment).pose
+                        if pose.contains(x: start.x, y: start.y) {
+                            dragging = .carrying(dx: pose.x - start.x, dy: pose.y - pose.lift - start.y)
+                        }
+                    }
+                }
+                if case let .carrying(dx, dy) = dragging {
+                    guard let drag = value.second else { return }
+                    let finger = pictureSpot(drag.location, in: size, canvas: canvas)
+                    let feet = HomeGround.clamp(x: finger.x + dx, y: finger.y + dy)
+                    let perPoint = 1 / max(0.0001, canvas.scale(width: size.width, height: size.height) * view.shown(width: size.width, height: size.height).zoom)
+                    pip.hold(at: moment, feetX: feet.x, feetY: feet.y, velocityX: drag.velocity.width * perPoint)
+                    carriedFeet = feet
+                    return
+                }
                 let from = held ?? view
                 held = from
                 var next = from
@@ -203,6 +271,12 @@ struct VanHomeView: View {
                 view = next
             }
             .onEnded { _ in
+                defer { dragging = nil }
+                if case .carrying = dragging {
+                    if let feet = carriedFeet { pip.drop(at: Self.moment(), feetX: feet.x, feetY: feet.y) }
+                    carriedFeet = nil
+                    return
+                }
                 held = nil
                 let rest = view.settled(width: size.width, height: size.height)
                 if reduceMotion {

@@ -12,6 +12,9 @@ struct VanPipLayer: View {
     let scene: PipScene
     let canvas: VanCanvas
     let size: CGSize
+    /// How far through a running session; while one runs he is up in the maple's fork with his basket, filling it, and
+    /// only his breathing and blinks come from `scene`.
+    var inMaple: Double?
 
     /// The square all of his pieces were cut to, in the picture's pixels (`HOME_BOX` in the art script).
     private static let box = (x: 940.0, y: 1310.0, side: 440.0)
@@ -23,10 +26,41 @@ struct VanPipLayer: View {
     private static let leafWidths = [132.0, 112.0, 90.0]
 
     var body: some View {
+        if let inMaple {
+            up(inMaple)
+        } else {
+            home
+        }
+    }
+
+    /// In the fork of the maple, where the session's picture has him, at his size at home.
+    private func up(_ fraction: Double) -> some View {
+        let unit = Self.square.unit
+        // His feet on the fork, as `VanTreePip` places them in the session's picture (whose pixels are home's).
+        let feet = (x: HomeGround.trunkLine[0].x, y: HomeGround.trunkLine[0].y)
+        let middle = (
+            x: feet.x + (PipSquare.width / 2 - VanTreePip.feet.x * PipSquare.width) * unit,
+            y: feet.y + (PipSquare.height / 2 - VanTreePip.feet.y * PipSquare.height) * unit
+        )
+        return ZStack {
+            sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
+            piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
+            VanTreePipFigure(
+                feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: scene.pose.asleep, unit: length(unit)
+            )
+            .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
+            .position(at(middle.x, middle.y))
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var home: some View {
         let pose = scene.pose
         // The basket on the bench is in front of him unless he is out on the grass before it.
         let benchBasketInFront = scene.basket == .bench && pose.y - pose.lift < PipHome.benchBasketY
-        ZStack {
+        return ZStack {
             // What was behind him.
             sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
             props(inFront: false)
