@@ -1,6 +1,6 @@
 # No sleep in Maple; wind-down becomes an evening focus session: design
 
-Status: **draft for the owner's review**, 28 Nov 2026. Nothing here is built yet.
+Status: **the owner answered §6's three questions on 28 Nov 2026** (no leaves for the evening session; a sheet before it starts; drop the old ledger branch and delete the sleep ledger). Nothing here is built yet.
 
 What the owner said on 28 Nov 2026:
 - "remove all the sleep stuff". Earlier the same day: "no sleep feature in the app".
@@ -63,7 +63,7 @@ It keeps the same file and the same model, so nothing is lost.
 
 ## 3. The evening session (new)
 
-- **Starting it.** The zzz button shows from wind-down start until morning. Tapping it opens a small sheet, "Rest your apps until 7:00 AM", with your chosen apps and a Start button. *(Question 2.)*
+- **Starting it.** The zzz button shows from wind-down start until morning. Tapping it opens a small sheet, "Rest your apps until 7:00 AM", with your chosen apps and a Start button, so a stray tap never starts a night-long session. **Decided** (question 2).
 - **How long it runs.** Until tonight's wake time, not a length on the clock. End early works as it does for the timer.
 - **The scene.** The session's maple, at night:
   - Pip asleep up in the tree, eyes closed, with a few Zs drifting up;
@@ -71,9 +71,7 @@ It keeps the same file and the same model, so nothing is lost.
   - calm by default: no falling leaves, and no basket filling.
 
   The time shows as "Until 7:00 AM", with the time left smaller beneath it.
-- **Leaves.** *(Question 1.)*
-  - Recommended: van leaves only for the part before bedtime, the same rule as time saved. For example, starting at 10:15 with bedtime at 11:00 earns 45 minutes, which is 41 leaves.
-  - Paying for the whole night would flood the van: 8.5 hours is about 459 leaves, and five nights would max out every machine.
+- **Leaves: none.** **Decided** (question 1). The evening session is only for resting your apps: it earns no van leaves and no time saved. (Paying for the whole night would have flooded the van: 8.5 hours is about 459 leaves.)
 - **The streak.** It neither counts toward the streak nor breaks it.
 - **The morning.**
   - The session ends at wake time with the usual session-end notification.
@@ -82,15 +80,14 @@ It keeps the same file and the same model, so nothing is lost.
 - **Under the hood.**
   - The start request gains an end time, which lets only evening sessions run past the 3-hour limit.
   - A session records that it was an evening one.
-  - Leaf earnings stop counting such a session at bedtime.
+  - Leaf earnings and time saved skip such a session altogether.
 
-## 4. What stays in the code, unseen
+## 4. The sleep ledger goes too
 
-**The sleep ledger**
-- This covers `NightLedger.swift`, `SleepNightObservation`, the schedule's type names, and the two sleep reward categories in `rewards.json`.
-- They stay because the branch `maanvik/nightledger-simplify` (12 Oct, never merged) rewrites that ledger, and editing it here would collide.
-- With the Apple Health import gone, nothing ever feeds them.
-- They go when that branch is merged or dropped *(question 3)*, or with the species cleanup that's already planned.
+The owner dropped `maanvik/nightledger-simplify` (question 3; its one commit was c98c65e), so the ledger is no longer protected:
+- `NightLedger.swift` and `SleepNightObservation` are deleted, with `recordSleep`, `recordNight`, vitality from nights, and their tests.
+- The one thing the ledger did that stays is remembering past bedtimes, so that moving bedtime after 6 PM only applies from the next night. That moves into a small `ScheduleHistory` with the same rule and its existing tests.
+- The two sleep reward categories stay in `rewards.json` and in `RewardCategoryID` until the species cleanup that's already planned. The catalogue needs every category it lists, and nothing can earn them any more.
 
 **Rested-night leaves already earned**
 - They are kept; counters never go down. The van never shows them.
@@ -106,8 +103,8 @@ Each step builds with zero warnings, passes the full test suite, and is checked 
 4. The evening session: runs until wake time, pays leaves until bedtime, and has the night scene with sleeping Pip.
 5. Docs: `CLAUDE.md`, `README.md`, `docs/decisions.md`, the debug arguments, entitlements, and the specs' "sleep stays" lines.
 
-## 6. Questions for the owner
+## 6. The owner's answers (28 Nov 2026)
 
-1. **Leaves in an evening session**: until bedtime only (recommended), none at all, or the whole night?
-2. **Starting it**: a "Rest until 7:00 AM" sheet first (recommended), or the zzz tap starts it straight away?
-3. **The old `maanvik/nightledger-simplify` branch**: drop it, so the sleep ledger can be deleted now too, or keep it?
+1. **Leaves in an evening session**: none at all.
+2. **Starting it**: a "Rest your apps until 7:00 AM" sheet first.
+3. **The old `maanvik/nightledger-simplify` branch**: dropped; the sleep ledger is deleted too.
