@@ -208,8 +208,8 @@ struct WeeklyScheduleRulesTests {
 
     @Test("Home's captions name tonight's times: a Friday evening counts down to the weekend bedtime")
     func homeCaptions() {
-        func state(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0, goodnightAt: Date? = nil) -> NowState {
-            NowState.resolve(date: at(2026, month, day, hour, minute), weekly: week, calendar: utc, locale: enGB, goodnightAt: goodnightAt)
+        func state(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0) -> NowState {
+            NowState.resolve(date: at(2026, month, day, hour, minute), weekly: week, calendar: utc, locale: enGB)
         }
         // Thursday evening (a weekday night).
         let thursday = state(10, 8, 20, 55)
@@ -221,18 +221,11 @@ struct WeeklyScheduleRulesTests {
         #expect(friday.phase == .evening)
         #expect(friday.numeral.text == "1h 20m")
         #expect(friday.caption == "until wind-down · bed 00:30")
-        let windDown = state(10, 10, 0, 0)
-        #expect(windDown.phase == .windDown)
-        #expect(windDown.caption == "until bed · phone down at 00:30")
-        #expect(windDown.numeral.text == "30m")
-        #expect(state(10, 10, 3).caption == "wake-up · your maple is resting")
-        #expect(state(10, 10, 3).numeral.text == "09:00")
-        // Sunday night wakes into Monday: the weekday wake.
-        #expect(state(10, 11, 23, 30).numeral.text == "07:00")
-        // Sunday morning without data: tonight's (weekday) wind-down; with a Goodnight, last night's (weekend) bedtime.
+        // Saturday 00:00 is still Friday's wind-down: the weekend bedtime is 00:30.
+        #expect(state(10, 10, 0, 0).phase == .windDown)
+        // Sunday morning: tonight's (weekday) wind-down.
         #expect(state(10, 11, 9).caption == "wind-down tonight · bed 23:00")
         #expect(state(10, 11, 9).numeral.text == "22:15")
-        #expect(state(10, 11, 9, goodnightAt: at(2026, 10, 11, 0, 40)).caption == "in bed · bedtime 00:30")
     }
 
     @Test("Leaves earned in a Friday wind-down are held until the weekend morning")

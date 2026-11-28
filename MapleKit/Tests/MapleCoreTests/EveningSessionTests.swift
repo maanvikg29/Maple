@@ -55,6 +55,8 @@ struct EveningSessionTests {
         #expect(EveningSession.untilLine(until: wake, locale: uk, calendar: calendar) == "Until 07:00")
         #expect(EveningSession.timeLeft(seconds: 8 * 3600 + 30 * 60) == "8h 30m left")
         #expect(EveningSession.spokenButton == "Rest your apps until morning")
+        #expect(EveningSession.spokenLine(until: wake, secondsLeft: 8 * 3600 + 30 * 60, locale: us, calendar: calendar)
+            == "Resting your apps until 7:00 AM, 8 hours, 30 minutes left")
         #expect(EveningSession.notificationTitle == "Good morning")
         #expect(EveningSession.notificationBody == "Your apps are open again.")
         for line in [EveningSession.sheetTitle(until: wake, locale: us, calendar: calendar), EveningSession.notificationBody] {

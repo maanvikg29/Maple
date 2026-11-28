@@ -9,9 +9,17 @@ struct VanSessionEndTests {
     func sheet() {
         let van = EndEarlyModel(path: .gentle, countedSeconds: 600, breakAvailable: false, losesLeaves: true)
         #expect(van.body == "Ending now loses this session's leaves.")
-        #expect(!van.body.lowercased().contains("fail") && !van.body.lowercased().contains("quit"))
+        #expect(!(van.body ?? "").lowercased().contains("fail") && !(van.body ?? "").lowercased().contains("quit"))
         let before = EndEarlyModel(path: .gentle, countedSeconds: 600, breakAvailable: false)
         #expect(before.body == FocusCopy.EndEarly.savedLine(countedSeconds: 600))
+    }
+
+    @Test("An evening session's End early sheet says nothing about leaves or time saved: it never earns either")
+    func eveningSheet() {
+        let evening = EndEarlyModel(path: .gentle, countedSeconds: 0, breakAvailable: false, isEvening: true)
+        #expect(evening.body == nil)
+        #expect(evening.title == "End this session?")
+        #expect(evening.endTitle != nil)
     }
 
     @Test("After the breath the second question says it again, plainly")

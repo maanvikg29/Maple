@@ -101,6 +101,9 @@ struct ReceiptPickerTests {
         let morning = at(2026, 10, 24, 7, 5)
         #expect(ReceiptPicker.pending(sessions, seen: study, now: morning) == nil)
         #expect(ReceiptPicker.pending(sessions, seen: nil, now: morning)?.id != evening)
+        // Its "Good morning" notification, tapped, opens no receipt either.
+        #expect(!ReceiptPicker.canShow(evening, isLoaded: true, running: nil, sessions: sessions))
+        #expect(ReceiptPicker.canShow(study, isLoaded: true, running: nil, sessions: sessions))
     }
 
     @Test("A receipt waits until 24 hours after its session ended")

@@ -1,9 +1,9 @@
 import Foundation
 import MapleCore
 
-/// The words and numbers of the evenings (Settings › Evenings, its editor and onboarding) and of
-/// wind-down mode (spec §8.1), kept pure so they can be tested. Durations follow Home's style ("8h", "7h 30m",
-/// "38m"); clock times follow the locale ("23:00" or "11:00 PM").
+/// The words and numbers of the evenings (Settings › Evenings, its editor and onboarding), kept pure so they can be
+/// tested. Durations follow Home's style ("8h", "7h 30m", "38m"); clock times follow the locale ("23:00" or
+/// "11:00 PM").
 nonisolated public enum RestCopy {
     // MARK: Schedule
 
@@ -66,29 +66,5 @@ nonisolated public enum RestCopy {
             if contiguous { return "\(words[0]) to \(words[words.count - 1])" }
             return words.dropLast().joined(separator: ", ") + " and " + words[words.count - 1]
         }
-    }
-
-    // MARK: Wind-down mode
-
-    /// The line under the bedside clock, and its spoken form: "38m until bed" before tonight's bedtime, "Wake-up at
-    /// 07:00" (tonight's wake) once the night has started.
-    public static func bedsideLine(
-        at date: Date, schedule: WeeklySleepSchedule, calendar: Calendar, locale: Locale
-    ) -> (text: String, spoken: String) {
-        let windows = PhaseWindows(weekly: schedule)
-        let today = windows.day(containing: date, calendar: calendar)
-        if today.phase(at: date) == .night {
-            let wake = HomeFormat.clock(schedule.schedule(forNight: today.day, calendar: calendar).wake, locale: locale)
-            return ("Wake-up at \(wake)", "Wake-up at \(wake).")
-        }
-        let bedtime = windows.nextStart(of: .night, after: date, calendar: calendar)
-        let minutes = HomeFormat.minutesUntil(bedtime, from: date)
-        return ("\(HomeFormat.duration(minutes: minutes)) until bed",
-                "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) until bed.")
-    }
-
-    /// After Goodnight: "Phone down at 23:04".
-    public static func phoneDown(at time: ClockTime, locale: Locale) -> String {
-        "Phone down at \(HomeFormat.clock(time, locale: locale))"
     }
 }

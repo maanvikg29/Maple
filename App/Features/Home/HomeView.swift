@@ -35,8 +35,6 @@ struct HomeView: View {
     @State private var timelineStart = HomeView.minuteStart(of: .now)
     /// The Locked hold's progress (F1 design §5.2).
     @State private var holdProgress = 0.0
-    /// Wind-down mode's log: whether it is on, and tonight's Goodnight (spec §3.4).
-    private let bedside = BedsideLog.shared
     #if DEBUG
     @State private var demoApplied = false
     #endif
@@ -51,15 +49,13 @@ struct HomeView: View {
             let now = clock.date(forTimeline: timeline.date)
             let focus = focusStatus()
             let content = HomeContent(
-                collection: collection, now: now, bedside: bedside.state(at: now, collection: collection),
-                lastNight: nil, noSleepHint: false,
-                focus: focus, provisionalSeconds: provisionalSeconds()
+                collection: collection, now: now, focus: focus, provisionalSeconds: provisionalSeconds()
             )
             Group {
                 if collection.context.features.syrupVan {
                     // The van is home (syrup van design §5.1). The sheets, covers and requests below stay this view's.
                     VanSceneView(
-                        now: now, streak: content.streak, prompt: vanPrompt(content.state),
+                        now: now, streak: content.streak, evening: eveningOffer(content.state),
                         // Only time that counts is saved: as the tree home's numeral, once blocking is ready.
                         savedTodaySeconds: focus.map { $0.blocking == .ready ? $0.savedTodaySeconds : 0 } ?? 0,
                         // The van has no leaf types: no Herbarium, and the maple in the picture is only the picture.
@@ -76,7 +72,7 @@ struct HomeView: View {
                 everySecond = running
             }
         }
-        // Under a full-screen cover (the reveal, wind-down mode, the Tree view) the scene and the sky hold their frame.
+        // Under a full-screen cover (the reveal, the Tree view) the scene and the sky hold their frame.
         .environment(\.treeScenesPaused, cover != nil)
         .background(theme.colors.background)
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -100,6 +96,8 @@ struct HomeView: View {
                     #if DEBUG
                     .revealDemoMotion()
                     #endif
+            case .evening:
+                EveningSessionSheet()
             }
         }
         .fullScreenCover(item: $cover, onDismiss: presentPendingTree) { cover in
@@ -109,8 +107,6 @@ struct HomeView: View {
                     .navigationTransition(.zoom(sourceID: Self.mapleTransitionID, in: zoom))
             case .reveal(let speciesID):
                 RevealFlow(startingWith: speciesID)
-            case .windDown:
-                WindDownView()
             }
         }
         // Leaf detail's "Show on my maple", from any tab (spec §5.6).
@@ -160,8 +156,7 @@ struct HomeView: View {
         let fit = HomeLayout.firstScreen(
             stageHeight: HomeLayout.stageHeight(screenHeight: screenHeight, accessibilitySize: accessibilitySize),
             visibleHeight: proxy.size.height - measured.header, belowStage: measured.belowStage,
-            action: measured.action, hasAction: state.action != nil || state.secondaryAction != nil,
-            hasRow: content.row != nil || content.showsNoSleepHint
+            action: measured.action, hasAction: state.action != nil, hasRow: content.row != nil
         )
         let stageHeight = fit.heroHeight
         let width = proxy.size.width
@@ -182,7 +177,7 @@ struct HomeView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured.belowStage = $0 }
 
                 if !fit.pinsAction {
-                    let hasRow = content.row != nil || content.showsNoSleepHint
+                    let hasRow = content.row != nil
                     action(state)
                         .padding(.top, hasRow ? HomeLayout.actionGap : HomeLayout.rowGap)
                 }
@@ -243,12 +238,7 @@ struct HomeView: View {
                     .opacity(state.contentOpacity)
             }
 
-            if content.showsNoSleepHint {
-                NoSleepHint()
-                    .padding(.horizontal, theme.spacing.homeMargin)
-                    .padding(.top, HomeLayout.rowGap)
-                    .opacity(state.contentOpacity)
-            } else if let row = content.row {
+            if let row = content.row {
                 nextLeafRow(row)
                     .padding(.horizontal, theme.spacing.homeMargin)
                     .padding(.top, HomeLayout.rowGap)
@@ -263,7 +253,7 @@ struct HomeView: View {
     }
 
     /// The one primary capsule: a hold for a Locked start that can go straight ahead (F1 design §5.2), the moonlight
-    /// capsule otherwise, or night's glass capsule once sleep sounds ship; nothing when there is no action.
+    /// capsule otherwise; nothing when there is no action.
     @ViewBuilder
     private func action(_ state: NowState) -> some View {
         if case .startFocus(let start) = state.action, start.needsHold {
@@ -290,11 +280,6 @@ struct HomeView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured.action = $0 }
                 .padding(.horizontal, theme.spacing.homeMargin)
                 .transition(.opacity)
-        } else if let secondary = state.secondaryAction {
-            Button(secondary.title) { perform(secondary) }
-                .buttonStyle(.glassCapsule)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured.action = $0 }
-                .transition(.opacity)
         }
     }
 
@@ -318,21 +303,18 @@ struct HomeView: View {
 
     // MARK: Actions
 
-    /// The evening's prompt, from wind-down start until morning while no session runs
-    /// (`VanHomeModel.offersEveningSession`). It opens wind-down until the evening session's screens replace it.
-    private func vanPrompt(_ state: NowState) -> VanHomeView.Prompt? {
+    /// The van's zzz, from wind-down start until morning while no session runs (`VanHomeModel.offersEveningSession`):
+    /// it opens "Rest your apps until 7:00 AM" (no sleep in Maple, 28 Nov 2026).
+    private func eveningOffer(_ state: NowState) -> (() -> Void)? {
         let sessions = focusStores?.sessions
         guard VanHomeModel.offersEveningSession(
             phase: state.phase, isSessionRunning: sessions?.running != nil, isSettled: sessions?.isLedgerReadable ?? false
         ) else { return nil }
-        let action = state.action ?? .startWindDown
-        return VanHomeView.Prompt(title: action.title) { perform(action) }
+        return { sheet = .evening }
     }
 
     private func perform(_ action: NowState.Action) {
         switch action {
-        case .startWindDown, .returnToWindDown:
-            cover = .windDown
         case .openReveals:
             presentingRevealWithoutSlide { cover = .reveal(nil) }
         case .startFocus(let start):
@@ -350,14 +332,6 @@ struct HomeView: View {
             router.showFocus(.returnToSession)
         case .turnOnBlocking:
             router.showFocus(.needsScreenTime)
-        }
-    }
-
-    private func perform(_ action: NowState.SecondaryAction) {
-        switch action {
-        case .sleepSounds:
-            // Sleep sounds ship in F2 (`ShippedFeatures.sleepSounds`), so Home never offers this yet: nothing opens.
-            break
         }
     }
 
@@ -437,34 +411,35 @@ struct HomeView: View {
     #endif
 }
 
-/// Home's sheets (spec §2.3): Profile `.large`, and the Focus sheets: Saved today from the numeral, the streak from the header (F1 design §5.9, §5.15).
+/// Home's sheets (spec §2.3): Profile `.large`, and the Focus sheets: Saved today from the numeral, the streak from the header (F1 design §5.9, §5.15), and the van's evening session from the zzz.
 enum HomeSheet: Identifiable, Hashable {
     case profile
     case savedToday
     case streak
+    /// "Rest your apps until 7:00 AM" (`EveningSessionSheet`).
+    case evening
 
     var id: String {
         switch self {
         case .profile: "profile"
         case .savedToday: "savedToday"
         case .streak: "streak"
+        case .evening: "evening"
         }
     }
 }
 
-/// Home's full-screen covers: the Tree view, the reveal and wind-down mode.
+/// Home's full-screen covers: the Tree view and the reveal.
 enum HomeCover: Identifiable, Hashable {
     /// The Tree view, optionally zoomed onto one species.
     case tree(focusing: String?)
     /// Opens the waiting queue, starting with this leaf when given.
     case reveal(String?)
-    case windDown
 
     var id: String {
         switch self {
         case .tree(let speciesID): "tree.\(speciesID ?? "")"
         case .reveal(let speciesID): "reveal.\(speciesID ?? "")"
-        case .windDown: "windDown"
         }
     }
 }

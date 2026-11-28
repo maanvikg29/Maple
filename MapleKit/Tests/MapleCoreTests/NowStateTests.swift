@@ -70,18 +70,15 @@ struct NowPhaseTests {
 struct NowStateTests {
     private func state(
         _ hour: Int, _ minute: Int = 0, locale: Locale = enGB, pending: Int = 0,
-        features: ShippedFeatures = .current,
-        lastNight: LastNightSleep? = nil, goodnightAt: Date? = nil, focus: FocusStatus? = nil,
-        windDownActive: Bool = false
+        features: ShippedFeatures = .current, focus: FocusStatus? = nil
     ) -> NowState {
         NowState.resolve(
             date: at(2026, 10, 10, hour, minute), schedule: .standard, calendar: utc, locale: locale,
-            pending: pending, features: features, lastNight: lastNight, goodnightAt: goodnightAt,
-            focus: focus, windDownActive: windDownActive
+            pending: pending, features: features, focus: focus
         )
     }
 
-    @Test("Evening: countdown to wind-down, dimmed Start wind-down")
+    @Test("Evening: countdown to wind-down, and no action: wind-down mode is gone")
     func evening() {
         let now = state(20, 55)
         #expect(now.phase == .evening)
@@ -89,13 +86,10 @@ struct NowStateTests {
         #expect(now.numeral.parts == [.value("1"), .unit("h"), .value("20"), .unit("m")])
         #expect(now.numeral.text == "1h 20m")
         #expect(now.caption == "until wind-down · bed 23:00")
-        #expect(now.action == .startWindDown)
-        #expect(now.action?.title == "Start wind-down")
-        #expect(now.actionIsDimmed)
+        #expect(now.action == nil)
         #expect(now.waitingCount == 0)
         #expect(now.contentOpacity == 1)
         #expect(now.showsBelowTheFold)
-        #expect(state(20, 55, windDownActive: true).action == .returnToWindDown)
     }
 
     @Test("Countdowns round up to the minute so they never read 0m inside the window")
@@ -106,28 +100,20 @@ struct NowStateTests {
         #expect(hours.numeral.parts == [.value("2"), .unit("h")])
     }
 
-    @Test("Wind-down: countdown to bed")
-    func windDown() {
-        let now = state(22, 22)
-        #expect(now.content == .untilBed)
-        #expect(now.numeral.parts == [.value("38"), .unit("m")])
-        #expect(now.caption == "until bed · phone down at 23:00")
-        #expect(now.action == .startWindDown)
-        #expect(now.actionIsDimmed)
-        #expect(state(22, 22, windDownActive: true).action?.title == "Return to wind-down")
-    }
-
-    @Test("Night: wake time, no primary, text at 80%, nothing below the fold")
-    func night() {
-        let now = state(23, 30)
-        #expect(now.content == .wake)
-        #expect(now.numeral.parts == [.value("07:00")])
-        #expect(now.caption == "wake-up · your maple is resting")
-        #expect(now.action == nil)
-        #expect(now.secondaryAction == nil)
-        #expect(now.contentOpacity == 0.8)
-        #expect(!now.showsBelowTheFold)
-        #expect(state(2, 0, features: .all).secondaryAction == .sleepSounds)
+    @Test("Wind-down and night show the day's saved time and offer nothing; the van's zzz is its own")
+    func windDownAndNight() {
+        let saved = FocusStatus(savedTodaySeconds: 80 * 60 + 30, savedTotalSeconds: 41 * 3600 + 600)
+        for (hour, minute) in [(22, 22), (23, 30), (2, 0)] {
+            let now = state(hour, minute, features: .all, focus: saved)
+            #expect(now.action == nil)
+            #expect(now.content == .savedToday)
+            #expect(now.numeral.text == "1h 20m")
+            #expect(now.caption == "saved today · 41h in all")
+        }
+        let night = state(23, 30, features: .all, focus: saved)
+        #expect(night.contentOpacity == 0.8)
+        #expect(!night.showsBelowTheFold)
+        #expect(state(22, 22, features: .all, focus: saved).contentOpacity == 1)
     }
 
     @Test("Day before focus ships: countdown to wind-down, no action")
@@ -183,7 +169,6 @@ struct NowStateTests {
         #expect(NowState.Action.startFocus(long).spokenTitle(locale: enGB) == "Start study, 1 hour, 30 minutes")
         #expect(NowState.Action.returnToSession.spokenTitle(locale: enGB) == "Return to session")
         #expect(NowState.Action.turnOnBlocking.spokenTitle(locale: enGB) == "Turn on blocking")
-        #expect(NowState.Action.startWindDown.spokenTitle(locale: enGB) == "Start wind-down")
     }
 
     @Test("Before the day's first session: the lifetime total; with nothing ever saved, the countdown")
@@ -224,7 +209,6 @@ struct NowStateTests {
                 #expect(now.caption.isEmpty)
                 #expect(now.spoken.isEmpty)
                 #expect(now.action == nil)
-                #expect(now.secondaryAction == nil)
                 #expect(now.waitingCount == 0)
                 #expect(!now.refreshesEverySecond)
             }
@@ -263,26 +247,6 @@ struct NowStateTests {
         #expect(now.caption == "saved yesterday · 41h in all")
         #expect(now.action == nil)
         #expect(state(7, 40, features: .all, focus: FocusStatus(savedTotalSeconds: 41 * 3600)).content == .windDownTonight)
-        #expect(state(7, 40, features: .all, goodnightAt: at(2026, 10, 9, 23, 4),
-                      focus: FocusStatus(savedYesterdaySeconds: 3600)).content == .goodnight)
-    }
-
-    @Test("Morning with Apple Health: last night's sleep")
-    func morningHealth() {
-        let night = LastNightSleep(asleep: at(2026, 10, 9, 23, 8), awake: at(2026, 10, 10, 6, 20), duration: 7 * 3600 + 12 * 60)
-        let now = state(7, 40, lastNight: night)
-        #expect(now.content == .lastNightSleep)
-        #expect(now.numeral.text == "7h 12m")
-        #expect(now.caption == "asleep 23:08 · up 06:20")
-        #expect(now.action == nil)
-    }
-
-    @Test("Morning without Apple Health: Goodnight time")
-    func morningGoodnight() {
-        let now = state(7, 40, goodnightAt: at(2026, 10, 9, 23, 4))
-        #expect(now.content == .goodnight)
-        #expect(now.numeral.parts == [.value("23:04")])
-        #expect(now.caption == "in bed · bedtime 23:00")
     }
 
     @Test("Morning with no data for last night: tonight's wind-down start as a clock time, not a long countdown")
@@ -307,8 +271,6 @@ struct NowStateTests {
         #expect(state(6, 0).content == .windDownTonight)
         #expect(state(9, 59).content == .windDownTonight)
         #expect(state(7, 40, features: .all).content == .windDownTonight)
-        // Data for last night still wins.
-        #expect(state(7, 40, goodnightAt: at(2026, 10, 9, 23, 4)).content == .goodnight)
         // Pending leaves keep the numeral and take the action.
         let pending = state(7, 40, pending: 1)
         #expect(pending.content == .windDownTonight)
@@ -354,11 +316,8 @@ struct NowStateTests {
 
     @Test("Every caption fits the Home copy rule: one line of 7 words or fewer")
     func captionLength() {
-        let night = LastNightSleep(asleep: at(2026, 10, 9, 23, 8), awake: at(2026, 10, 10, 6, 20), duration: 26_000)
         for locale in [enGB, enUS] {
             let states = [
-                state(7, 40, locale: locale, lastNight: night),
-                state(7, 40, locale: locale, goodnightAt: at(2026, 10, 9, 23, 4)),
                 state(7, 40, locale: locale),
                 state(13, 40, locale: locale),
                 state(13, 40, locale: locale, features: .all, focus: FocusStatus(savedTodaySeconds: 85 * 60, savedTotalSeconds: 41 * 3600)),
@@ -379,8 +338,7 @@ struct NowStateTests {
 
     @Test("Clock times follow the locale")
     func locale() {
-        let night = state(23, 30, locale: enUS)
-        #expect(night.numeral.parts == [.value("7:00"), .unit(" AM")])
+        #expect(state(7, 40, locale: enUS).numeral.parts == [.value("10:15"), .unit(" PM")])
         #expect(state(20, 55, locale: enUS).caption == "until wind-down · bed 11:00 PM")
     }
 

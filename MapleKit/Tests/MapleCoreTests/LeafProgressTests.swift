@@ -40,8 +40,7 @@ struct AvailabilityTests {
         let shipped = RewardCategoryID.allCases.filter { ShippedFeatures.current.isShipped($0) }
         #expect(shipped == [.firstLeaf, .hoursSaved, .sessionsFinished, .focusStreak])
         #expect(ShippedFeatures.current.focus)
-        #expect(!ShippedFeatures.current.sleepSounds)
-        #expect(ShippedFeatures.all.focus && ShippedFeatures.all.sleepSounds)
+        #expect(ShippedFeatures.all.focus)
         #expect(RewardCategoryID.allCases.allSatisfy { ShippedFeatures.all.isShipped($0) == ($0 != .restedNights) })
     }
 

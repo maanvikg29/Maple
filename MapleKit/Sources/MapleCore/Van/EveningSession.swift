@@ -28,6 +28,13 @@ public enum EveningSession {
         "\(FocusTimeText.remaining(Double(max(0, seconds)))) left"
     }
 
+    /// The running scene for VoiceOver: "Resting your apps until 7:00 AM, 8 hours, 30 minutes left".
+    public static func spokenLine(until: Date, secondsLeft: Int, locale: Locale, calendar: Calendar) -> String {
+        let minutes = Int((Double(max(0, secondsLeft)) / 60).rounded(.up))
+        return "Resting your apps until \(clock(until, locale: locale, calendar: calendar)), "
+            + "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) left"
+    }
+
     /// The zzz button's VoiceOver label.
     public static let spokenButton = "Rest your apps until morning"
     /// The session-end notification's words, at the wake time.

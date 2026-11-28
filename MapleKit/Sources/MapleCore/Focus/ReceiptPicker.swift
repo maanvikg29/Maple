@@ -30,7 +30,8 @@ public enum ReceiptPicker {
     public static func canShow(_ id: UUID, isLoaded: Bool, running: SessionRecord?, sessions: [SessionRecord]) -> Bool {
         guard isLoaded else { return true }
         if let running, !running.isEnded, running.id != id { return false }
-        return sessions.contains { $0.id == id }
+        // An evening session has no receipt: its "Good morning" just opens Maple.
+        return sessions.contains { $0.id == id && !$0.plan.isEvening }
     }
 
     /// A blocking session that ended without its block ever confirmed: the start couldn't be written whole, so it was

@@ -40,13 +40,13 @@ private struct DesignControlSet: View {
             sample("Primary · normal, dimmed, disabled") {
                 VStack(spacing: theme.spacing.sm) {
                     Button("Open your new leaf") {}.buttonStyle(.moonlight)
-                    Button("Start wind-down") {}.buttonStyle(.moonlight(dimmed: true))
+                    Button("Return to session") {}.buttonStyle(.moonlight(dimmed: true))
                     Button("Start focus") {}.buttonStyle(.moonlight).disabled(true)
                 }
             }
             sample("Glass capsule · 44 and 32 (compact)") {
                 HStack(spacing: theme.spacing.sm) {
-                    Button("Sleep sounds") {}.buttonStyle(.glassCapsule)
+                    Button("Change apps") {}.buttonStyle(.glassCapsule)
                     Button("Turn on") {}.buttonStyle(.glassCapsule(.compact))
                 }
             }
@@ -78,14 +78,11 @@ private struct DesignControlSet: View {
             sample("Segmented capsule · 32 and 36") {
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     SegmentedCapsule(selection: $colourway, options: ["Pressed", "Summer", "Autumn"]) { $0 }
-                    SegmentedCapsule(selection: $mode, options: ["Sleep", "Focus"], size: .regular, fillsWidth: true) { $0 }
+                    SegmentedCapsule(selection: $mode, options: ["Study", "Focus"], size: .regular, fillsWidth: true) { $0 }
                 }
             }
             sample("Text link") {
                 TextLink("All insights") {}
-            }
-            sample("No sleep from Apple Health · Home's row, 13 secondary") {
-                NoSleepHint()
             }
             sample("Progress · 2, 3 (owned bar, the one amber bar) and 4") {
                 VStack(spacing: theme.spacing.sm) {

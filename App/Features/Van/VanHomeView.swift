@@ -14,7 +14,8 @@ struct VanHomeView: View {
     let model: VanHomeModel
     let now: Date
     let streak: Int
-    let prompt: Prompt?
+    /// The zzz, from wind-down start until morning: it opens "Rest your apps until 7:00 AM" (`EveningSessionSheet`).
+    let evening: (() -> Void)?
     /// How many leaves have been cooked from here: each one is a light tap in the hand, and a dance from Pip.
     let cooked: Int
     /// How many finished sessions Pip has come home from while this view has been up: each one is a dance.
@@ -29,12 +30,6 @@ struct VanHomeView: View {
     let onStreak: () -> Void
     /// Today's saved time, under the clock, opens Saved today (focus spec §5.9).
     let onSavedToday: () -> Void
-
-    /// One more thing to do from home, above the van's own button: a waiting leaf's reveal, or wind-down.
-    struct Prompt {
-        let title: String
-        let action: () -> Void
-    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -344,8 +339,8 @@ struct VanHomeView: View {
             .accessibilityHint(model.enterHint)
             Spacer(minLength: 8)
             VStack(spacing: 8) {
-                if let prompt {
-                    pictureButton("VanIconSleep", label: prompt.title, size: 58, action: prompt.action)
+                if let evening {
+                    pictureButton("VanIconSleep", label: EveningSession.spokenButton, size: 58, action: evening)
                         .transition(.scale.combined(with: .opacity))
                 }
                 pictureButton("VanIconTools", label: "Machines", size: 66, action: onMachines)

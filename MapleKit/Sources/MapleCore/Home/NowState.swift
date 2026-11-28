@@ -1,20 +1,6 @@
 import Foundation
 import MapleFocusCore
 
-/// Last night's sleep from Apple Health (Home's morning numeral).
-public struct LastNightSleep: Sendable, Hashable {
-    public var asleep: Date
-    public var awake: Date
-    /// Time asleep, which can be shorter than awake − asleep.
-    public var duration: TimeInterval
-
-    public init(asleep: Date, awake: Date, duration: TimeInterval) {
-        self.asleep = asleep
-        self.awake = awake
-        self.duration = duration
-    }
-}
-
 /// What Home's Start would begin (F1 design §5.10): the last-used preset, and whether it can start at once.
 public struct FocusStart: Sendable, Hashable {
     public var presetID: UUID
@@ -85,16 +71,12 @@ public struct FocusStatus: Sendable, Hashable {
 public struct NowState: Sendable, Equatable {
     /// Which row of the table the numeral and caption come from.
     public enum Content: Sendable, Equatable {
-        /// Morning with Apple Health: "7h 12m" · "asleep 23:08 · up 06:20".
-        case lastNightSleep
-        /// Morning without Apple Health: "23:04" · "in bed · bedtime 23:00".
-        case goodnight
-        /// Morning with no sleep data, once something was saved yesterday: "1h 50m" · "saved yesterday · 41h in all".
+        /// Morning, once something was saved yesterday: "1h 50m" · "saved yesterday · 41h in all".
         case savedYesterday
-        /// Morning with no data for last night: tonight's wind-down start as a clock time, "22:15" ·
+        /// Morning otherwise: tonight's wind-down start as a clock time, "22:15" ·
         /// "wind-down tonight · bed 23:00" (a countdown would read "14h 45m" at 7 AM).
         case windDownTonight
-        /// Day: "1h 20m" · "saved today · 41h in all".
+        /// Day, wind-down and night: "1h 20m" · "saved today · 41h in all".
         case savedToday
         /// Day before its first session: "41h" · "saved in all · none yet today" (F1-25).
         case savedInAll
@@ -103,10 +85,6 @@ public struct NowState: Sendable, Equatable {
         case untilWindDown
         /// A session running, in every phase: "18m" · "left in this session".
         case focusRunning
-        /// Wind-down: "38m" · "until bed · phone down at 23:00".
-        case untilBed
-        /// Night: "07:00" · "wake-up · your maple is resting".
-        case wake
         /// Focus ships and the session store's first refresh hasn't run (F1 design §5.10): a session may be running, so
         /// Home holds its numeral, caption, next leaf and action until it has. A relaunch mid-session never flashes
         /// Start, nor "Turn on blocking" in a build that can block.
@@ -115,8 +93,6 @@ public struct NowState: Sendable, Equatable {
 
     /// Home's one primary action. Nil when there is none: the capsule disappears and nothing replaces it.
     public enum Action: Sendable, Hashable {
-        case startWindDown
-        case returnToWindDown
         /// Begins the preset at once when its readiness allows; otherwise opens the Focus tab with it selected. There
         /// is no long-press menu (F1-20).
         case startFocus(FocusStart)
@@ -129,21 +105,12 @@ public struct NowState: Sendable, Equatable {
         /// The capsule's label.
         public var title: String {
             switch self {
-            case .startWindDown: "Start wind-down"
-            case .returnToWindDown: "Return to wind-down"
             case .startFocus(let start): start.title
             case .returnToSession: "Return to session"
             case .turnOnBlocking: "Turn on blocking"
             case .openReveals(let count): count == 1 ? "Open your new leaf" : "Open \(count) new leaves"
             }
         }
-    }
-
-    /// A 44pt glass capsule in place of the primary (night, once sounds ship).
-    public enum SecondaryAction: Sendable, Hashable {
-        case sleepSounds
-
-        public var title: String { "Sleep sounds" }
     }
 
     /// The hero numeral's parts and its spoken form.
@@ -175,7 +142,6 @@ public struct NowState: Sendable, Equatable {
     public let action: Action?
     /// Evening and wind-down use the dimmed primary capsule.
     public let actionIsDimmed: Bool
-    public let secondaryAction: SecondaryAction?
     /// Leaves waiting to be opened that Home shows now (0 in wind-down and at night). Above 0, the next-leaf row
     /// becomes its waiting variant.
     public let waitingCount: Int
@@ -200,38 +166,29 @@ public struct NowState: Sendable, Equatable {
     ///   - pending: Leaves that are no longer held (`CollectionStore.pending(at:)`); they surface only in morning,
     ///     day and evening.
     ///   - features: What this build ships.
-    ///   - lastNight: Last night's sleep from Apple Health, when available.
-    ///   - goodnightAt: Last night's Goodnight tap, used when Apple Health has nothing.
     ///   - focus: Today's focus, once the timer ships (display credit).
-    ///   - windDownActive: Wind-down mode is open.
     public static func resolve(
         date: Date, schedule: SleepSchedule, calendar: Calendar = .current, locale: Locale = .current,
-        pending: Int = 0, features: ShippedFeatures = .current,
-        lastNight: LastNightSleep? = nil, goodnightAt: Date? = nil, focus: FocusStatus? = nil,
-        windDownActive: Bool = false
+        pending: Int = 0, features: ShippedFeatures = .current, focus: FocusStatus? = nil
     ) -> NowState {
         resolve(
             date: date, weekly: .everyNight(schedule), calendar: calendar, locale: locale, pending: pending,
-            features: features, lastNight: lastNight, goodnightAt: goodnightAt, focus: focus,
-            windDownActive: windDownActive
+            features: features, focus: focus
         )
     }
 
     /// Resolves Home's state (spec §3.4) for the member's weekly schedule. Every caption names tonight's times ("bed
-    /// 00:30" on a weekend night, `WeeklySleepSchedule.tonight(at:calendar:)`); the morning's "in bed · bedtime" names
-    /// last night's bedtime, the one the Goodnight tap answered.
+    /// 00:30" on a weekend night, `WeeklySleepSchedule.tonight(at:calendar:)`). Wind-down and night show the day's
+    /// saved time and offer nothing: wind-down mode went with sleep (28 Nov 2026), and the van's zzz is its own.
     public static func resolve(
         date: Date, weekly: WeeklySleepSchedule, calendar: Calendar = .current, locale: Locale = .current,
-        pending: Int = 0, features: ShippedFeatures = .current,
-        lastNight: LastNightSleep? = nil, goodnightAt: Date? = nil, focus: FocusStatus? = nil,
-        windDownActive: Bool = false
+        pending: Int = 0, features: ShippedFeatures = .current, focus: FocusStatus? = nil
     ) -> NowState {
         let windows = PhaseWindows(weekly: weekly)
         let today = windows.day(containing: date, calendar: calendar)
         let phase = today.phase(at: date)
         // Tonight's schedule drives the evening, wind-down and night; last night's woke the member this morning.
         let schedule = weekly.schedule(forNight: today.day, calendar: calendar)
-        let previous = weekly.schedule(forNight: today.day.adding(days: -1, calendar: calendar), calendar: calendar)
         let bed = HomeFormat.clock(schedule.bedtime, locale: locale)
 
         func untilWindDown() -> (Content, [NumeralPart], String, String) {
@@ -267,7 +224,7 @@ public struct NowState: Sendable, Equatable {
         if features.focus, let focus, !focus.isLoaded {
             return NowState(
                 phase: phase, content: .settling, numeral: Numeral(parts: []), caption: "", spoken: "", action: nil,
-                actionIsDimmed: phase == .evening || phase == .windDown, secondaryAction: nil, waitingCount: 0,
+                actionIsDimmed: phase == .evening || phase == .windDown, waitingCount: 0,
                 contentOpacity: phase == .night ? 0.8 : 1, showsBelowTheFold: phase != .night, refreshesEverySecond: false
             )
         }
@@ -283,19 +240,7 @@ public struct NowState: Sendable, Equatable {
         } else {
             switch phase {
             case .morning:
-                if let lastNight {
-                    let minutes = Int((lastNight.duration / 60).rounded())
-                    let asleep = HomeFormat.clock(HomeFormat.clockTime(of: lastNight.asleep, calendar: calendar), locale: locale)
-                    let up = HomeFormat.clock(HomeFormat.clockTime(of: lastNight.awake, calendar: calendar), locale: locale)
-                    content = (.lastNightSleep, HomeFormat.durationParts(minutes: minutes), "asleep \(asleep) · up \(up)",
-                               "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) asleep last night. Asleep at \(asleep), up at \(up).")
-                } else if let goodnightAt {
-                    let time = HomeFormat.clockTime(of: goodnightAt, calendar: calendar)
-                    let text = HomeFormat.clock(time, locale: locale)
-                    let lastBed = HomeFormat.clock(previous.bedtime, locale: locale)
-                    content = (.goodnight, HomeFormat.clockParts(time, locale: locale), "in bed · bedtime \(lastBed)",
-                               "In bed at \(text). Bedtime \(lastBed).")
-                } else if features.focus, let focus, focus.savedYesterdaySeconds >= 60 {
+                if features.focus, let focus, focus.savedYesterdaySeconds >= 60 {
                     let minutes = focus.savedYesterdaySeconds / 60
                     let total = Numeral(parts: inAll(focus.savedTotalSeconds)).text
                     content = (.savedYesterday, HomeFormat.durationParts(minutes: minutes), "saved yesterday · \(total) in all",
@@ -306,19 +251,10 @@ public struct NowState: Sendable, Equatable {
                     content = (.windDownTonight, HomeFormat.clockParts(schedule.windDownStart, locale: locale),
                                "wind-down tonight · bed \(bed)", "Wind-down tonight at \(windDown). Bed at \(bed).")
                 }
-            case .day:
+            case .day, .windDown, .night:
                 content = dayContent()
             case .evening:
                 content = untilWindDown()
-            case .windDown:
-                let bedtime = windows.nextStart(of: .night, after: date, calendar: calendar)
-                let minutes = HomeFormat.minutesUntil(bedtime, from: date)
-                content = (.untilBed, HomeFormat.durationParts(minutes: minutes), "until bed · phone down at \(bed)",
-                           "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) until bed. Phone down at \(bed).")
-            case .night:
-                let wake = HomeFormat.clock(schedule.wake, locale: locale)
-                content = (.wake, HomeFormat.clockParts(schedule.wake, locale: locale), "wake-up · your maple is resting",
-                           "Wake-up at \(wake). Your maple is resting.")
             }
         }
 
@@ -330,7 +266,7 @@ public struct NowState: Sendable, Equatable {
             action = .openReveals(count: waiting)
         } else {
             switch phase {
-            case .morning, .night:
+            case .morning, .evening, .windDown, .night:
                 action = nil
             case .day:
                 if features.focus, let focus {
@@ -342,8 +278,6 @@ public struct NowState: Sendable, Equatable {
                 } else {
                     action = nil
                 }
-            case .evening, .windDown:
-                action = windDownActive ? .returnToWindDown : .startWindDown
             }
         }
 
@@ -351,7 +285,6 @@ public struct NowState: Sendable, Equatable {
             phase: phase, content: content.0, numeral: Numeral(parts: content.1), caption: content.2, spoken: content.3,
             action: action,
             actionIsDimmed: phase == .evening || phase == .windDown,
-            secondaryAction: phase == .night && features.sleepSounds ? .sleepSounds : nil,
             waitingCount: waiting, contentOpacity: phase == .night ? 0.8 : 1, showsBelowTheFold: phase != .night,
             refreshesEverySecond: runningFocus != nil
         )
@@ -359,7 +292,7 @@ public struct NowState: Sendable, Equatable {
 
     private init(
         phase: NowPhase, content: Content, numeral: Numeral, caption: String, spoken: String,
-        action: Action?, actionIsDimmed: Bool, secondaryAction: SecondaryAction?, waitingCount: Int, contentOpacity: Double,
+        action: Action?, actionIsDimmed: Bool, waitingCount: Int, contentOpacity: Double,
         showsBelowTheFold: Bool, refreshesEverySecond: Bool
     ) {
         self.phase = phase
@@ -369,7 +302,6 @@ public struct NowState: Sendable, Equatable {
         self.spoken = spoken
         self.action = action
         self.actionIsDimmed = actionIsDimmed
-        self.secondaryAction = secondaryAction
         self.waitingCount = waitingCount
         self.contentOpacity = contentOpacity
         self.showsBelowTheFold = showsBelowTheFold

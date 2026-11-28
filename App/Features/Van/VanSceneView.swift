@@ -8,8 +8,8 @@ import SwiftUI
 struct VanSceneView: View {
     let now: Date
     let streak: Int
-    /// The evening prompt, from wind-down start until morning (`VanHomeModel.offersEveningSession`).
-    let prompt: VanHomeView.Prompt?
+    /// The zzz, from wind-down start until morning (`VanHomeModel.offersEveningSession`); nil hides it.
+    let evening: (() -> Void)?
     /// Time saved today (`FocusStatus.savedTodaySeconds`), 0 when nothing counts.
     let savedTodaySeconds: Int
     let onProfile: () -> Void
@@ -39,7 +39,7 @@ struct VanSceneView: View {
             savedTodaySeconds: savedTodaySeconds
         )
         VanHomeView(
-            model: model, now: now, streak: streak, prompt: prompt, cooked: cooked, cheers: cheers, isSessionRunning: running != nil,
+            model: model, now: now, streak: streak, evening: evening, cooked: cooked, cheers: cheers, isSessionRunning: running != nil,
             onEnter: openTimer,
             onCook: { if workshop.cook() > 0 { cooked += 1 } },
             onMachines: { showsMachines = true }, onHistory: { showsHistory = true },

@@ -15,7 +15,6 @@ struct FreeBuildTests {
     func ships() {
         #expect(ShippedFeatures.current.releases == [.m1, .f1])
         #expect(ShippedFeatures.current.focus && ShippedFeatures.current.screenTime)
-        #expect(!ShippedFeatures.current.sleepSounds)
     }
 
     @Test("A live launch that can't block shows Screen Time leaves as not in this build, and Home has no next leaf to show")
