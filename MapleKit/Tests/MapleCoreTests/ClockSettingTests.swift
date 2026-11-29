@@ -125,6 +125,26 @@ struct ClockSettingTests {
         #expect(clock.minutes == 175)
     }
 
+    @Test("After spinning several turns past 3 hours, the hand moves again the first time the finger comes round to it")
+    func comingBackAfterSpinning() {
+        var clock = ClockSetting(minutes: 180)
+        // Three turns clockwise past the top, ending on the hand at 12.
+        for step in 1 ... 36 * 3 { clock.turn(toAngle: Double(step * 5) * 6) }
+        #expect(clock.minutes == 180)
+        // Five minutes back from the hand: the length comes down, without first unwinding a turn of slack.
+        clock.turn(toAngle: 55 * 6)
+        #expect(clock.minutes == 175)
+    }
+
+    @Test("After spinning several turns back past 20 minutes, the hand moves again the first time the finger comes round")
+    func comingBackAfterSpinningDown() {
+        var clock = ClockSetting(minutes: 20)
+        for step in 1 ... 36 * 3 { clock.turn(toAngle: Double(20 - step * 5) * 6) }
+        #expect(clock.minutes == 20)
+        clock.turn(toAngle: 25 * 6)
+        #expect(clock.minutes == 25)
+    }
+
     @Test("Lifting the finger forgets how far past the limit it went, so the next touch starts from the hand")
     func settling() {
         var clock = ClockSetting(minutes: 180)

@@ -7,7 +7,7 @@ import Foundation
 /// step (`DialLayout`).
 public struct ClockSetting: Sendable, Equatable {
     public private(set) var minutes: Int
-    /// Where the finger has turned the hand to during a drag. It can run up to a turn past a limit while the hand waits
+    /// Where the finger has turned the hand to during a drag. It can run up to half a turn past a limit while the hand waits
     /// there, so the hand stays put however far the finger spins on, and moves again when the finger comes back to it.
     private var wanted: Int
 
@@ -45,8 +45,11 @@ public struct ClockSetting: Sendable, Equatable {
         let position = (wanted % 60 + 60) % 60
         var delta = (target - position + 60) % 60
         if delta >= 30 { delta -= 60 }
-        // One turn of slack past each limit is enough: half a turn ahead of the hand is the most a touch can be.
-        wanted = min(max(wanted + delta, DialLayout.minimumMinutes - 60), DialLayout.maximumMinutes + 60)
+        // Exactly half a turn either way: below the shortest length, back towards it.
+        if delta == -30, wanted < DialLayout.minimumMinutes { delta = 30 }
+        // Half a turn of slack past each limit: the shortest way can't tell more apart, and with a whole turn a finger
+        // that span on for several turns had to unwind one before the hand would move again.
+        wanted = min(max(wanted + delta, DialLayout.minimumMinutes - 30), DialLayout.maximumMinutes + 30)
         return set(wanted)
     }
 
