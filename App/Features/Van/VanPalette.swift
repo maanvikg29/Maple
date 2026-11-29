@@ -153,6 +153,39 @@ extension View {
     }
 }
 
+/// A chevron drawn by hand, as the van's outlines are: two strokes meeting a touch off true, with round ends. It
+/// follows the text size and the layout direction, and is hidden from VoiceOver.
+struct VanChevron: View {
+    var pointsBack = false
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 11
+
+    var body: some View {
+        VanChevronShape()
+            .stroke(style: StrokeStyle(lineWidth: max(2, height * 0.22), lineCap: .round, lineJoin: .round))
+            .frame(width: height * 0.6, height: height)
+            .scaleEffect(x: pointsBack ? -1 : 1)
+            .flipsForRightToLeftLayoutDirection(true)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The chevron's two strokes, a little uneven, pointing forward.
+nonisolated private struct VanChevronShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.06, y: rect.minY + rect.height * 0.04))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.midY + rect.height * 0.03),
+            control: CGPoint(x: rect.midX + rect.width * 0.14, y: rect.minY + rect.height * 0.3)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.02),
+            control: CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.27)
+        )
+        return path
+    }
+}
+
 /// The way back, top-left of any screen reached from the scene.
 struct VanBackButton: View {
     let title: String
@@ -160,13 +193,17 @@ struct VanBackButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: "chevron.backward")
-                .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .foregroundStyle(VanPalette.outline)
-                .lineLimit(1)
-                .fixedSize()
-                .modifier(VanPlate())
+            HStack(spacing: 6) {
+                VanChevron(pointsBack: true)
+                Text(title)
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .foregroundStyle(VanPalette.outline)
+            .lineLimit(1)
+            .fixedSize()
+            .modifier(VanPlate())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
     }
 }
