@@ -40,17 +40,36 @@ public struct VanView: Sendable, Equatable {
         return VanView(zoom: zoom, x: x + dx, y: y + dy)
     }
 
-    /// One step of the fingers: the zoom and the move since the last step, from where the picture can be (its position
-    /// inside its edges, never smaller than the screen). Past an edge nothing builds up out of sight, so the moment the
-    /// fingers turn back the picture follows them. Past the closest zoom the give is kept, as `shown` draws it.
-    public func stepped(
-        zoomBy factor: Double, aroundX ax: Double, y ay: Double, movedX dx: Double, y dy: Double, width: Double, height: Double
-    ) -> VanView {
-        let inside = min(Self.maxZoom, max(1, zoom))
+    /// Where the fingers have taken the picture: from the gesture's `base`, zoomed by the pinch so far about where it
+    /// began, then moved by the drag so far, so the place under the fingers stays under them. Past an edge, or smaller
+    /// than the screen, the base itself gives way, so nothing builds up out of sight: the moment the fingers turn back
+    /// the picture follows them. Past the closest zoom it gives a little, as `shown` draws it.
+    /// - Returns: The view, and the base to carry to the gesture's next change.
+    public static func following(
+        _ base: VanView, magnification: Double, aroundX ax: Double, y ay: Double, movedX tx: Double, y ty: Double,
+        width: Double, height: Double
+    ) -> (view: VanView, base: VanView) {
+        var base = base
+        func place(_ from: VanView) -> VanView {
+            from.zoomed(by: magnification, aroundX: ax, y: ay, width: width, height: height).moved(byX: tx, y: ty)
+        }
+        var next = place(base)
+        // Smaller than the screen: the base zooms in so the pinch so far lands on the screen's size.
+        if next.zoom < 1, magnification.isFinite, magnification > 0 {
+            base.zoom = 1 / magnification
+            next = place(base)
+        }
+        // Past an edge: the base moves back by the overshoot, scaled to the zoom the pinch has added.
+        let inside = min(maxZoom, max(1, next.zoom))
         let limitX = (inside - 1) * max(0, width) / 2
         let limitY = (inside - 1) * max(0, height) / 2
-        let kept = VanView(zoom: max(1, zoom), x: min(limitX, max(-limitX, x)), y: min(limitY, max(-limitY, y)))
-        return kept.zoomed(by: factor, aroundX: ax, y: ay, width: width, height: height).moved(byX: dx, y: dy)
+        let ratio = base.zoom > 0 ? next.zoom / base.zoom : 1
+        if ratio > 0 {
+            base.x += (min(limitX, max(-limitX, next.x)) - next.x) / ratio
+            base.y += (min(limitY, max(-limitY, next.y)) - next.y) / ratio
+            next = place(base)
+        }
+        return (next, base)
     }
 
     /// Where it comes to rest when the fingers lift.

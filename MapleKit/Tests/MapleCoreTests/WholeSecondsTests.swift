@@ -7,6 +7,8 @@ struct WholeSecondsTests {
     func whole() {
         #expect(WholeSeconds.of(59.6) == 60)
         #expect(WholeSeconds.of(-5) == 0)
+        #expect(WholeSeconds.of(-.infinity) == 0)
+        #expect(WholeSeconds.of(-1e300) == 0)
         #expect(WholeSeconds.of(.nan) == 0)
         #expect(WholeSeconds.of(.infinity) == WholeSeconds.limit)
         #expect(WholeSeconds.of(1e300) == WholeSeconds.limit)

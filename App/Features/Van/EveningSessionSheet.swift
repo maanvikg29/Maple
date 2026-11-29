@@ -20,7 +20,8 @@ struct EveningSessionSheet: View {
     @Environment(AppRouter.self) private var router
     @AppStorage("van.blocksApps") private var wantsBlock = true
     @State private var notice: String?
-    @State private var contentHeight: CGFloat = 0
+    /// What the sheet holds, measured; it opens at about its usual height so it doesn't jump from full height.
+    @State private var contentHeight: CGFloat = 380
 
     var body: some View {
         ScrollView {
@@ -39,7 +40,7 @@ struct EveningSessionSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         // As tall as what it holds, so nothing is cut off on a small phone (half a 375x667 screen is too short); at
         // accessibility sizes the whole height, scrolling if it needs to.
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize || contentHeight == 0 ? [.large] : [.height(contentHeight)])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(contentHeight)])
         .presentationBackground(VanPalette.sky)
         .vanChrome()
     }

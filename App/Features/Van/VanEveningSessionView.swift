@@ -24,6 +24,7 @@ struct VanEveningSessionView: View {
     var controlsFocused: AccessibilityFocusState<Bool>.Binding
 
     @Environment(\.locale) private var locale
+    @Environment(AppRouter.self) private var router
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
@@ -91,8 +92,9 @@ struct VanEveningSessionView: View {
             words
         }
         .animation(.easeInOut(duration: 0.6), value: dimmed)
-        // Light clock and battery over the night sky (the root reads it: `MapleApp`).
-        .preference(key: VanNightStatusKey.self, value: true)
+        // Light clock and battery over the night sky (the root reads it: `MapleApp`), only while it is on screen:
+        // gone home to the van, the session's screen stays in its tab, and the van is light.
+        .preference(key: VanNightStatusKey.self, value: router.selectedTab == .focus)
     }
 
     private var words: some View {

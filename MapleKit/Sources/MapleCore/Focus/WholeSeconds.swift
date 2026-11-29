@@ -8,8 +8,9 @@ enum WholeSeconds {
 
     /// `seconds` rounded, from 0 up to `limit`; 0 when it isn't a number.
     static func of(_ seconds: Double) -> Int {
-        guard !seconds.isNaN else { return 0 }
+        // Below zero, minus infinity and NaN alike are none.
+        guard seconds > 0 else { return 0 }
         guard seconds < Double(limit) else { return limit }
-        return max(0, Int(seconds.rounded()))
+        return Int(seconds.rounded())
     }
 }
