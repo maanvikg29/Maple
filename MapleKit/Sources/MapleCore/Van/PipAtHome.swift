@@ -136,19 +136,36 @@ public struct PipScene: Sendable, Equatable {
     /// He is in the leaf basket: its front and the leaves heaped at it are drawn over him.
     public var inBasket: Bool
     public var basket: Basket
+    /// Picked up and carried by a finger (`PipCarry.held`).
+    public var isHeld: Bool
 
     public init(
-        pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false, basket: Basket = .bench
+        pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false, basket: Basket = .bench,
+        isHeld: Bool = false
     ) {
         self.pose = pose
         self.props = props
         self.ladleTurn = ladleTurn
         self.inBasket = inBasket
         self.basket = basket
+        self.isHeld = isHeld
     }
 
     /// As the picture has it.
     public static let rest = PipScene()
+
+    /// How far his far paw is out (1), as the picture draws it gripping the ladle, rather than hanging at his side (0)
+    /// (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon). Out with the ladle in his paw or
+    /// his basket in it; at his spot, where the ladle hangs by his paw, it comes out over his last few steps there.
+    /// Picked up, his paws hang.
+    public var handOut: Double {
+        if isHeld { return 0 }
+        if ladleTurn != nil { return 1 }
+        if case .carried = basket { return 1 }
+        let away = hypot(pose.x - PipHome.standX, pose.y - PipHome.standY)
+        guard away.isFinite else { return 0 }
+        return 1 - min(1, max(0, (away - 4) / 16))
+    }
 }
 
 /// Pip is never quite still: he breathes, his tail swishes and one ear flicks. Pure: the same moment is always
@@ -219,7 +236,7 @@ public struct PipStage: Sendable, Equatable {
     private var playing: PipAct?
     private var began = 0.0
     /// Picked up: where his feet are under the finger, how fast it moves across, and when he was picked up.
-    private var holding: (x: Double, y: Double, velocityX: Double, since: Double)?
+    private var holding: (x: Double, y: Double, since: Double)?
     /// Let go: his way home, and when it began.
     private var returning: (way: PipCarry.Return, began: Double)?
     /// Which way he faces while held and let go, and his size when picked up (he grows back to his own).
@@ -231,7 +248,7 @@ public struct PipStage: Sendable, Equatable {
     public static func == (a: PipStage, b: PipStage) -> Bool {
         a.playing == b.playing && a.began == b.began && a.facesLeft == b.facesLeft && a.grabbedSize == b.grabbedSize
             && a.holding?.x == b.holding?.x && a.holding?.y == b.holding?.y
-            && a.holding?.velocityX == b.holding?.velocityX && a.holding?.since == b.holding?.since
+            && a.holding?.since == b.holding?.since
             && a.returning?.way == b.returning?.way && a.returning?.began == b.returning?.began
     }
 
@@ -250,7 +267,7 @@ public struct PipStage: Sendable, Equatable {
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         // He faces the way he is dragged, once it is clearly one way.
         if velocityX.isFinite, abs(velocityX) > 400 { facesLeft = velocityX < 0 }
-        holding = (feet.x, feet.y, velocityX.isFinite ? velocityX : 0, holding?.since ?? now)
+        holding = (feet.x, feet.y, holding?.since ?? now)
         playing = nil
         returning = nil
     }
@@ -302,7 +319,7 @@ public struct PipStage: Sendable, Equatable {
     public func scene(at now: Double, still: Bool = false) -> PipScene {
         if let holding {
             var scene = PipCarry.held(
-                feetX: holding.x, feetY: holding.y, velocityX: holding.velocityX, facesLeft: facesLeft, time: now - holding.since,
+                feetX: holding.x, feetY: holding.y, facesLeft: facesLeft, time: now - holding.since,
                 size: grabbedSize
             )
             if !still { PipIdle.liven(&scene.pose, at: now) }

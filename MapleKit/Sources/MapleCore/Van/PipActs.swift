@@ -367,21 +367,18 @@ extension PipAct {
         let ducked: Spot = (inside.x, inside.y + 45)
         var pose = PipHomePose.rest
         var isInside = false
-        // A whole turn in the leap there; it is undone in the leap home.
-        var over = 0.0
+        // Upright in both leaps: no somersault (the owner, 29 Nov 2026: "remove pip doing rotation").
         switch t {
         case ..<0.2:
             pose.squash(part(t, 0, 0.2), by: 0.08)
         case ..<1.35:
             let u = part(t, 0.2, 1.35)
             pose.hop(from: stand, to: inside, u, height: 330)
-            over = ease(u)
             pose.size = mix(1, small, ease(part(u, 0.35, 0.9)))
             pose.shadow = 1 - part(u, 0.1, 0.6)
             isInside = u >= 0.94
         case ..<4.95:
             isInside = true
-            over = 1
             pose.size = small
             pose.shadow = 0
             pose.x = inside.x
@@ -402,14 +399,12 @@ extension PipAct {
         case ..<6.1:
             let u = part(t, 4.95, 6.1)
             pose.hop(from: ducked, to: stand, u, height: 330)
-            over = 1 - ease(u)
             pose.size = mix(small, 1, ease(part(u, 0.1, 0.65)))
             pose.shadow = part(u, 0.4, 0.9)
             isInside = u <= 0.06
         default:
             if t < 6.3 { pose.squash(part(t, 6.1, 6.3), by: 0.1) }
         }
-        pose.turn -= 2 * .pi * over
         var props: [PipProp] = []
         // Leaves fly up as he lands in them.
         let since = t - 1.35
@@ -425,7 +420,7 @@ extension PipAct {
         // And one stays on his head.
         let wearing = part(t, 2.0, 2.2) * (1 - part(t, 4.4, 4.6))
         if wearing > 0 {
-            let look = pose.turn + 2 * .pi
+            let look = pose.turn
             let reach = (PipHome.headY - PipHome.middleY) * small
             props.append(PipProp(
                 .leaf(0), x: pose.x + PipHome.headX * small - reach * sin(look), y: pose.y - (PipHome.height - 6) * small,

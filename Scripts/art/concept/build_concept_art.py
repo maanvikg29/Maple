@@ -347,6 +347,51 @@ def home_piece(van, mask, under=None):
     return out
 
 
+def home_resting(body):
+    """Home Pip with nothing in his paws: his far arm, which the picture draws reaching out for the ladle, hangs at his
+    side instead, as his near arm does (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon).
+    The rest of him is the picture's own pixels; the arm is drawn in his own fur and line, as in the maple
+    (`session_scene.pip_resting`).
+
+    The reaching arm is a closed patch of fur, so it comes away whole with the line round it that isn't the body's."""
+    a = np.asarray(body).astype(np.int32)
+    alpha = a[..., 3]
+    luma = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
+    dark = (luma < 90) & (alpha > 0)
+    lab = label(~dark & (alpha > 128))
+    arm = lab == lab[205, 305]
+    assert 500 < arm.sum() < 1000, arm.sum()
+    fur = tuple(int(v) for v in np.median(a[arm][:, :3], axis=0))
+    others = (lab > 0) & ~arm & (alpha > 128)
+    gone = arm | (grow(arm, 6) & ~grow(others, 2))
+    out = np.asarray(body).copy()
+    out[gone] = 0
+    # Any scrap of the arm's outline left on its own goes too: Pip is one piece.
+    pieces = label(out[..., 3] > 0)
+    sizes = np.bincount(pieces.ravel())
+    sizes[0] = 0
+    out[pieces != sizes.argmax()] = 0
+    resting = Image.fromarray(out)
+
+    ink = Ink(resting.size)
+    outer = curve([(285, 190), (296, 197), (302, 212), (305, 230), (303, 246), (297, 254), (289, 254)], 10)
+    inner = curve([(289, 254), (287, 243), (285, 228), (285, 210), (285, 190)], 10)
+    ink.fill(outer + inner, fur)
+    ink.line(outer, LINE, 3.0)
+    ink.line(inner[: len(inner) * 3 // 4], LINE, 2.4)
+    # Two little fingers, as on his near paw.
+    ink.line([(292, 252), (293.5, 248)], LINE, 1.3)
+    ink.line([(297, 250), (298.5, 246)], LINE, 1.3)
+    ink.onto(resting)
+    # Where the new arm meets his shoulder, any see-through gap left inside him becomes fur.
+    r = np.asarray(resting).copy()
+    clear = label(r[..., 3] < 200)
+    edge = set(np.unique(np.concatenate([clear[0], clear[-1], clear[:, 0], clear[:, -1]]))) - {0}
+    holes = (clear > 0) & ~np.isin(clear, list(edge))
+    r[holes] = fur + (255,)
+    return Image.fromarray(r)
+
+
 def behind_pip(van_image, masks):
     """The home picture with Pip, his ladle and his shadow gone, and what was behind them put back."""
     van = np.asarray(van_image).astype(np.float32)
@@ -859,6 +904,7 @@ def main():
               "VanHomePipFootNear": home_piece(van, masks["near"]), "VanHomePipFootFar": home_piece(van, masks["far"]),
               "VanHomeLadle": home_piece(van, masks["ladle"]), "VanHomePipLids": eyelids(van),
               "VanHomeBasketFront": basket_front(van)}
+    pieces["VanHomePipRest"] = home_resting(pieces["VanHomePip"])
     pieces.update(props())
     for name, piece in pieces.items():
         imageset(name, name.lower() + ".png", piece)

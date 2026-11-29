@@ -3,25 +3,29 @@ import Foundation
 /// Pip picked up at home, and let go (the owner, 29 Nov 2026: "pick up pip and drag him anywhere even on the tree … he
 /// returns to his main spot … rushes there with his cute legs"). Pure: the same moment is always the same frame.
 public enum PipCarry {
-    /// Held: his feet are at `feet…` (the caller keeps them under the finger), kicking; he swings with how fast he is
-    /// pulled, his feet trailing; his shadow stays on what is below him.
+    /// Held: his feet are at `feet…` (the caller keeps them under the finger), kicking, and his paws hang; his shadow
+    /// stays on what is below him.
     /// `size` is his size when picked up (smaller in the leaf basket): he grows back to his own over a moment.
-    public static func held(feetX: Double, feetY: Double, velocityX: Double, facesLeft: Bool, time: Double, size: Double = 1) -> PipScene {
+    public static func held(feetX: Double, feetY: Double, facesLeft: Bool, time: Double, size: Double = 1) -> PipScene {
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         let ground = groundBelow(feet)
         var pose = PipHomePose(x: feet.x, y: max(feet.y, ground))
         pose.lift = pose.y - feet.y
         pose.facesLeft = facesLeft
         let t = time.isFinite ? time : 0
-        let pull = velocityX.isFinite ? min(0.3, max(-0.3, velocityX / 5000)) : 0
-        pose.turn = pull + 0.04 * sin(2 * .pi * t / 1.1)
-        pose.stretchY = 1.04
-        pose.stretchX = 0.98
+        // Upright: he never tips or swings (the owner, 29 Nov 2026: "remove pip doing rotation"). Not frozen either: he
+        // wriggles in time with his kicks, his tail swishes and his ear flicks.
+        let wriggle = sin(2 * .pi * t / (2 * PipFeet.kickPeriod))
+        pose.stretchY = 1.04 + 0.022 * wriggle
+        pose.stretchX = 0.98 - 0.012 * wriggle
+        pose.tail = 0.04 * sin(2 * .pi * t / 0.8)
+        let flick = (t / 1.3 - (t / 1.3).rounded(.down)) / 0.15
+        pose.ear = flick < 1 ? 0.12 * sin(.pi * flick) : 0
         pose.feet = PipFeet.kicking(at: t)
         pose.shadow = 0.6 * max(0.3, 1 - pose.lift / 1500)
         let from = size.isFinite && size > 0 ? size : 1
         pose.size = 1 + (from - 1) * exp(-max(0, t) / 0.2)
-        return PipScene(pose: pose)
+        return PipScene(pose: pose, isHeld: true)
     }
 
     /// Where a held or falling Pip's shadow lies, and where he comes down.
