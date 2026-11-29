@@ -29,6 +29,8 @@ struct VanEveningSessionView: View {
         colors: [Color(red: 0.11, green: 0.13, blue: 0.27), Color(red: 0.36, green: 0.27, blue: 0.42)],
         startPoint: .top, endPoint: .bottom
     )
+    /// The top of the night sky.
+    private static let nightSky = Color(red: 0.11, green: 0.13, blue: 0.27)
     /// A Z's whole rise, and the gap between one Z and the next.
     private static let zedSeconds = 12.0
     private static let zedGap = 4.0
@@ -37,7 +39,7 @@ struct VanEveningSessionView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.11, green: 0.13, blue: 0.27).ignoresSafeArea()
+            Self.nightSky.ignoresSafeArea()
             GeometryReader { proxy in
                 let canvas = VanCanvas.tree
                 let scale = canvas.scale(width: proxy.size.width, height: proxy.size.height)
@@ -78,13 +80,15 @@ struct VanEveningSessionView: View {
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)
-            VanStatusShade()
+            VanStatusShade(tint: Self.nightSky)
             if dimmed {
                 Color.black.opacity(0.35).ignoresSafeArea().allowsHitTesting(false)
             }
             words
         }
         .animation(.easeInOut(duration: 0.6), value: dimmed)
+        // Light clock and battery over the night sky (the root reads it: `MapleApp`).
+        .preference(key: VanNightStatusKey.self, value: true)
     }
 
     private var words: some View {

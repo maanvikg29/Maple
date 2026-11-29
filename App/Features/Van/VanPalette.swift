@@ -134,15 +134,25 @@ struct VanBoard: View {
 
 /// The top of a scene, under the system's clock and battery. With the van's light look those are dark, so a soft haze
 /// of the sky lifts the canopy behind them (a darker canopy leaves them about 3.6 : 1, the haze about 6 : 1).
+///
+/// At night the clock and battery are light, so the haze is the night sky's own colour.
 struct VanStatusShade: View {
+    var tint: Color = VanPalette.sky
+
     var body: some View {
-        LinearGradient(colors: [VanPalette.sky.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [tint.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
             .frame(height: 110)
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+}
+
+/// Set by a scene drawn at night (the evening session), so the app's root turns the clock and battery light over it.
+struct VanNightStatusKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 extension View {
