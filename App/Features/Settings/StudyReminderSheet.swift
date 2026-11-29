@@ -49,6 +49,8 @@ struct StudyReminderSheet: View {
                 .environment(\.calendar, calendar)
                 .environment(\.timeZone, calendar.timeZone)
                 .frame(maxWidth: .infinity)
+                // With the van the system wheel sits on a drawn cream card.
+                .modifier(VanCardIf(isVan: theme.look == .van))
                 .padding(.top, theme.spacing.sm)
             }
             .padding(.horizontal, theme.spacing.listMargin)
@@ -68,7 +70,7 @@ struct StudyReminderSheet: View {
             .padding(.bottom, theme.spacing.xs)
         }
         .presentationDetents([.medium, .large], selection: $detent)
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .onAppear {
             // At accessibility sizes the wheel alone fills a medium sheet, so it opens tall.
             if dynamicTypeSize.isAccessibilitySize { detent = .large }

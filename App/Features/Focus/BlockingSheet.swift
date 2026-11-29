@@ -104,7 +104,7 @@ struct BlockingSheet: View {
             .padding(.vertical, theme.spacing.xs)
         }
         .presentationDetents([.large])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .onChange(of: mode) { failure = nil }
     }
 

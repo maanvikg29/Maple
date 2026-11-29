@@ -7,6 +7,9 @@ import MapleServices
 /// the rest-day rule, then this week as 7 dots from the calendar's first weekday (ruling P8). Finished days are season
 /// tint; rest days and misses look alike, in a neutral fill; today is an open ring until it ends. It never counts the
 /// rest days left. `.medium`; `.large` at accessibility sizes.
+///
+/// With the van the mark is home's fire medallion, as on its streak counter, and the week is drawn: finished days are
+/// syrup in a hand-drawn ring, the others cream, today a faint drawn ring.
 struct StreakSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.mapleClock) private var clock
@@ -23,7 +26,7 @@ struct StreakSheet: View {
             page(week(at: now), current: collection.currentRun(at: now))
         }
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .presentationDragIndicator(.visible)
     }
 
@@ -39,11 +42,15 @@ struct StreakSheet: View {
         ScrollView {
             VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: theme.spacing.sm) {
-                    StreakLeaf(detailed: true)
-                        .frame(width: min(leafSize, 56), height: min(leafSize, 56))
+                    if theme.look == .van {
+                        VanMedallion(name: "VanIconFire", size: min(leafSize, 56) + 12, fill: VanPalette.goldLight)
+                    } else {
+                        StreakLeaf(detailed: true)
+                            .frame(width: min(leafSize, 56), height: min(leafSize, 56))
+                    }
                     Text(week.title)
                         .font(MapleFont.numeral(size: min(numeralSize, 56)))
-                        .foregroundStyle(theme.colors.reward)
+                        .foregroundStyle(theme.look == .van ? theme.colors.textPrimary : theme.colors.reward)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
@@ -75,7 +82,7 @@ struct StreakSheet: View {
     private func dots(_ week: StreakWeek) -> some View {
         let initials = FocusSheetCopy.weekdayInitials(calendar: collection.context.calendar)
         // Seven dots and their gaps fit a phone's width at every text size.
-        let size = min(dotSize, 32)
+        let size = theme.look == .van ? min(dotSize + 8, 34) : min(dotSize, 32)
         return HStack(spacing: 0) {
             ForEach(Array(week.dots.enumerated()), id: \.offset) { index, dot in
                 VStack(spacing: theme.spacing.xxs) {
@@ -101,6 +108,31 @@ private struct StreakDot: View {
     let dot: StreakWeek.Dot
 
     var body: some View {
+        if theme.look == .van {
+            vanDot
+        } else {
+            nightDot
+        }
+    }
+
+    /// The van's drawn day: syrup when finished, cream otherwise, today's ring faint until it ends.
+    @ViewBuilder
+    private var vanDot: some View {
+        let ink = VanInked(outline: .ellipse, part: .ink, lineWidth: 2.2, wobble: 0.6)
+        switch dot {
+        case .finished, .neutral:
+            ZStack {
+                VanInked(outline: .ellipse, part: .fill, lineWidth: 2.2, wobble: 0.6)
+                    .fill(dot == .finished ? VanPalette.syrup : VanPalette.cream)
+                ink.fill(VanPalette.outline, style: FillStyle(eoFill: true))
+            }
+        case .pending:
+            ink.fill(VanPalette.outline.opacity(0.55), style: FillStyle(eoFill: true))
+        }
+    }
+
+    @ViewBuilder
+    private var nightDot: some View {
         switch dot {
         case .finished: Circle().fill(theme.colors.seasonTint(season))
         case .neutral: Circle().fill(theme.colors.track)
