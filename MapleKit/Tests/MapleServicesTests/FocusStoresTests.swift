@@ -123,7 +123,7 @@ struct FocusStoresTests {
     @Test("App sets: three starters; an empty selection never replaces a full one; 50 tokens across every set")
     func appSets() throws {
         let store = AppSetStore(storage: JSONStorage(.memory))
-        #expect(store.sets.map(\.name) == ["Distractions", "Study apps", "Bedtime"])
+        #expect(store.sets.map(\.name) == ["Distractions", "Study apps", "Evenings"])
         #expect(store.set(id: AppSet.distractionsID)?.summary.isEmpty == true)
         let six = SelectionSummary(mode: .blockThese, apps: 6, sites: 1, categories: 0)
         #expect(store.save(selection: Data("six".utf8), summary: six, to: AppSet.distractionsID) == .saved)
@@ -251,6 +251,20 @@ struct FocusStoresTests {
         let reloaded = PresetStore(storage: JSONStorage(.file(file)), defaultAppSetID: nil)
         #expect(reloaded.presets.map(\.name) == ["Study", "Quick", "Deep", "Read", "Essay", "Revision"])
         #expect(reloaded.lastUsedID == essay.id)
+    }
+
+    @Test("A saved Bedtime list from before is read as Evenings, keeping its apps")
+    func bedtimeListRenamed() throws {
+        let file = try url(AppSetStore.file)
+        let first = AppSetStore(storage: JSONStorage(.file(file)))
+        let six = SelectionSummary(mode: .blockThese, apps: 6, sites: 1, categories: 0)
+        #expect(first.save(selection: Data("six".utf8), summary: six, to: AppSet.bedtimeID) == .saved)
+        // A file written before the rename.
+        let old = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "Evenings", with: "Bedtime")
+        try Data(old.utf8).write(to: file)
+        let store = AppSetStore(storage: JSONStorage(.file(file)))
+        #expect(store.set(id: AppSet.bedtimeID)?.name == "Evenings")
+        #expect(store.set(id: AppSet.bedtimeID)?.summary == six)
     }
 
     @Test("App sets that couldn't be read at launch are never saved over, and the real ones are checked once readable")

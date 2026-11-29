@@ -31,13 +31,13 @@ nonisolated public struct AppSet: Codable, Sendable, Equatable, Identifiable {
         id: UUID(uuidString: "6D61706C-6500-4153-4554-0000000000A1")!, name: "All apps", summary: .allApps
     )
 
-    /// Distractions, Study apps and Bedtime, empty.
+    /// Distractions, Study apps and Evenings, empty. (Evenings was "Bedtime" until Maple dropped sleep.)
     public static func starters() -> [AppSet] {
         let empty = SelectionSummary(mode: .blockThese, apps: 0, sites: 0, categories: 0)
         return [
             AppSet(id: distractionsID, name: "Distractions", summary: empty),
             AppSet(id: studyAppsID, name: "Study apps", summary: empty),
-            AppSet(id: bedtimeID, name: "Bedtime", summary: empty),
+            AppSet(id: bedtimeID, name: "Evenings", summary: empty),
         ]
     }
 }
@@ -135,10 +135,19 @@ public final class AppSetStore {
     /// The saved sets, or the starters when there are none; nil while the file can't be read.
     private static func contents(of read: StorageRead<AppSetsFile>) -> [AppSet]? {
         switch read {
-        case .value(let saved) where !saved.sets.isEmpty: saved.sets
+        case .value(let saved) where !saved.sets.isEmpty: saved.sets.map(renamed)
         case .value, .absent: AppSet.starters()
         case .unavailable: nil
         }
+    }
+
+    /// The starter list saved as "Bedtime" before Maple dropped sleep is "Evenings" now, with its apps; members can't
+    /// rename lists, so the old name is always the starter's. Written back with the next change.
+    private static func renamed(_ set: AppSet) -> AppSet {
+        guard set.id == AppSet.bedtimeID, set.name == "Bedtime" else { return set }
+        var set = set
+        set.name = "Evenings"
+        return set
     }
 
     private func persist() {
