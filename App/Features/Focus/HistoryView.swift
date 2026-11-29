@@ -55,8 +55,9 @@ struct HistoryView: View {
                         .shifted(by: shift, calendar: context.calendar)
                     content(HistoryPage(
                         sessions: history.sessions, period: period, today: today, subjects: subjects.list, intentions: intentions,
-                        filter: filter, calendar: context.calendar, locale: locale
-                    ), isFirstRun: history.sessions.isEmpty)
+                        filter: filter, isRunning: sessions.running != nil, calendar: context.calendar, locale: locale
+                    // No "Start a session" while one is running.
+                    ), isFirstRun: history.sessions.isEmpty && sessions.running == nil)
                 } else {
                     Spacer()
                 }

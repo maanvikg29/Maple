@@ -342,6 +342,14 @@ struct HistoryPageTests {
         #expect(page(fixture, subjects: list, filter: HistoryPage.SubjectKey.none).groups.flatMap(\.rows).map(\.id) == [none])
     }
 
+    @Test("While the first session runs, History says it will appear when it ends")
+    func firstSessionRunning() {
+        let period = HistoryPeriod(.week, containing: today, calendar: monday)
+        let running = HistoryPage(sessions: [], period: period, today: today, subjects: SubjectList(), intentions: [:],
+                                  filter: nil, isRunning: true, calendar: monday, locale: enGB)
+        #expect(running.emptyLine == "Your session will appear here when it ends.")
+    }
+
     @Test("Empty states say what is empty")
     func empty() {
         #expect(page(HistoryFixture()).emptyLine == "Your sessions will appear here.")

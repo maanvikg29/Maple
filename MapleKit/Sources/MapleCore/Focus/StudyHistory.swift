@@ -256,9 +256,10 @@ public struct HistoryPage: Sendable, Equatable {
     ///   - today: The Maple day being lived in.
     ///   - intentions: Each session's intention, from `session-notes.json`.
     ///   - filter: A "By subject" row the member tapped: it filters the session list, never the totals.
+    ///   - isRunning: A session is running; it is listed once it ends.
     public init(
         sessions: [StudySession], period: HistoryPeriod, today: LocalDay, subjects list: SubjectList, intentions: [UUID: String],
-        filter: SubjectKey?, calendar: Calendar, locale: Locale
+        filter: SubjectKey?, isRunning: Bool = false, calendar: Calendar, locale: Locale
     ) {
         let dates = HistoryDates(calendar: calendar, locale: locale)
         let inPeriod = sessions.filter { period.contains($0.day) }
@@ -335,7 +336,7 @@ public struct HistoryPage: Sendable, Equatable {
         }
 
         if sessions.isEmpty {
-            emptyLine = "Your sessions will appear here."
+            emptyLine = isRunning ? "Your session will appear here when it ends." : "Your sessions will appear here."
         } else if inPeriod.isEmpty {
             let which = period.contains(today) ? "this" : "that"
             emptyLine = "No sessions \(which) \(period.span == .week ? "week" : "month")."
