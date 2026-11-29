@@ -41,6 +41,16 @@ struct VanSessionEndTests {
         #expect(breathing.body == nil)
     }
 
+    @Test("The evening session earns nothing, so asking again after the breath says nothing about leaves or time saved")
+    func eveningSecondQuestion() {
+        let asked = EndBreathModel(
+            path: .gentle, countedSeconds: 0, focusedSeconds: 3600, canCount: false, seconds: 100, reduceMotion: false,
+            losesLeaves: true, isEvening: true
+        )
+        #expect(asked.isAsking)
+        #expect(asked.body == nil)
+    }
+
     @Test("Once a session has ended, Pip walks back if it finished and tumbles if it was ended early or released")
     func momentAfterTheEnd() {
         #expect(PipMoment(after: .completed) == .walkBack)
