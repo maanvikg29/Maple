@@ -96,8 +96,9 @@ public enum FallingLeaves {
         return total
     }
 
+    /// The time, wrapped every billion seconds (about 31 years) rather than held there, so the leaves never stop in 2032.
     private static func clock(_ seconds: Double) -> Double {
-        seconds.isFinite ? min(max(0, seconds), 1e9) : 0
+        seconds.isFinite ? abs(seconds).truncatingRemainder(dividingBy: 1e9) : 0
     }
 
     /// A number from 0 up to (not including) 1 that depends only on its three inputs.

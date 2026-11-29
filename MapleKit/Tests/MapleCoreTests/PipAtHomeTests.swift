@@ -426,4 +426,10 @@ struct PipAtHomeTests {
         #expect(stage.scene(at: 6, still: true) == .rest)
         #expect(PipStage().scene(at: 6, still: true) == .rest)
     }
+
+    @Test("Pip's idle swish keeps going after 2032, when the clock passes a billion seconds since 2001")
+    func idleAfterABillionSeconds() {
+        let late = 1.2e9
+        #expect(PipIdle.pose(at: late) != PipIdle.pose(at: late + 0.3))
+    }
 }

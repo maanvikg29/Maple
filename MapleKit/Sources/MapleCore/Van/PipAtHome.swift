@@ -183,8 +183,9 @@ public enum PipIdle {
         return within >= at && within < at + 0.12
     }
 
+    /// The time, wrapped every billion seconds (about 31 years) rather than held there, so he never stops in 2032.
     private static func clock(_ time: Double) -> Double {
-        time.isFinite ? min(max(0, time), 1e9) : 0
+        time.isFinite ? abs(time).truncatingRemainder(dividingBy: 1e9) : 0
     }
 
     /// A slow swish with a quicker one on top. Small: the tail's edge behind his back is painted, not his.
