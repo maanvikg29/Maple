@@ -326,13 +326,20 @@ struct VanHomeView: View {
             GeometryReader { proxy in
                 // Where the picture's grass ends, below this view's top: the welcome sits in the middle of the sky
                 // colour between there and the button.
+                // The canvas is centred on the screen, so on short phones its top sits above the screen's: ask it
+                // where the line is rather than scaling from the top.
                 let insets = proxy.safeAreaInsets
-                let scale = VanCanvas.home.scale(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom)
-                let grassEnds = max(0, VanHomeView.grassEnds * scale - insets.top)
+                let screen = CGSize(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom)
+                let grassEnds = max(0, VanCanvas.home.point(0, VanHomeView.grassEnds, in: screen).y - insets.top)
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     // Zoomed in, the picture is under these words: they step aside until it is back.
-                    welcome
+                    // On short phones the lines below the time go first, the pot's hint before the saved minutes.
+                    ViewThatFits(in: .vertical) {
+                        welcome(hint: true, saved: true)
+                        welcome(hint: false, saved: true)
+                        welcome(hint: false, saved: false)
+                    }
                         .opacity(view.isFit ? 1 : 0)
                         .animation(.easeInOut(duration: 0.2), value: view.isFit)
                         .accessibilityHidden(!view.isFit)
@@ -349,7 +356,7 @@ struct VanHomeView: View {
     /// The bottom of the grass in the picture, in its own pixels.
     private static let grassEnds = 2150.0
 
-    private var welcome: some View {
+    private func welcome(hint showsHint: Bool, saved showsSaved: Bool) -> some View {
         VStack(spacing: 0) {
             Text(model.greeting)
                 .font(.system(.title3, design: .rounded).weight(.bold))
@@ -357,7 +364,7 @@ struct VanHomeView: View {
                 .font(.system(size: 56, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            if let saved = model.savedToday, let minutes = model.savedTodayMinutes {
+            if showsSaved, let saved = model.savedToday, let minutes = model.savedTodayMinutes {
                 Button(action: onSavedToday) {
                     HStack(spacing: 4) {
                         Text(saved)
@@ -378,7 +385,7 @@ struct VanHomeView: View {
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .multilineTextAlignment(.center)
             }
-            if let hint = model.potHint {
+            if showsHint, let hint = model.potHint {
                 Text(hint)
                     .font(.system(.footnote, design: .rounded).weight(.semibold))
                     .multilineTextAlignment(.center)
