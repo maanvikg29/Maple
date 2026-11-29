@@ -134,6 +134,16 @@ struct WorkshopStoreTests {
         #expect(open(file).leaves == 10)
     }
 
+    @Test("A file read with losses is repaired as soon as it is copied aside, so the next launch reads it clean")
+    func repairedOnce() throws {
+        let file = try url()
+        try Data(#"{"earned":12,"cooked":-5,"levels":{"evaporator":1}}"#.utf8).write(to: file)
+        _ = open(file)
+        let reread = try #require(JSONStorage<WorkshopBank>(.file(file)).load())
+        #expect(!reread.decodedWithLosses)
+        #expect(open(file).leaves == 12)
+    }
+
     @Test("History fills the van once: a second read of the same ledger brings nothing new")
     func collects() async throws {
         let stores = try await launchWithHistory()

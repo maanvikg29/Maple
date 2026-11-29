@@ -148,6 +148,23 @@ struct StoreSafetyTests {
         #expect(copies(in: folder).isEmpty)
     }
 
+    @Test("A file that doesn't decode and can't be moved aside is unavailable, so no default is saved over it")
+    func cantSetAside() throws {
+        let folder = try temporaryDirectory()
+        let file = folder.appendingPathComponent("subjects.json")
+        try Data("not json".utf8).write(to: file)
+        // The folder can't be written: the damaged file can't be moved out of the way.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let storage = JSONStorage<SubjectList>(.file(file))
+        guard case .unavailable = storage.read() else {
+            Issue.record("A damaged file that stayed in place was read as absent")
+            return
+        }
+        storage.save(SubjectList())
+        #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
     @Test("Copying a file aside keeps the original in place; memory storage has nothing to copy")
     func copyAside() throws {
         let folder = try temporaryDirectory()
