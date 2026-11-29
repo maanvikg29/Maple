@@ -40,7 +40,8 @@ struct VanHomeView: View {
     /// How the picture is being looked at: pinched in, dragged about.
     @State private var view = VanView.fit
     /// Where it was when the fingers came down.
-    @State private var held: VanView?
+    /// The fingers' last pinch and drag while looking, so each change applies only what is new (`VanView.stepped`).
+    @State private var held: Looking?
     /// What Pip is doing.
     @State private var pip = PipStage()
     /// DEBUG `-MapleDemoPip <act>:<seconds>`: one frame of him, held.
@@ -60,6 +61,12 @@ struct VanHomeView: View {
     /// He does things of his own, can be tapped, and picked up.
     /// Not in Low Power Mode either, where the picture holds still and couldn't show him getting home.
     private var pipPlays: Bool { !reduceMotion && !holdsStill && !isSessionRunning && heldPip == nil }
+
+    /// The pinch and the drag so far, as the gesture reports them (each from its own start).
+    private struct Looking: Equatable {
+        var magnification: Double
+        var translation: CGSize
+    }
 
     /// What a drag is doing, decided as it starts: moving the picture about, or carrying Pip, his feet this far from the
     /// finger (in the picture's pixels).
@@ -249,19 +256,19 @@ struct VanHomeView: View {
                     carriedFeet = feet
                     return
                 }
-                let from = held ?? view
-                held = from
-                var next = from
-                if let pinch = value.first {
-                    next = next.zoomed(
-                        by: pinch.magnification, aroundX: pinch.startLocation.x, y: pinch.startLocation.y,
-                        width: size.width, height: size.height
-                    )
-                }
-                if let drag = value.second {
-                    next = next.moved(byX: drag.translation.width, y: drag.translation.height)
-                }
-                view = next
+                // Each change is applied as a step from where the picture can be, so pushing past an edge builds up
+                // nothing hidden: turning back moves it at once.
+                let last = held ?? Looking(magnification: 1, translation: .zero)
+                // A gesture that has stopped reporting (one finger lifted) changes nothing more.
+                let magnification = value.first.map { Double($0.magnification) } ?? last.magnification
+                let translation = value.second?.translation ?? last.translation
+                held = Looking(magnification: magnification, translation: translation)
+                let around = value.first?.startLocation ?? CGPoint(x: size.width / 2, y: size.height / 2)
+                view = view.stepped(
+                    zoomBy: magnification / max(0.0001, last.magnification), aroundX: around.x, y: around.y,
+                    movedX: translation.width - last.translation.width, y: translation.height - last.translation.height,
+                    width: size.width, height: size.height
+                )
             }
             .onEnded { _ in finishDragging(in: size) }
     }

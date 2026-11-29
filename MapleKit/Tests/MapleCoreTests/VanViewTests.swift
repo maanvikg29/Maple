@@ -83,4 +83,26 @@ struct VanViewTests {
         #expect(VanHomeTarget.at(x: 900, y: 2250) == nil)
         #expect(VanHomeTarget.at(x: .nan, y: 0) == nil)
     }
+
+    @Test("Dragged past the edge and back, the picture moves back at once: no hidden overshoot to undo first")
+    func noDeadZone() {
+        let (w, h) = (400.0, 800.0)
+        var view = VanView(zoom: 2, x: 0, y: 0)
+        // 500 points to the right: the picture stops where its edge meets the screen's, 200 points over.
+        view = view.stepped(zoomBy: 1, aroundX: 200, y: 400, movedX: 500, y: 0, width: w, height: h)
+        #expect(view.shown(width: w, height: h).x == 200)
+        // Ten points back: it follows the finger straight away.
+        view = view.stepped(zoomBy: 1, aroundX: 200, y: 400, movedX: -10, y: 0, width: w, height: h)
+        #expect(view.shown(width: w, height: h).x == 190)
+    }
+
+    @Test("Pinched smaller than the screen and back, the picture zooms in again at once")
+    func noDeadZoneZooming() {
+        let (w, h) = (400.0, 800.0)
+        var view = VanView.fit
+        view = view.stepped(zoomBy: 0.5, aroundX: 200, y: 400, movedX: 0, y: 0, width: w, height: h)
+        #expect(view.shown(width: w, height: h).zoom == 1)
+        view = view.stepped(zoomBy: 1.5, aroundX: 200, y: 400, movedX: 0, y: 0, width: w, height: h)
+        #expect(view.shown(width: w, height: h).zoom == 1.5)
+    }
 }
