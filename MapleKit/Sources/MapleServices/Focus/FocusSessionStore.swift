@@ -211,9 +211,14 @@ public final class FocusSessionStore {
 
     /// Sends the running session to the Live Activity again, after the session's intention (which the controller reads
     /// from `session-notes.json`) was saved just after the start. In line with the other commands; nothing else runs.
+    /// The running session for its Live Activity; nil for none, and for an evening session, which has none.
+    private var lockScreenState: FocusActivityState? {
+        running.flatMap { FocusActivityState.showsOnLockScreen($0.plan) ? FocusActivityState(session: $0, now: now) : nil }
+    }
+
     public func resendLiveActivity() async {
         await serially { [self] in
-            await liveActivity.reconcile(running: running.map { FocusActivityState(session: $0, now: now) })
+            await liveActivity.reconcile(running: lockScreenState)
         }
     }
 
@@ -645,7 +650,7 @@ public final class FocusSessionStore {
         absorb()
         let opened = collection.applyFocus(HoursCredit.credit(sessions, crediting: credited, now: now), at: now)
         noteUnlocks(opened, now: now)
-        await liveActivity.reconcile(running: running.map { FocusActivityState(session: $0, now: now) })
+        await liveActivity.reconcile(running: lockScreenState)
     }
 
     /// Leaves `applyFocus` just opened belong to the running session, or to the one this command ended; any other

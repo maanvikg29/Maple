@@ -53,7 +53,8 @@ struct FocusLiveActivity: Widget {
                         .font(.system(.subheadline, design: .rounded, weight: palette.timeWeight).monospacedDigit())
                         .foregroundStyle(palette.text)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 52)
+                        // "2:59:59" needs more room than "49:59".
+                        .frame(width: context.state.end.timeIntervalSince(context.state.start) > 3600 ? 66 : 52)
                 }
             } minimal: {
                 // One element of its own: the ring hides itself, so a label on it alone would never be read.

@@ -28,6 +28,12 @@ public struct FocusActivityState: Sendable, Hashable {
     /// The next hours leaf, drawn as a skeleton. Always nil for a plain timer, which shows no leaf.
     public private(set) var leafID: String?
 
+    /// Whether a session gets a Live Activity: not the evening session, which runs past the 8 hours iOS keeps one up
+    /// and is ended by the morning's notification.
+    public static func showsOnLockScreen(_ plan: FocusPlan) -> Bool {
+        !plan.isEvening
+    }
+
     public init(session: SessionRecord, now: Date) {
         self.init(
             sessionID: session.id, presetName: session.plan.presetName, start: session.countdownStart,

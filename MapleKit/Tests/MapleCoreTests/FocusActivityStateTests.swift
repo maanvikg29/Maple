@@ -81,4 +81,11 @@ struct FocusActivityStateTests {
         #expect(described.start == state.start && described.plannedEnd == state.plannedEnd && described.sessionID == state.sessionID)
         #expect(described == state.described(intention: "Chemistry ch. 4", tint: LeafColor(0xE3A49E), leafID: "campestre"))
     }
+
+    @Test("An evening session has no Live Activity: it runs past the 8 hours iOS keeps one, and the morning note ends it")
+    func noneForEvenings() {
+        #expect(FocusActivityState.showsOnLockScreen(FocusFixtures.plan()))
+        #expect(FocusActivityState.showsOnLockScreen(FocusFixtures.plan(kind: .plainTimer, selection: nil)))
+        #expect(!FocusActivityState.showsOnLockScreen(FocusFixtures.plan(endsAt: at(2026, 10, 24, 7))))
+    }
 }
