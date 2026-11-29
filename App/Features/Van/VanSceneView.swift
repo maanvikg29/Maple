@@ -49,6 +49,8 @@ struct VanSceneView: View {
             onProfile: onProfile, onStreak: onStreak,
             onSavedToday: onSavedToday
         )
+        // History and the machines cover the whole van: it holds still under them.
+        .transformEnvironment(\.treeScenesPaused) { $0 = $0 || showsHistory || showsMachines }
         .sheet(isPresented: $showsHistory) {
             NavigationStack { HistoryView() }
         }
