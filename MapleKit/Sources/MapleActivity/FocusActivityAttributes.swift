@@ -49,12 +49,29 @@ public struct FocusActivityAttributes: ActivityAttributes, Sendable {
     public var tintRGB: UInt32
     /// The next hours leaf as a skeleton; nil for a plain timer, which shows no leaf.
     public var leaf: LeafSketch?
+    /// Which look the widget draws: the syrup van's (cream, outline and syrup) or the night's dark card. Nil in
+    /// attributes from a build before it, which read as the van's, as every build since ships the van.
+    public var look: Look?
 
-    public init(sessionID: UUID, tintRGB: UInt32 = FocusActivityAttributes.neutralTint, leaf: LeafSketch? = nil) {
+    /// The app's two looks, as `Theme.Look`, which the extension can't read.
+    public enum Look: String, Codable, Sendable, Hashable {
+        case night
+        case van
+    }
+
+    /// - Parameter look: The van's unless the app says otherwise: this build ships the van
+    ///   (`ShippedFeatures.current.syrupVan`); a launch without it passes `.night`.
+    public init(
+        sessionID: UUID, tintRGB: UInt32 = FocusActivityAttributes.neutralTint, leaf: LeafSketch? = nil, look: Look = .van
+    ) {
         self.sessionID = sessionID
         self.tintRGB = tintRGB & 0xFF_FFFF
         self.leaf = leaf
+        self.look = look
     }
+
+    /// Whether the widget draws the van's look.
+    public var isVan: Bool { look != .night }
 
     /// The tint's sRGB components, 0...1, for `Color(red:green:blue:)`.
     public var tint: (red: Double, green: Double, blue: Double) {
