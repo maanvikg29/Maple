@@ -126,8 +126,8 @@ public enum HoursCredit {
             }
             usedByDay[key] = used
 
-            let awakeSeconds = Int(fresh.reduce(0) { $0 + $1.duration }.rounded())
-            results.append(result(seconds: Int(counted.rounded()), awake: awakeSeconds))
+            let awakeSeconds = WholeSeconds.of(fresh.reduce(0) { $0 + $1.duration })
+            results.append(result(seconds: WholeSeconds.of(counted), awake: awakeSeconds))
             if session.endReason == .completed, let endedAt = session.end?.placed, awakeSeconds >= finishedMinimum,
                Double(awakeSeconds) >= finishedShare * Double(plan.plannedSeconds) {
                 candidates.append((results.count - 1, endedAt, key))

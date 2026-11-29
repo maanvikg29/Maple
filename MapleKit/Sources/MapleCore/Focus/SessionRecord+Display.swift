@@ -49,6 +49,6 @@ extension SessionRecord {
     /// reduce time saved, never time focused.
     public var focusedSeconds: Int {
         let whole = focusEnd.timeIntervalSince(countdownStart)
-        return max(0, Int((whole - breakIntervals.reduce(0) { $0 + $1.duration }).rounded()))
+        return WholeSeconds.of(whole - breakIntervals.reduce(0) { $0 + $1.duration })
     }
 }
