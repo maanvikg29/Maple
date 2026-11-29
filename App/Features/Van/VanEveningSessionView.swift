@@ -13,6 +13,10 @@ struct VanEveningSessionView: View {
     let until: Date
     let secondsLeft: Int
     let endTitle: String
+    /// "6 apps resting", or "Plain timer · apps aren't locked" (`RunningSessionModel.restingLine`).
+    let restingLine: String
+    /// Off for a plain timer, which locks nothing: the words then don't say the apps are resting.
+    let locksApps: Bool
     /// After 30 seconds without a touch the scene goes dim.
     let dimmed: Bool
     let onMinimise: () -> Void
@@ -117,11 +121,19 @@ struct VanEveningSessionView: View {
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
                     .monospacedDigit()
                     .opacity(0.85)
+                Text(restingLine)
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .opacity(0.75)
+                    .padding(.top, 2)
             }
             .foregroundStyle(VanPalette.cream)
             .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(EveningSession.spokenLine(until: until, secondsLeft: secondsLeft, locale: locale, calendar: calendar)))
+            .accessibilityLabel(Text(
+                EveningSession.spokenLine(until: until, secondsLeft: secondsLeft, locksApps: locksApps, locale: locale, calendar: calendar)
+                    + (locksApps ? "" : ". \(restingLine)")
+            ))
             .padding(.top, 28)
             .padding(.horizontal, 16)
             Spacer(minLength: 0)

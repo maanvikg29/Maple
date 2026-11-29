@@ -223,6 +223,7 @@ struct RunningSessionView: View {
                 VanEveningSessionView(
                     until: session.plan.endsAt ?? session.plannedEnd,
                     secondsLeft: Int(session.plannedEnd.timeIntervalSince(now).rounded(.up)), endTitle: endPath.title,
+                    restingLine: model.restingLine, locksApps: session.plan.kind != .plainTimer && session.lostAt == nil,
                     dimmed: dimmed, onMinimise: minimise, onEnd: takeEndPath, controlsFocused: $controlsFocused
                 )
             } else if collection.context.features.syrupVan {

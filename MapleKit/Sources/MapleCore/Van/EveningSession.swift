@@ -15,8 +15,10 @@ public enum EveningSession {
     }
 
     /// The sheet's title: "Rest your apps until 7:00 AM".
-    public static func sheetTitle(until: Date, locale: Locale, calendar: Calendar) -> String {
-        "Rest your apps until \(clock(until, locale: locale, calendar: calendar))"
+    /// Without block mode the evening is a plain timer: "Put your phone down until 7:00 AM".
+    public static func sheetTitle(until: Date, locksApps: Bool = true, locale: Locale, calendar: Calendar) -> String {
+        let time = clock(until, locale: locale, calendar: calendar)
+        return locksApps ? "Rest your apps until \(time)" : "Put your phone down until \(time)"
     }
 
     /// The running session's line: "Until 7:00 AM".
@@ -30,9 +32,12 @@ public enum EveningSession {
     }
 
     /// The running scene for VoiceOver: "Resting your apps until 7:00 AM, 8 hours, 30 minutes left".
-    public static func spokenLine(until: Date, secondsLeft: Int, locale: Locale, calendar: Calendar) -> String {
+    /// A plain timer: "Phone down until 7:00 AM, 8 hours, 30 minutes left".
+    public static func spokenLine(
+        until: Date, secondsLeft: Int, locksApps: Bool = true, locale: Locale, calendar: Calendar
+    ) -> String {
         let minutes = Int((Double(max(0, secondsLeft)) / 60).rounded(.up))
-        return "Resting your apps until \(clock(until, locale: locale, calendar: calendar)), "
+        return "\(locksApps ? "Resting your apps" : "Phone down") until \(clock(until, locale: locale, calendar: calendar)), "
             + "\(HomeFormat.spokenDuration(minutes: minutes, locale: locale)) left"
     }
 
@@ -40,7 +45,10 @@ public enum EveningSession {
     public static let spokenButton = "Rest your apps until morning"
     /// The session-end notification's words, at the wake time.
     public static let notificationTitle = "Good morning"
-    public static let notificationBody = "Your apps are open again."
+    /// "Your apps are open again.", or for a plain timer, which locked nothing, "Your evening is over."
+    public static func notificationBody(locksApps: Bool) -> String {
+        locksApps ? "Your apps are open again." : "Your evening is over."
+    }
 
     private static func clock(_ date: Date, locale: Locale, calendar: Calendar) -> String {
         HomeFormat.clock(HomeFormat.clockTime(of: date, calendar: calendar), locale: locale)

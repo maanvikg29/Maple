@@ -20,19 +20,26 @@ struct EveningSessionSheet: View {
     @Environment(AppRouter.self) private var router
     @AppStorage("van.blocksApps") private var wantsBlock = true
     @State private var notice: String?
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 18) {
-            VanMedallion(name: "VanIconSleep", size: 76)
-                .padding(.top, 28)
-            if let focusStores {
-                content(focusStores)
+        ScrollView {
+            VStack(spacing: 18) {
+                VanMedallion(name: "VanIconSleep", size: 76)
+                    .padding(.top, 28)
+                if let focusStores {
+                    content(focusStores)
+                }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
-        // At accessibility sizes the medallion, title, apps row, Start and Not now need the whole height.
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium])
+        .scrollBounceBehavior(.basedOnSize)
+        // As tall as what it holds, so nothing is cut off on a small phone (half a 375x667 screen is too short); at
+        // accessibility sizes the whole height, scrolling if it needs to.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize || contentHeight == 0 ? [.large] : [.height(contentHeight)])
         .presentationBackground(VanPalette.sky)
         .vanChrome()
     }
@@ -43,7 +50,9 @@ struct EveningSessionSheet: View {
         let appSet = preset.appSetID.flatMap { stores.appSets.set(id: $0) }
         let blocking = blocking(stores, appSet: appSet)
         let until = until(stores)
-        Text(EveningSession.sheetTitle(until: until, locale: locale, calendar: collection.context.calendar))
+        Text(EveningSession.sheetTitle(
+            until: until, locksApps: !blocking.startsPlainTimer, locale: locale, calendar: collection.context.calendar
+        ))
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(VanPalette.outline)
             .multilineTextAlignment(.center)
