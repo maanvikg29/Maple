@@ -7,9 +7,16 @@ import MapleCore
 nonisolated public enum RestCopy {
     // MARK: Schedule
 
-    /// "Bed at 23:00, wake-up at 07:00": Settings' "Evenings" row, for VoiceOver.
+    /// The two times' names, as onboarding says them (no sleep in Maple, 28 Nov 2026).
+    public static let phoneDown = "Phone down"
+    public static let upAt = "Up at"
+
+    /// The editor's line when the two times are the same.
+    public static let sameTimesError = "Phone down and up at need to be different times"
+
+    /// "Phone down at 23:00, up at 07:00": Settings' "Evenings" row, for VoiceOver.
     public static func spokenSchedule(_ schedule: SleepSchedule, locale: Locale) -> String {
-        "Bed at \(HomeFormat.clock(schedule.bedtime, locale: locale)), wake-up at \(HomeFormat.clock(schedule.wake, locale: locale))"
+        "Phone down at \(HomeFormat.clock(schedule.bedtime, locale: locale)), up at \(HomeFormat.clock(schedule.wake, locale: locale))"
     }
 
     /// The editor's summary line: "Wind-down from 22:15".

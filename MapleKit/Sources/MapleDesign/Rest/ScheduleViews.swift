@@ -2,7 +2,7 @@ import MapleCore
 import SwiftUI
 
 /// One time in the schedule editor: its name over the time in `statNumeral`, on a quiet tile that lifts when
-/// it is the time being edited. A button: tapping it opens (or closes) that time's picker.
+/// it is the time being edited (with the van, a drawn plate, gold when it is the one being edited). A button: tapping it opens (or closes) that time's picker.
 public struct ScheduleTimeField: View {
     @Environment(\.theme) private var theme
     @Environment(\.locale) private var locale
@@ -54,30 +54,34 @@ private struct ScheduleTimeFieldStyle: ButtonStyle {
         let isSelected: Bool
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
-            configuration.label
-                .background { shape.fill(fill) }
-                .overlay { shape.strokeBorder(edge, lineWidth: theme.elevation.hairlineWidth) }
-                .opacity(configuration.isPressed ? 0.7 : 1)
-                .mapleAnimation(theme.motion.press, value: configuration.isPressed)
-                .mapleAnimation(theme.motion.gentle, value: isSelected)
+            if theme.look == .van {
+                // A drawn plate, as onboarding's times: gold for the time on the wheel, cream for the other.
+                configuration.label
+                    .handDrawn(
+                        .roundedRect(radius: theme.radius.tile),
+                        fill: isSelected ? theme.colors.primaryFillTop : theme.colors.surface2, ink: theme.colors.hairlineTop
+                    )
+                    .opacity(configuration.isPressed ? 0.7 : 1)
+                    .mapleAnimation(theme.motion.press, value: configuration.isPressed)
+                    .mapleAnimation(theme.motion.gentle, value: isSelected)
+            } else {
+                let shape = RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
+                configuration.label
+                    .background { shape.fill(fill) }
+                    .overlay { shape.strokeBorder(edge, lineWidth: theme.elevation.hairlineWidth) }
+                    .opacity(configuration.isPressed ? 0.7 : 1)
+                    .mapleAnimation(theme.motion.press, value: configuration.isPressed)
+                    .mapleAnimation(theme.motion.gentle, value: isSelected)
+            }
         }
 
-        /// Sheets are `surface2`, so a tile lifts with white rather than a darker surface. On the van's cream white
-        /// barely shows, so the chosen tile takes the gold of the one primary button and the other a faint brown.
+        /// Sheets are `surface2`, so a tile lifts with white rather than a darker surface.
         private var fill: AnyShapeStyle {
-            if theme.look == .van {
-                return AnyShapeStyle(isSelected ? theme.colors.primaryFillTop.opacity(0.6) : theme.colors.textPrimary.opacity(0.04))
-            }
-            return AnyShapeStyle(.white.opacity(isSelected ? 0.09 : 0.04))
+            AnyShapeStyle(.white.opacity(isSelected ? 0.09 : 0.04))
         }
 
-        /// With the van, the chosen tile has the picture's full outline and the other a faint line.
         private var edge: AnyShapeStyle {
-            if theme.look == .van {
-                return AnyShapeStyle(isSelected ? theme.colors.textPrimary : theme.colors.divider)
-            }
-            return AnyShapeStyle(theme.topLitHairline(isSelected ? theme.selectedHairline : theme.colors.hairlineTop))
+            AnyShapeStyle(theme.topLitHairline(isSelected ? theme.selectedHairline : theme.colors.hairlineTop))
         }
     }
 }
