@@ -3,6 +3,7 @@ import SwiftUI
 /// All progress in Maple: a 2, 3 or 4pt capsule (spec §7.3). The track is `track`; the fill is flat, never a
 /// gradient, and never carries a label. It defaults to the season tint; the Herbarium owned bar alone passes
 /// `reward`. The value always appears as text nearby, so the bar itself is hidden from VoiceOver.
+/// With the van it is a 10pt drawn track in the picture's outline, filled with syrup (or `tint`).
 ///
 /// ```swift
 /// ProgressHairline(fraction: progress.fraction)                                  // 2pt, season tint
@@ -27,6 +28,36 @@ public struct ProgressHairline: View {
     }
 
     public var body: some View {
+        if theme.look == .van {
+            vanTrack
+        } else {
+            hairline
+        }
+    }
+
+    /// With the van: a drawn track that fills with syrup, as History's bars and the length's slider do.
+    private var vanTrack: some View {
+        let height: CGFloat = 10
+        let track = HandDrawnShape(outline: .roundedRect(radius: height / 2), part: .fill, lineWidth: 1.6, wobble: 0.5)
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                track.fill(theme.colors.surface2)
+                if fraction > 0 {
+                    (tint ?? theme.colors.reward)
+                        .frame(width: Self.fillWidth(fraction: fraction, totalWidth: proxy.size.width, height: height))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .mask(track)
+                }
+                HandDrawnShape(outline: .roundedRect(radius: height / 2), part: .ink, lineWidth: 1.6, wobble: 0.5)
+                    .fill(theme.colors.hairlineTop, style: FillStyle(eoFill: true))
+            }
+        }
+        .frame(height: height)
+        .mapleAnimation(theme.motion.gentle, value: fraction)
+        .accessibilityHidden(true)
+    }
+
+    private var hairline: some View {
         Capsule(style: .continuous)
             .fill(theme.colors.track)
             .overlay(alignment: .leading) {

@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A filter chip: a 32pt capsule with a 13pt SF Rounded semibold label (spec §7.3). Unselected chips sit on
 /// `chipFill`; the selected one on `surface2` with a white top hairline. Each tap plays the `.selection` haptic.
+/// With the van it is the receipt's drawn chip: cream in a hand-drawn outline, the chosen one gold, the words heavy.
 ///
 /// ```swift
 /// Chip("Earned", count: 23, isSelected: filter == .earned) { filter = .earned }
@@ -31,14 +32,14 @@ public struct Chip: View {
         } label: {
             HStack(spacing: 4) {
                 Text(title)
-                    .foregroundStyle(isSelected ? theme.colors.textPrimary : theme.colors.textSecondary)
+                    .foregroundStyle(isSelected || theme.look == .van ? theme.colors.textPrimary : theme.colors.textSecondary)
                 if let count {
                     Text(count, format: .number)
                         .monospacedDigit()
                         .foregroundStyle(theme.colors.textSecondary)
                 }
             }
-            .font(MapleFont.tileName)
+            .font(theme.look == .van ? .system(.footnote, design: .rounded, weight: .heavy) : MapleFont.tileName)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
         }
@@ -62,8 +63,32 @@ private struct ChipBody: View {
     let isSelected: Bool
 
     var body: some View {
-        let capsule = Capsule(style: .continuous)
+        if theme.look == .van {
+            vanBody
+        } else {
+            nightBody
+        }
+    }
+
+    /// The receipt's "How did it go?" chip.
+    private var vanBody: some View {
         configuration.label
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
+            .handDrawn(
+                .roundedRect(radius: 19), fill: isSelected ? theme.colors.primaryFillTop : theme.colors.surface2,
+                ink: theme.colors.hairlineTop, lineWidth: 2.2
+            )
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .mapleAnimation(theme.motion.press, value: configuration.isPressed)
+    }
+
+    private var nightBody: some View {
+        let capsule = Capsule(style: .continuous)
+        return configuration.label
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .frame(minHeight: 32)

@@ -132,6 +132,9 @@ private struct ThemedRoot: View {
     }
 
     var body: some View {
+        let theme = theme
+        // The type styles follow the theme's look (`MapleFont.look`), before anything below is drawn.
+        let _ = MapleFont.look = theme.look
         RootView(firstRun: launch.firstRun)
             .id(launch.generation)
             .reminderUpkeep()
