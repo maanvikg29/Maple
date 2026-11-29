@@ -225,11 +225,13 @@ public final class FocusSessionStore {
         return await serially { [self] in await performStart(request) }
     }
 
-    /// Ends the running session now: `.completed` at its end, `.endedEarly` or `.emergencyRelease` before it.
+    /// Ends the running session now: `.completed` at its end, `.endedEarly` or `.emergencyRelease` before it. A session
+    /// whose timer has already run out (its end not yet noticed, say mid-way through End early's breath) is completed,
+    /// whatever way out was taken: it ran its whole length.
     public func end(_ reason: EndReason) async {
         await serially { [self] in
             guard await replay(shields: blocking.readStore()), let session = running else { return }
-            await finish(session, reason: reason)
+            await finish(session, reason: now >= session.plannedEnd ? .completed : reason)
             await settle(now: now)
         }
     }
@@ -240,7 +242,10 @@ public final class FocusSessionStore {
             let shields = await blocking.readStore()
             _ = await blocking.releaseAll()
             guard replay(shields: shields) else { return }
-            if let session = running {
+            if let session = running, now >= session.plannedEnd {
+                // Its timer had already run out: it completed, and then every store was cleared.
+                await finish(session, reason: .completed)
+            } else if let session = running {
                 _ = try? write(.sessionEnded(.releaseAll, verified: false), session: session.id)
                 _ = try? write(.shieldCleared(.releaseAll), session: session.id)
                 absorb()
