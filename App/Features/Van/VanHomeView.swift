@@ -104,7 +104,7 @@ struct VanHomeView: View {
                     // For VoiceOver, which can't tap a place in a picture: the pot and Pip. (The timer and the machines
                     // have their own buttons below.)
                     spoken(
-                        "Cooking pot", hint: model.potHint == nil ? "No leaves to cook" : "Cooks one leaf into syrup",
+                        "Cooking pot", hint: model.potSpokenHint,
                         width: length(210), height: length(180), action: onCook
                     )
                     .position(canvas.point(764, 1220, in: proxy.size))

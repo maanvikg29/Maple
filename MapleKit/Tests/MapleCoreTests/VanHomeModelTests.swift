@@ -115,4 +115,13 @@ struct VanHomeModelTests {
         #expect(model(available: false).leavesSpoken == nil)
         #expect(model(available: false).syrupSpoken == nil)
     }
+
+    @Test("VoiceOver's pot hint follows the leaves, a session running or not")
+    func potSpokenHint() {
+        #expect(model(leaves: 3).potSpokenHint == "Cooks one leaf into syrup")
+        #expect(model(leaves: 3, left: 20).potSpokenHint == "Cooks one leaf into syrup")
+        #expect(model(leaves: 0).potSpokenHint == "No leaves to cook")
+        #expect(model(leaves: 0, left: 20).potSpokenHint == "No leaves to cook")
+        #expect(model(available: false).potSpokenHint == "The van can't be read right now")
+    }
 }
