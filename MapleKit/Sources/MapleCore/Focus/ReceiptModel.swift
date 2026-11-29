@@ -343,7 +343,7 @@ public struct ReceiptModel: Sendable, Equatable {
 
         if counted == 0 {
             switch rule {
-            case .afterBedtime, .beforeMorning: return "After bedtime\(dot) this didn't count"
+            case .afterBedtime, .beforeMorning: return "Overnight\(dot) this didn't count"
             case .dailyCap: return "Over \(cap)\(dot) this didn't add"
             case .override: return "Unlocked the whole time\(dot) this didn't count"
             default: return "\(CreditWords.reason(rule))\(dot) this didn't count"
@@ -353,7 +353,7 @@ public struct ReceiptModel: Sendable, Equatable {
         let kept = length(counted / 60)
         switch rule {
         case .override: return withBreaks("\(kept) locked\(dot) \(amount) unlocked, not counted")
-        case .afterBedtime: return withBreaks("\(kept) counted\(dot) \(amount) after bedtime")
+        case .afterBedtime: return withBreaks("\(kept) counted\(dot) \(amount) overnight")
         case .beforeMorning: return withBreaks("\(kept) counted\(dot) \(amount) before morning")
         case .dailyCap: return withBreaks("\(kept) counted\(dot) \(amount) over \(cap)")
         case .overlap: return withBreaks("\(kept) counted\(dot) \(amount) overlapped another session")

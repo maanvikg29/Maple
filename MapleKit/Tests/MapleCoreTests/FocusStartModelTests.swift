@@ -434,7 +434,7 @@ struct StartScreenModelTests {
     func afterBedtime() {
         let start = model(phase: .night, day: LocalDay(year: 2026, month: 10, day: 24), window: FocusFixtures.window(24),
                           now: at(2026, 10, 23, 23, 10))
-        #expect(start.countsLine == "After bedtime · this won't count")
+        #expect(start.countsLine == "Overnight · this won't count")
         #expect(start.leafMinute == nil)
         #expect(start.capsuleIsDimmed)
         #expect(start.readiness == .needsStartScreen(.windDown))

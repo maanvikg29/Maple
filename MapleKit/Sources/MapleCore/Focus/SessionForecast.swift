@@ -21,7 +21,7 @@ public struct SessionForecast: Sendable, Equatable {
             switch self {
             case .hidden: nil
             case .definition: "Time your chosen apps stayed locked while you were awake."
-            case .afterBedtime: "After bedtime · this won't count"
+            case .afterBedtime: "Overnight · this won't count"
             case .capReached: "6h counted today · more won't add"
             case .untilBed(let bedtime):
                 "Counts until bed at \(HomeFormat.clock(HomeFormat.clockTime(of: bedtime, calendar: calendar), locale: locale))"

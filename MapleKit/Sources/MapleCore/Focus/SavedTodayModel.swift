@@ -23,7 +23,7 @@ public struct SavedTodayModel: Sendable, Equatable {
     public static var definition: String { RewardCategoryInfo(.hoursSaved).definition }
     /// "How we count", one sentence a line. Phone breaks are F2, so F1 leaves them out.
     public static let howWeCount = [
-        "Counts only while your chosen apps are locked.", "Time after bedtime doesn't count.", "Unlocks don't count.", "Overlaps count once.",
+        "Counts only while your chosen apps are locked.", "Time overnight doesn't count.", "Unlocks don't count.", "Overlaps count once.",
         "Up to 6 hours count each day.",
     ]
 

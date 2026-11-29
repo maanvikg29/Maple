@@ -8,8 +8,8 @@ struct CreditWordsTests {
     func reasons() {
         #expect(CreditWords.reason(.override) == "Unlocked")
         #expect(CreditWords.reason(.unconfirmed) == "Couldn't confirm the block")
-        #expect(CreditWords.reason(.afterBedtime) == "After bedtime")
-        #expect(CreditWords.reason(.beforeMorning) == "After bedtime")
+        #expect(CreditWords.reason(.afterBedtime) == "Overnight")
+        #expect(CreditWords.reason(.beforeMorning) == "Overnight")
         #expect(CreditWords.reason(.dailyCap) == "Over today's 6h")
         #expect(CreditWords.reason(.overlap) == "Counted in another session")
         #expect(CreditWords.reason(.plainTimer) == "Plain timer")
@@ -21,7 +21,7 @@ struct CreditWordsTests {
     func lines() {
         #expect(CreditWords.line(.override, seconds: 300) == "Unlocked 5 min")
         #expect(CreditWords.line(.override, seconds: 20) == "Unlocked 1 min")
-        #expect(CreditWords.line(.afterBedtime, seconds: 600) == "After bedtime")
+        #expect(CreditWords.line(.afterBedtime, seconds: 600) == "Overnight")
         #expect(CreditWords.line(.dailyCap, seconds: 3000) == "Over today's 6h")
         #expect(CreditWords.line(.unconfirmed, seconds: 2400) == "Couldn't confirm the block")
     }
@@ -32,7 +32,7 @@ struct CreditWordsTests {
         #expect(CreditWords.spokenLine(.override, seconds: 20, locale: enGB) == "Unlocked 1 minute")
         #expect(CreditWords.spokenLine(.dailyCap, seconds: 3000, locale: enGB)
             == "Over today's \(HomeFormat.spokenDuration(minutes: 360, locale: enGB))")
-        #expect(CreditWords.spokenLine(.afterBedtime, seconds: 600, locale: enGB) == "After bedtime")
+        #expect(CreditWords.spokenLine(.afterBedtime, seconds: 600, locale: enGB) == "Overnight")
         #expect(CreditWords.spokenLine(.unconfirmed, seconds: 2400, locale: enGB) == "Couldn't confirm the block")
     }
 
@@ -43,7 +43,7 @@ struct CreditWordsTests {
         #expect(CreditWords.spokenLine(.dailyCap, seconds: 3000, earlierDay: true, locale: enGB)
             == "Over that day's \(HomeFormat.spokenDuration(minutes: 360, locale: enGB))")
         #expect(CreditWords.line(.override, seconds: 300, earlierDay: true) == "Unlocked 5 min")
-        #expect(CreditWords.spokenLine(.afterBedtime, seconds: 600, earlierDay: true, locale: enGB) == "After bedtime")
+        #expect(CreditWords.spokenLine(.afterBedtime, seconds: 600, earlierDay: true, locale: enGB) == "Overnight")
     }
 }
 
@@ -270,7 +270,7 @@ struct ReceiptModelTests {
         #expect(unlocked.breakdownSpoken == "45 minutes locked, 5 minutes unlocked, not counted")
 
         let crossing = receipt(try session(at: at(2026, 10, 23, 22, 30)) { $0.after(50 * 60, .sessionEnded(.completed, verified: true)) })
-        #expect(crossing.breakdownSpoken == "30 minutes counted, 20 minutes after bedtime")
+        #expect(crossing.breakdownSpoken == "30 minutes counted, 20 minutes overnight")
 
         // A line that says a leaf is yours has no time in it, and reads as it is (as on the running screen).
         let one = receipt(try clean(), unlocks: [leaf("campestre")])
@@ -358,7 +358,7 @@ struct ReceiptModelTests {
         #expect(!model.isGold)
         #expect(model.numeral == "0m")
         #expect(model.caption == "saved · none yet today")
-        #expect(model.breakdown == "After bedtime · this didn't count")
+        #expect(model.breakdown == "Overnight · this didn't count")
         #expect(model.marks == Array(repeating: .gap, count: 50))
         #expect(model.leafLine == "Field maple · 1h 10m to go")
         #expect(model.dialLabel == "\(HomeFormat.spokenDuration(minutes: 0, locale: enGB)) saved. None yet today.")
@@ -370,7 +370,7 @@ struct ReceiptModelTests {
         let model = receipt(crossing)
         #expect(model.ending == .onTime)
         #expect(model.numeral == "30m")
-        #expect(model.breakdown == "30m counted · 20m after bedtime")
+        #expect(model.breakdown == "30m counted · 20m overnight")
         #expect(model.marks == Array(repeating: .lit, count: 30) + Array(repeating: .gap, count: 20))
     }
 
@@ -886,7 +886,7 @@ struct SavedTodayModelTests {
     @Test("How we count, in five lines, and the definition")
     func howWeCount() {
         #expect(SavedTodayModel.howWeCount == [
-            "Counts only while your chosen apps are locked.", "Time after bedtime doesn't count.", "Unlocks don't count.", "Overlaps count once.",
+            "Counts only while your chosen apps are locked.", "Time overnight doesn't count.", "Unlocks don't count.", "Overlaps count once.",
             "Up to 6 hours count each day.",
         ])
         #expect(SavedTodayModel.definition == "Time your chosen apps stayed locked while you were awake.")
