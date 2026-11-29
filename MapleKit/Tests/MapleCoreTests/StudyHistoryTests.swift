@@ -319,6 +319,9 @@ struct HistoryPageTests {
         let early = try #require(page.groups.first?.rows.last)
         #expect(early.title == "Study")
         #expect(!early.ranToEnd)
+        // The half ring says it to the eye; the words say it to everyone.
+        #expect(early.note == "Ended early")
+        #expect(early.spoken == "Study, 08:00, 20 minutes focused. Ended early")
         let plain = try #require(page.groups[1].rows.first)
         #expect(plain.title == "Quick")
         #expect(plain.note == "No time saved")
