@@ -5,7 +5,8 @@ import Foundation
 public enum PipCarry {
     /// Held: his feet are at `feet…` (the caller keeps them under the finger), kicking; he swings with how fast he is
     /// pulled, his feet trailing; his shadow stays on what is below him.
-    public static func held(feetX: Double, feetY: Double, velocityX: Double, facesLeft: Bool, time: Double) -> PipScene {
+    /// `size` is his size when picked up (smaller in the leaf basket): he grows back to his own over a moment.
+    public static func held(feetX: Double, feetY: Double, velocityX: Double, facesLeft: Bool, time: Double, size: Double = 1) -> PipScene {
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         let ground = groundBelow(feet)
         var pose = PipHomePose(x: feet.x, y: max(feet.y, ground))
@@ -18,6 +19,8 @@ public enum PipCarry {
         pose.stretchX = 0.98
         pose.feet = PipFeet.kicking(at: t)
         pose.shadow = 0.6 * max(0.3, 1 - pose.lift / 1500)
+        let from = size.isFinite && size > 0 ? size : 1
+        pose.size = 1 + (from - 1) * exp(-max(0, t) / 0.2)
         return PipScene(pose: pose)
     }
 
@@ -124,7 +127,7 @@ public enum PipCarry {
 
 /// One stretch of Pip's way at home: getting home once let go (`PipCarry.Return`), and the films (`VanFilm`).
 struct PipLeg: Sendable, Equatable {
-    enum Gait: Sendable, Equatable { case climb, run }
+    enum Gait: Sendable, Equatable { case climb, run, walk }
 
     enum Kind: Sendable, Equatable {
         /// Holding on in the maple where he was let go, a little wobbly.
@@ -223,6 +226,11 @@ struct PipLeg: Sendable, Equatable {
                 pose.turn = (facesLeft ? -1 : 1) * 0.08 * min(1, distance / 50)
                 pose.lift = 6 * abs(sin(2 * .pi * phase))
                 pose.stretchY = 1 + 0.02 * abs(sin(2 * .pi * phase))
+            case .walk:
+                // Upright and unhurried, a small bob with each step.
+                pose.turn = (facesLeft ? -1 : 1) * 0.025 * min(1, distance / 50)
+                pose.lift = 3 * abs(sin(2 * .pi * phase))
+                pose.stretchY = 1 + 0.01 * abs(sin(2 * .pi * phase))
             }
         case let .hop(from, to, height):
             pose = PipHomePose(x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u)

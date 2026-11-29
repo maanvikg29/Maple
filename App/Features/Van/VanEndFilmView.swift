@@ -23,8 +23,11 @@ struct VanEndFilmView: View {
                 // The van's leaves come from the whole ledger; looking again at the same ledger adds nothing, so this
                 // is safe whether or not home has already counted this session.
                 await sessions.loadHistory()
-                workshop.collect(from: sessions.history)
-                let earned = film == .end ? LeafEarnings.leaves(of: session, tuning: workshop.tuning) : 0
+                let arrived = workshop.collect(from: sessions.history)
+                // Without the van's leaves, home shows no counter, and nor does the film.
+                guard workshop.isAvailable else { return }
+                // The leaves that just came in, or (when home counted them already) this session's own.
+                let earned = film == .end ? (arrived > 0 ? arrived : LeafEarnings.leaves(of: session, tuning: workshop.tuning)) : 0
                 leaves = (max(0, workshop.leaves - earned), workshop.leaves)
             }
     }

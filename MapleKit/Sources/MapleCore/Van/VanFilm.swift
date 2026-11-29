@@ -378,11 +378,13 @@ public enum VanFilm: Sendable, Equatable {
 
     // MARK: Ended early
 
-    private static let earlyHome = (start: 6.2, runs: 6.8, end: 6.8 + earlyRun.reduce(0) { $0 + $1.seconds } + 1.3)
+    /// After an early end he walks home, unhurried (spec §2.4): in from the edge as the camera comes down, and along
+    /// the front of the grass.
+    private static let earlyHome = (start: 5.8, runs: 6.6, end: 6.6 + earlyRun.reduce(0) { $0 + $1.seconds } + 1.3)
 
     private static let earlyRun: [PipLeg] = {
         var facing = false
-        return PipLeg.along(HomeGround.routeHome(from: tipSpot), pace: 480, stride: 110, kind: .run, facing: &facing)
+        return PipLeg.along(HomeGround.routeHome(from: tipSpot), pace: 330, stride: 80, kind: .walk, facing: &facing)
     }()
 
     private static func early(_ t: Double, k: Double) -> VanFilmFrame {
@@ -421,7 +423,7 @@ public enum VanFilm: Sendable, Equatable {
 
     private static func earlyAtHome(_ t: Double) -> PipScene {
         if t < earlyHome.runs {
-            let pose = comingIn(t, from: earlyHome.start, taking: earlyHome.runs - earlyHome.start)
+            let pose = comingIn(t, from: earlyHome.start, taking: earlyHome.runs - earlyHome.start, gait: .walk)
             return PipScene(pose: pose, basket: .carried(heap: 0, tip: t < earlyHome.start ? 0 : swing(t)))
         }
         return homeAlong(earlyRun, from: earlyHome.runs, t)
@@ -430,11 +432,12 @@ public enum VanFilm: Sendable, Equatable {
     // MARK: Helpers
 
     /// Waiting off the left edge of home's grass, then running in to beside the big basket.
-    private static func comingIn(_ t: Double, from begins: Double, taking seconds: Double) -> PipHomePose {
+    private static func comingIn(_ t: Double, from begins: Double, taking seconds: Double, gait: PipLeg.Gait = .run) -> PipHomePose {
         guard t >= begins else { return PipHomePose(x: homeEdge.x, y: homeEdge.y) }
         var facing = false
         let length = hypot(tipSpot.x - homeEdge.x, tipSpot.y - homeEdge.y)
-        return along(PipLeg.along([homeEdge, tipSpot], pace: length / seconds, stride: 110, kind: .run, facing: &facing), at: t - begins)
+        let stride = gait == .walk ? 80.0 : 110
+        return along(PipLeg.along([homeEdge, tipSpot], pace: length / seconds, stride: stride, kind: gait, facing: &facing), at: t - begins)
     }
 
     /// Running (or walking, slower) along the maple scene's grass: `strides` whole strides, so his feet are down and

@@ -47,6 +47,8 @@ struct VanFilmStage: View {
     var settledFraction = 0.0
     /// The leaf counter in the end film: the leaves before the session, and with its leaves tipped in.
     var leaves: (before: Int, after: Int)?
+    /// Calm (`VanTreeSessionView`): no falling leaves in the maple, and its clouds stand still.
+    var calm = false
 
     private static let spilt = ["VanLeafOrange", "VanLeafYellow", "VanLeafRed"]
 
@@ -113,9 +115,11 @@ struct VanFilmStage: View {
         let scale = canvas.scale(width: size.width, height: size.height)
         let place = { (x: Double, y: Double) in canvas.point(VanTreePip.centreX + x, VanTreePip.centreY + y, in: size) }
         return ZStack {
-            VanTreeLandscape(canvas: canvas, size: size, time: time)
-            VanTreeLights(time: time, canvas: canvas)
-            VanFallingLeaves(canvas: canvas, time: time, count: 13)
+            VanTreeLandscape(canvas: canvas, size: size, time: calm ? 0 : time)
+            VanTreeLights(time: time, canvas: canvas, twinkles: !calm)
+            if !calm {
+                VanFallingLeaves(canvas: canvas, time: time, count: 13)
+            }
             if let tumble = frame.tumble {
                 // Dust where he and the basket landed, and the basket out of his paw, until he picks it up.
                 ForEach(Array(PipFall.dust(at: tumble).enumerated()), id: \.offset) { _, puff in
@@ -207,6 +211,7 @@ struct VanFilmPlayer: View {
         .accessibilityLabel(Self.spoken(film))
         .accessibilityHint("Skips to the end")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { finish() }
         .task {
             began = Date()
             guard heldAt == nil else { return }

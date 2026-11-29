@@ -83,16 +83,18 @@ public enum HomeGround {
 
     // MARK: The maple and the van
 
-    /// The canopy's leaves, round its ragged bottom edge.
+    /// The canopy's leaves, round their ragged bottom edge: under them on the right are only branches and bunting, which
+    /// are open air.
     private static let canopy = [
-        HomePoint(0, 0), HomePoint(1210, 0), HomePoint(1200, 300), HomePoint(1100, 420), HomePoint(900, 460),
-        HomePoint(800, 700), HomePoint(600, 730), HomePoint(450, 640), HomePoint(300, 640), HomePoint(200, 760),
+        HomePoint(0, 0), HomePoint(1210, 0), HomePoint(1200, 300), HomePoint(1100, 400), HomePoint(900, 440),
+        HomePoint(800, 520), HomePoint(600, 520), HomePoint(450, 560), HomePoint(300, 640), HomePoint(200, 760),
         HomePoint(100, 840), HomePoint(0, 840),
     ]
-    /// The trunk, from under the canopy to the top of the van's back door.
+    /// The trunk, from the fork's branches to the top of the van's back door, with the low branch on its left that the leaves
+    /// there hang from.
     private static let trunk = [
-        HomePoint(330, 600), HomePoint(520, 600), HomePoint(470, 800), HomePoint(420, 950), HomePoint(400, 1130),
-        HomePoint(240, 1130), HomePoint(250, 950), HomePoint(200, 800),
+        HomePoint(330, 560), HomePoint(520, 560), HomePoint(470, 800), HomePoint(420, 950), HomePoint(400, 1130),
+        HomePoint(240, 1130), HomePoint(250, 950), HomePoint(150, 800), HomePoint(150, 700),
     ]
     /// The open side of the van, down to its floor.
     private static let inside = [

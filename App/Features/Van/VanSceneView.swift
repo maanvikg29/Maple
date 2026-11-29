@@ -39,7 +39,10 @@ struct VanSceneView: View {
             savedTodaySeconds: savedTodaySeconds
         )
         VanHomeView(
-            model: model, now: now, streak: streak, evening: evening, cooked: cooked, cheers: cheers, inMaple: running.map { 1 - $0.plannedEnd.timeIntervalSince(now) / max(1, Double($0.plan.plannedSeconds)) },
+            model: model, now: now, streak: streak, evening: evening, cooked: cooked, cheers: cheers,
+            // Up in the maple filling his basket, but not for an evening session, which earns nothing.
+            inMaple: running.flatMap { $0.plan.isEvening ? nil : 1 - $0.plannedEnd.timeIntervalSince(now) / max(1, Double($0.plan.plannedSeconds)) },
+            isSessionRunning: running != nil,
             onEnter: openTimer,
             onCook: { if workshop.cook() > 0 { cooked += 1 } },
             onMachines: { showsMachines = true }, onHistory: { showsHistory = true },

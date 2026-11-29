@@ -59,7 +59,7 @@ struct VanTreeSessionView: View {
                     let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
                     if filming, let filmBegan, timeline.date.timeIntervalSince(filmBegan) < VanFilm.start.seconds {
                         let filmTime = max(0, timeline.date.timeIntervalSince(filmBegan))
-                        VanFilmStage(film: .start, time: filmTime, settledFraction: progress)
+                        VanFilmStage(film: .start, time: filmTime, settledFraction: progress, calm: calm)
                     } else {
                     let cloudTime = reduceMotion ? 0 : time - cloudsHeld - (cloudsHeldSince.map { timeline.date.timeIntervalSince($0) } ?? 0)
                     ZStack {
@@ -96,6 +96,7 @@ struct VanTreeSessionView: View {
                     .accessibilityLabel(VanFilmPlayer.spoken(.start))
                     .accessibilityHint("Skips to the end")
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { endFilm() }
             }
             words
                 .opacity(showsWords ? 1 : 0)

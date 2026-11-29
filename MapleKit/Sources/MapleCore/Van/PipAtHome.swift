@@ -70,11 +70,15 @@ public struct PipHomePose: Sendable, Equatable {
     /// As the picture has him.
     public static let rest = PipHomePose(x: PipHome.standX, y: PipHome.standY)
 
-    /// Whether a place in the picture is on him: his tail is behind him, to the left.
+    /// Whether a place in the picture is on him: his tail is behind him (on his left as drawn, his right facing left).
     public func contains(x px: Double, y py: Double) -> Bool {
         guard px.isFinite, py.isFinite else { return false }
         let feet = y - lift
-        return px >= x - 150 * size && px <= x + 90 * size && py >= feet - 265 * size && py <= feet + 12
+        let behind = 150 * size
+        let ahead = 90 * size
+        let left = facesLeft ? x - ahead : x - behind
+        let right = facesLeft ? x + behind : x + ahead
+        return px >= left && px <= right && py >= feet - 265 * size && py <= feet + 12
     }
 }
 
@@ -217,13 +221,14 @@ public struct PipStage: Sendable, Equatable {
     private var holding: (x: Double, y: Double, velocityX: Double, since: Double)?
     /// Let go: his way home, and when it began.
     private var returning: (way: PipCarry.Return, began: Double)?
-    /// Which way he faces while held and let go.
+    /// Which way he faces while held and let go, and his size when picked up (he grows back to his own).
     private var facesLeft = false
+    private var grabbedSize = 1.0
 
     public init() {}
 
     public static func == (a: PipStage, b: PipStage) -> Bool {
-        a.playing == b.playing && a.began == b.began && a.facesLeft == b.facesLeft
+        a.playing == b.playing && a.began == b.began && a.facesLeft == b.facesLeft && a.grabbedSize == b.grabbedSize
             && a.holding?.x == b.holding?.x && a.holding?.y == b.holding?.y
             && a.holding?.velocityX == b.holding?.velocityX && a.holding?.since == b.holding?.since
             && a.returning?.way == b.returning?.way && a.returning?.began == b.returning?.began
@@ -236,11 +241,10 @@ public struct PipStage: Sendable, Equatable {
     public mutating func hold(at now: Double, feetX: Double, feetY: Double, velocityX: Double) {
         guard now.isFinite else { return }
         if holding == nil {
-            if let returning, now - returning.began < returning.way.seconds {
-                facesLeft = returning.way.scene(at: now - returning.began).pose.facesLeft
-            } else {
-                facesLeft = false
-            }
+            // He keeps facing the way he was, at the size he was, whatever he was doing.
+            let was = scene(at: now).pose
+            facesLeft = was.facesLeft
+            grabbedSize = was.size
         }
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         // He faces the way he is dragged, once it is clearly one way.
@@ -297,7 +301,8 @@ public struct PipStage: Sendable, Equatable {
     public func scene(at now: Double, still: Bool = false) -> PipScene {
         if let holding {
             var scene = PipCarry.held(
-                feetX: holding.x, feetY: holding.y, velocityX: holding.velocityX, facesLeft: facesLeft, time: now - holding.since
+                feetX: holding.x, feetY: holding.y, velocityX: holding.velocityX, facesLeft: facesLeft, time: now - holding.since,
+                size: grabbedSize
             )
             if !still { PipIdle.liven(&scene.pose, at: now) }
             return scene

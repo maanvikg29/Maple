@@ -112,11 +112,11 @@ struct VanFilmTests {
         }
     }
 
-    @Test("Each film runs about nine to eleven seconds")
+    @Test("Each film runs about nine to twelve seconds: the early end is the longest, as he walks home")
     func lengths() {
         #expect(VanFilm.start.seconds > 8.5 && VanFilm.start.seconds < 9.5)
         #expect(VanFilm.end.seconds > 9 && VanFilm.end.seconds < 10.5)
-        #expect(VanFilm.endEarly.seconds > 9 && VanFilm.endEarly.seconds < 11.5)
+        #expect(VanFilm.endEarly.seconds > 9 && VanFilm.endEarly.seconds < 12.5)
     }
 
     // MARK: The match dissolve
@@ -205,6 +205,21 @@ struct VanFilmTests {
         let all = frames(VanFilm.endEarly)
         #expect(all.contains { $0.frame.pailOnGround })
         #expect(all.contains { $0.frame.tree != nil && $0.frame.treeHeap == 0 })
+    }
+
+    @Test("After an early end he walks home, clearly slower than he runs home after a finished session")
+    func walksAfterAnEarlyEnd() {
+        func pace(_ film: VanFilm) -> Double {
+            // Along the front of the grass, past the big basket, well before the doormat.
+            let moving = frames(film).compactMap { item -> (Double, Double)? in
+                guard let home = item.frame.home, home.pose.x > 300, home.pose.x < 900 else { return nil }
+                return (item.time, home.pose.x)
+            }
+            guard let first = moving.first, let last = moving.last, last.0 > first.0 else { return 0 }
+            return (last.1 - first.1) / (last.0 - first.0)
+        }
+        #expect(pace(.endEarly) < 0.7 * pace(.end), "\(pace(.endEarly)) against \(pace(.end))")
+        #expect(pace(.endEarly) > 150)
     }
 
     @Test("Climbing, he goes up the trunk in three bounds, and in the end film down it in three")

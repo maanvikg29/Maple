@@ -121,7 +121,7 @@ struct PipCarryTests {
 
     @Test("Let go in the maple, he climbs down the trunk to above the van's back door and leaps down in front of it")
     func climbsDown() {
-        let plan = PipCarry.Return(x: 600, y: 300, facesLeft: false)
+        let plan = PipCarry.Return(x: 250, y: 600, facesLeft: false)
         let path = stride(from: 0.0, through: plan.seconds, by: 1.0 / 60).map { plan.feet(at: $0) }
         let trunkFoot = HomeGround.trunkLine.last!
         #expect(path.contains { hypot($0.x - trunkFoot.x, $0.y - trunkFoot.y) < 12 })
@@ -146,6 +146,53 @@ struct PipCarryTests {
         let feet = stride(from: 0.4, through: 2.0, by: 1.0 / 60).map { plan.scene(at: $0).pose.feet }
         let steps = zip(feet, feet.dropFirst()).filter { $0.near.tilt < 0.02 && $1.near.tilt >= 0.02 }.count
         #expect(steps >= 4)
+    }
+
+    @Test("The bunting under the leaves is open air: let go there, he falls")
+    func buntingIsOpen() {
+        #expect(HomeGround.region(x: 650, y: 620) == .open)
+        #expect(HomeGround.region(x: 760, y: 700) == .open)
+    }
+
+    @Test("Climbing down, he's in the maple's leaves or on its trunk all the way, never in open air")
+    func climbsThroughTheMaple() {
+        for drop in drops where HomeGround.region(x: drop.x, y: drop.y) == .maple {
+            let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
+            let foot = HomeGround.trunkLine.last!
+            for t in stride(from: 0.0, through: plan.seconds, by: 1.0 / 60) {
+                let feet = plan.feet(at: t)
+                // From the trunk's foot he leaps.
+                if feet.y >= foot.y - 1 { break }
+                #expect(HomeGround.region(x: feet.x, y: feet.y) == .maple, "in the air at \(feet), \(t) s from \(drop)")
+            }
+        }
+    }
+
+    @Test("Grabbed in the middle of an act, he keeps facing the way he was, at the size he was, and grows back gently")
+    func grabbedMidAct() {
+        for act in PipAct.allCases {
+            for t in stride(from: 0.2, to: act.seconds, by: 0.37) {
+                let before = act.scene(at: t).pose
+                var stage = PipStage()
+                stage.play(act, at: 0, cuttingIn: true)
+                stage.hold(at: t, feetX: before.x, feetY: before.y - before.lift, velocityX: 0)
+                let held = stage.scene(at: t).pose
+                #expect(held.facesLeft == before.facesLeft, "\(act) at \(t)")
+                #expect(abs(held.size - before.size) < 0.01, "\(act) at \(t)")
+                #expect(abs(stage.scene(at: t + 1).pose.size - 1) < 0.02, "\(act) at \(t)")
+            }
+        }
+    }
+
+    @Test("Facing left, his tail is on his right: a touch on it is on him, and one in front of his nose isn't")
+    func mirroredTouch() {
+        var pose = PipHomePose(x: 1000, y: 2000)
+        pose.facesLeft = true
+        #expect(pose.contains(x: 1130, y: 1900))
+        #expect(!pose.contains(x: 870, y: 1900))
+        pose.facesLeft = false
+        #expect(pose.contains(x: 870, y: 1900))
+        #expect(!pose.contains(x: 1130, y: 1900))
     }
 
     // MARK: On the stage

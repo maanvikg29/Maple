@@ -23,6 +23,9 @@ struct VanHomeView: View {
     /// How far through the running session, 0 to 1; nil when none runs. While one runs Pip is up in the maple with his
     /// basket, filling it.
     let inMaple: Double?
+    /// A session runs (an evening's too, during which he stays at his spot): he does nothing of his own, and can't be
+    /// picked up.
+    let isSessionRunning: Bool
     let onEnter: () -> Void
     let onCook: () -> Void
     let onMachines: () -> Void
@@ -55,9 +58,8 @@ struct VanHomeView: View {
     private var holdsStill: Bool { isCovered || isLowPower }
 
     /// He does things of his own, can be tapped, and picked up.
-    private var pipPlays: Bool { !reduceMotion && !isSessionRunning && heldPip == nil }
-
-    private var isSessionRunning: Bool { inMaple != nil }
+    /// Not in Low Power Mode either, where the picture holds still and couldn't show him getting home.
+    private var pipPlays: Bool { !reduceMotion && !holdsStill && !isSessionRunning && heldPip == nil }
 
     /// What a drag is doing, decided as it starts: moving the picture about, or carrying Pip, his feet this far from the
     /// finger (in the picture's pixels).
@@ -67,6 +69,8 @@ struct VanHomeView: View {
     }
 
     @State private var dragging: Dragging?
+    /// A finger is down: the system resets this when it cancels a drag (a call, a cover over home), which never ends it.
+    @GestureState private var touching = false
     /// Where a carried Pip's feet are now.
     @State private var carriedFeet: HomePoint?
 
@@ -126,6 +130,9 @@ struct VanHomeView: View {
                 .clipped()
                 .contentShape(Rectangle())
                 .gesture(looking(in: proxy.size, canvas: canvas))
+                .onChange(of: touching) { _, down in
+                    if !down { finishDragging(in: proxy.size) }
+                }
                 .sensoryFeedback(.impact(weight: .light), trigger: cooked)
             }
             .ignoresSafeArea()
@@ -220,6 +227,7 @@ struct VanHomeView: View {
     private func looking(in size: CGSize, canvas: VanCanvas) -> some Gesture {
         MagnifyGesture()
             .simultaneously(with: DragGesture(minimumDistance: 8))
+            .updating($touching) { _, down, _ in down = true }
             .onChanged { value in
                 let moment = Self.moment()
                 if dragging == nil {
@@ -255,21 +263,25 @@ struct VanHomeView: View {
                 }
                 view = next
             }
-            .onEnded { _ in
-                defer { dragging = nil }
-                if case .carrying = dragging {
-                    if let feet = carriedFeet { pip.drop(at: Self.moment(), feetX: feet.x, feetY: feet.y) }
-                    carriedFeet = nil
-                    return
-                }
-                held = nil
-                let rest = view.settled(width: size.width, height: size.height)
-                if reduceMotion {
-                    view = rest
-                } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { view = rest }
-                }
-            }
+            .onEnded { _ in finishDragging(in: size) }
+    }
+
+    /// The fingers lifted, or the system cancelled the drag: a carried Pip is let go, and the picture settles. Once.
+    private func finishDragging(in size: CGSize) {
+        guard dragging != nil || held != nil else { return }
+        defer { dragging = nil }
+        if case .carrying = dragging {
+            if let feet = carriedFeet { pip.drop(at: Self.moment(), feetX: feet.x, feetY: feet.y) }
+            carriedFeet = nil
+            return
+        }
+        held = nil
+        let rest = view.settled(width: size.width, height: size.height)
+        if reduceMotion {
+            view = rest
+        } else {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { view = rest }
+        }
     }
 
     /// A place in the picture that VoiceOver can find and press. Touches go to the picture's own tap, not to this.
