@@ -13,6 +13,9 @@ import MapleServices
 ///
 /// The session comes from the store's history, so a change shows as soon as the store has read the ledger again; a
 /// session that is no longer there (removed) closes the sheet.
+///
+/// With the van it is drawn as the receipt is, on the van's sky: the title on a cream plate, the timeline a drawn
+/// track poured with syrup, the receipt's drawn chips, and Keep and Remove as plates.
 struct SessionDetailSheet: View {
     let sessionID: UUID
 
@@ -40,9 +43,13 @@ struct SessionDetailSheet: View {
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                theme.colors.background.opacity(0.78)
+            if isVan {
+                VanPalette.sky
+            } else {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    theme.colors.background.opacity(0.78)
+                }
             }
         }
         .sheet(isPresented: $picksSubject) {
@@ -55,6 +62,8 @@ struct SessionDetailSheet: View {
         }
     }
 
+    private var isVan: Bool { theme.look == .van }
+
     private func page(_ record: SessionRecord) -> some View {
         let context = collection.context
         let model = SessionDetailModel(
@@ -63,16 +72,26 @@ struct SessionDetailSheet: View {
         )
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.title)
-                    .font(MapleFont.sectionTitle)
-                    .foregroundStyle(theme.colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
+                if isVan {
+                    // The receipt's title plate.
+                    Text(model.title)
+                        .font(.system(.headline, design: .rounded).weight(.heavy))
+                        .foregroundStyle(VanPalette.outline)
+                        .lineLimit(2)
+                        .modifier(VanPlate(horizontal: 14))
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    Text(model.title)
+                        .font(MapleFont.sectionTitle)
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Text(model.whenLine)
                     .font(MapleFont.footnote)
                     .foregroundStyle(theme.colors.textSecondary)
                     .padding(.top, theme.spacing.xxs)
                 SessionTimeline(segments: model.segments)
-                    .frame(height: 14)
+                    .frame(height: isVan ? 20 : 14)
                     .padding(.top, theme.spacing.md)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(model.timelineSpoken)
@@ -124,8 +143,8 @@ struct SessionDetailSheet: View {
         ChipFlow(spacing: theme.spacing.sm, lineSpacing: theme.spacing.xxs) {
             ForEach(kinds, id: \.self) { kind in
                 HStack(spacing: 6) {
-                    SessionTimeline(segments: [.init(from: 0, to: 1, kind: kind)])
-                        .frame(width: 14, height: 8)
+                    SessionTimeline(segments: [.init(from: 0, to: 1, kind: kind)], isThin: true)
+                        .frame(width: isVan ? 18 : 14, height: isVan ? 10 : 8)
                     Text(kind.label)
                         .font(MapleFont.micro)
                         .foregroundStyle(theme.colors.textSecondary)
@@ -185,16 +204,32 @@ struct SessionDetailSheet: View {
                     .font(MapleFont.footnote)
                     .foregroundStyle(theme.colors.textSecondary)
                 HStack(spacing: theme.spacing.sm) {
-                    Button(SessionDetailModel.keep) { isConfirmingRemoval = false }
-                        .buttonStyle(.glassCapsule(.compact))
-                    Button(SessionDetailModel.removeConfirm) { remove() }
-                        .buttonStyle(.glassCapsule(.compact))
+                    if isVan {
+                        // Keep, the calm answer, in gold; Remove in cream.
+                        vanPlate(SessionDetailModel.keep, fill: VanPalette.goldLight) { isConfirmingRemoval = false }
+                        vanPlate(SessionDetailModel.removeConfirm, fill: VanPalette.cream) { remove() }
+                    } else {
+                        Button(SessionDetailModel.keep) { isConfirmingRemoval = false }
+                            .buttonStyle(.glassCapsule(.compact))
+                        Button(SessionDetailModel.removeConfirm) { remove() }
+                            .buttonStyle(.glassCapsule(.compact))
+                    }
                 }
                 .padding(.top, theme.spacing.xxs)
             }
         } else {
             TextLink(SessionDetailModel.removeTitle, chevron: false) { isConfirmingRemoval = true }
         }
+    }
+
+    private func vanPlate(_ title: String, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                .foregroundStyle(VanPalette.outline)
+                .modifier(VanPlate(fill: fill))
+        }
+        .buttonStyle(VanPressStyle())
     }
 
     private func remove() {
@@ -216,12 +251,50 @@ struct SessionDetailSheet: View {
 }
 
 /// A session's timeline as one bar: locked time solid, time with apps not locked faint, a break as an outline, and an
-/// unlock left empty.
+/// unlock left empty. With the van, a drawn cream track poured with syrup where apps were locked and a paler syrup
+/// where they weren't, as History's bars.
 struct SessionTimeline: View {
     @Environment(\.theme) private var theme
     let segments: [SessionDetailModel.Segment]
+    /// The legend's small swatch: a finer drawn line.
+    var isThin = false
 
     var body: some View {
+        if theme.look == .van {
+            vanTrack
+        } else {
+            nightBar
+        }
+    }
+
+    private var vanTrack: some View {
+        let line: CGFloat = isThin ? 1.3 : 2.2
+        let wobble: CGFloat = isThin ? 0.4 : 1.1
+        let outline = VanInked.Outline.roundedRect(radius: isThin ? 4 : 8)
+        let track = VanInked(outline: outline, part: .fill, lineWidth: line, wobble: wobble)
+        return ZStack {
+            track.fill(VanPalette.cream)
+            Canvas { context, size in
+                for segment in segments {
+                    let rect = CGRect(
+                        x: size.width * segment.from, y: 0, width: max(1, size.width * (segment.to - segment.from)), height: size.height
+                    )
+                    switch segment.kind {
+                    case .locked: context.fill(Path(rect), with: .color(VanPalette.syrup))
+                    case .open: context.fill(Path(rect), with: .color(VanPalette.syrupLight.opacity(0.45)))
+                    case .breakTime: context.fill(Path(rect), with: .color(VanPalette.goldLight))
+                    case .unlocked: break
+                    }
+                }
+            }
+            .mask(track)
+            VanInked(outline: outline, part: .ink, lineWidth: line, wobble: wobble)
+                .fill(VanPalette.outline, style: FillStyle(eoFill: true))
+        }
+    }
+
+    @ViewBuilder
+    private var nightBar: some View {
         let solid = theme.colors.textPrimary.opacity(0.7)
         let faint = theme.colors.textPrimary.opacity(0.22)
         Canvas { context, size in

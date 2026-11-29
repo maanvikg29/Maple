@@ -71,3 +71,27 @@ nonisolated public struct HandDrawnShape: Shape {
         return path
     }
 }
+
+extension View {
+    /// The van look's drawn plate: `fill` inside a hand-drawn outline, inked in `ink`. The app's `vanInked` draws the
+    /// same, in the van's own palette.
+    func handDrawn(
+        _ outline: HandDrawnShape.Outline, fill: some ShapeStyle, ink: some ShapeStyle,
+        lineWidth: CGFloat = 2.6, wobble: CGFloat = 1.1
+    ) -> some View {
+        background(HandDrawnShape(outline: outline, part: .fill, lineWidth: lineWidth, wobble: wobble).fill(fill))
+            .overlay(
+                HandDrawnShape(outline: outline, part: .ink, lineWidth: lineWidth, wobble: wobble)
+                    .fill(ink, style: FillStyle(eoFill: true))
+                    .allowsHitTesting(false)
+            )
+    }
+}
+
+/// Van look colours the theme has no token for.
+enum VanLook {
+    /// A plate that can't be pressed yet: the cream, in shade (the machines' "Not enough leaves" plate).
+    static let creamShade = Color(hex: 0xECD09F)
+    /// A capsule's radius: any radius bigger than half the box draws a capsule.
+    static let capsule: CGFloat = 1000
+}

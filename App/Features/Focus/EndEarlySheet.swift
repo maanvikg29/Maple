@@ -49,18 +49,31 @@ struct EndEarlySheet: View {
         }
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(contentHeight)])
         .presentationDragIndicator(.visible)
-        // The session screen's own dark, a little see-through, so the sheet belongs to the screen under it.
+        // The session screen's own dark, a little see-through, so the sheet belongs to the screen under it; with the
+        // van, its sky, as its other sheets.
         .presentationBackground {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                theme.colors.background.opacity(0.78)
+            if isVan {
+                VanPalette.sky
+            } else {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    theme.colors.background.opacity(0.78)
+                }
             }
         }
+    }
+
+    private var isVan: Bool {
+        collection.context.features.syrupVan
     }
 
     private func content(_ model: EndEarlyModel) -> some View {
         ScrollView {
             VStack(spacing: theme.spacing.sm) {
+                if isVan {
+                    VanMedallion(name: "VanIconPip", size: 64, fill: VanPalette.goldLight)
+                        .padding(.bottom, theme.spacing.xxs)
+                }
                 Text(model.title)
                     .font(MapleFont.sectionTitle)
                     .foregroundStyle(theme.colors.textPrimary)

@@ -27,7 +27,7 @@ struct SavedTodaySheet: View {
             page(model())
         }
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .presentationDragIndicator(.visible)
     }
 
@@ -100,7 +100,7 @@ private struct SavedTodayRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             Text(title)
-                .font(MapleFont.body)
+                .font(theme.profileRowTitle)
                 .foregroundStyle(theme.colors.textPrimary)
             ForEach(Array(reasons.enumerated()), id: \.offset) { _, reason in
                 Text(reason)

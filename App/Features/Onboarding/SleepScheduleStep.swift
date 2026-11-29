@@ -94,6 +94,10 @@ struct SleepScheduleStep: View {
 
     private var header: some View {
         VStack(spacing: theme.spacing.xs) {
+            if theme.look == .van {
+                OnboardingPip()
+                    .padding(.bottom, theme.spacing.xs)
+            }
             Text("Your evenings")
                 .font(MapleFont.screenTitle)
                 .tracking(-0.3)
@@ -167,7 +171,10 @@ struct SleepScheduleStep: View {
             .frame(minWidth: 144)
             .background {
                 let shape = RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
-                if selected {
+                if theme.look == .van {
+                    // Both times on drawn plates, the one on the wheel in gold.
+                    Color.clear.vanInked(.roundedRect(radius: 20), fill: selected ? VanPalette.goldLight : VanPalette.cream)
+                } else if selected {
                     shape.fill(theme.colors.surface2)
                         .overlay { shape.strokeBorder(selectedHairline, lineWidth: 1) }
                 }

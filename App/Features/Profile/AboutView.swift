@@ -25,6 +25,8 @@ struct AboutView: View {
                     .foregroundStyle(theme.colors.textPrimary)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    // With the van, on a drawn cream card.
+                    .modifier(AboutCard(isVan: collection.context.features.syrupVan))
 
                 ProfileListGroup {
                     ProfileFactRow("Version", value: Self.version)
@@ -56,5 +58,22 @@ struct AboutView: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         guard let build = info?["CFBundleVersion"] as? String, !build.isEmpty else { return short }
         return "\(short) (\(build))"
+    }
+}
+
+/// About's paragraph on a drawn cream card, with the van.
+private struct AboutCard: ViewModifier {
+    let isVan: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isVan {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 10)
+                .vanCard(padding: 16)
+        } else {
+            content
+        }
     }
 }

@@ -119,7 +119,7 @@ struct EveningSessionSheet: View {
                 Text(action)
                     .font(.system(.body, design: .rounded).weight(.semibold))
                     .opacity(0.7)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.bold)).opacity(0.5)
+                VanChevron().opacity(0.5)
             }
         }
     }

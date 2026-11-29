@@ -146,7 +146,7 @@ struct ScheduleEditor: View {
                 .padding(.bottom, theme.spacing.xs)
         }
         .presentationDetents([.medium, .large], selection: $detent)
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .onAppear {
             // At accessibility sizes the two times alone fill a medium sheet, so it opens tall.
             if dynamicTypeSize.isAccessibilitySize { detent = .large }
@@ -201,20 +201,22 @@ struct ScheduleEditor: View {
             : AnyLayout(HStackLayout(spacing: theme.spacing.sm))
         let shown = draft.wrappedValue
         return layout {
-            ScheduleTimeField("Bedtime", time: shown.bedtime, isSelected: editing == .bedtime) { toggle(.bedtime) }
-            ScheduleTimeField("Wake-up", time: shown.wake, isSelected: editing == .wake) { toggle(.wake) }
+            ScheduleTimeField(RestCopy.phoneDown, time: shown.bedtime, isSelected: editing == .bedtime) { toggle(.bedtime) }
+            ScheduleTimeField(RestCopy.upAt, time: shown.wake, isSelected: editing == .wake) { toggle(.wake) }
         }
     }
 
     private func picker(for field: Field) -> some View {
         DatePicker(
-            field == .bedtime ? "Bedtime" : "Wake-up",
+            field == .bedtime ? RestCopy.phoneDown : RestCopy.upAt,
             selection: binding(for: field),
             displayedComponents: .hourAndMinute
         )
         .datePickerStyle(.wheel)
         .labelsHidden()
         .frame(maxWidth: .infinity)
+        // With the van the system wheel sits on a drawn cream card.
+        .modifier(VanCardIf(isVan: theme.look == .van))
         // One wheel at a time: switching fields swaps the wheel instead of scrolling it.
         .id(field)
     }
@@ -248,12 +250,12 @@ struct ScheduleEditor: View {
     }
 
     /// The segment thumb is `surface2`, which is also the sheet's own fill, so on the sheet it would vanish. Here
-    /// it lifts with white instead, the same way the time tiles do (more white on the van's cream: `onSheet`).
+    /// it lifts with white instead, the same way the time tiles do (`onSheet`; the van's drawn thumb is gold).
     private var sheetTheme: Theme { theme.onSheet }
 
     private var summary: String {
         let shown = draft.wrappedValue
-        return shown.minutesInBed == 0 ? "Bedtime and wake-up need to differ" : RestCopy.editorSummary(shown, locale: locale)
+        return shown.minutesInBed == 0 ? RestCopy.sameTimesError : RestCopy.editorSummary(shown, locale: locale)
     }
 
     /// The primary capsule's dimmed variant from the evening on (D11).

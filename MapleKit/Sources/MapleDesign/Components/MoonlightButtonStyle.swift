@@ -15,6 +15,9 @@ import SwiftUI
 /// - Disabled: a flat `primaryDisabledFill` with a `textSecondary` label, no edge and no glow.
 ///
 /// It is the only bordered-and-glowing element on its screen, so use at most one, and never on the share card.
+///
+/// With the van (`Theme.look`) it is the van's gold plate instead: a hand-drawn outline round the gold, heavy rounded
+/// words, no glow; disabled, the plate is the cream in shade.
 public struct MoonlightButtonStyle: ButtonStyle {
     /// The quieter fill used in the evening and wind-down phases.
     public var dimmed: Bool
@@ -49,7 +52,7 @@ private struct MoonlightButton: View {
     var body: some View {
         let pressed = configuration.isPressed && isEnabled
         configuration.label
-            .font(MapleFont.buttonLabel)
+            .font(theme.look == .van ? .system(.headline, design: .rounded, weight: .heavy) : MapleFont.buttonLabel)
             .foregroundStyle(isEnabled ? theme.colors.primaryLabel : theme.colors.textSecondary)
             .multilineTextAlignment(.center)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
@@ -66,7 +69,9 @@ private struct MoonlightButton: View {
     private func background(pressed: Bool) -> some View {
         let capsule = Capsule(style: .continuous)
         let colors = theme.colors
-        if isEnabled {
+        if theme.look == .van {
+            vanPlate(pressed: pressed)
+        } else if isEnabled {
             capsule
                 .fill(LinearGradient(
                     colors: dimmed ? [colors.primaryFillTopDim, colors.primaryFillBottomDim]
@@ -85,5 +90,20 @@ private struct MoonlightButton: View {
         } else {
             capsule.fill(colors.primaryDisabledFill)
         }
+    }
+
+    /// The van's gold plate (its "Set the timer" button), drawn by hand.
+    private func vanPlate(pressed: Bool) -> some View {
+        let colors = theme.colors
+        let outline = HandDrawnShape.Outline.roundedRect(radius: 22)
+        return Color.clear
+            .handDrawn(
+                outline,
+                fill: isEnabled ? colors.primaryFillTop : VanLook.creamShade,
+                ink: colors.primaryBorderTop.opacity(isEnabled ? 1 : 0.45)
+            )
+            .overlay {
+                HandDrawnShape(outline: outline, part: .fill).fill(.black.opacity(pressed ? 0.06 : 0))
+            }
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 /// A quiet text action: 15pt SF Rounded medium in `textSecondary`, followed by an 11pt semibold chevron
 /// (spec §7.3). "All insights ›", "How it works ›", "Show on my maple ›"; without the chevron for
 /// "Not now" and "End early". The hit area is at least 44pt tall.
+/// With the van the words are heavy and in the outline colour.
 ///
 /// ```swift
 /// TextLink("How it works") { showScore = true }
@@ -61,17 +62,19 @@ private struct TextLinkLabel: View {
     let chevron: Bool
 
     var body: some View {
+        let isVan = theme.look == .van
         // The chevron follows the last line when a long link wraps at large text sizes.
         HStack(alignment: .lastTextBaseline, spacing: 3) {
             configuration.label
-                .font(.system(.subheadline, design: .rounded, weight: .medium))
+                .font(.system(.subheadline, design: .rounded, weight: isVan ? .heavy : .medium))
             if chevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(.caption2, weight: .semibold))
+                    .font(.system(.caption2, weight: isVan ? .heavy : .semibold))
                     .accessibilityHidden(true)
             }
         }
-        .foregroundStyle(theme.colors.textSecondary)
+        // With the van, the picture's outline colour, as its other words.
+        .foregroundStyle(isVan ? theme.colors.textPrimary : theme.colors.textSecondary)
         .opacity(configuration.isPressed ? 0.55 : 1)
         .frame(minHeight: theme.spacing.minimumHitTarget)
         .contentShape(Rectangle())

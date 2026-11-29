@@ -15,13 +15,14 @@ struct NotificationsPrimerSheet: View {
 
     var body: some View {
         let leaf = PrimerLeaf(collection: collection, season: season)
+        let isVan = collection.context.features.syrupVan
         NotificationsPrimerView(
-            // The van has no leaf types: the words alone.
-            species: collection.context.features.syrupVan ? nil : leaf.species, colourway: leaf.colourway, isAsking: reminders.isRequesting, onAllow: allow,
-            onNotNow: { dismiss() }
+            // The van has no leaf types: Pip instead.
+            species: isVan ? nil : leaf.species, picture: isVan ? PrimerPip.picture : nil, colourway: leaf.colourway,
+            isAsking: reminders.isRequesting, page: isVan ? VanPalette.sky : nil, onAllow: allow, onNotNow: { dismiss() }
         )
         .presentationDetents([.medium])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(isVan ? VanPalette.sky : theme.colors.surface2)
     }
 
     private func allow() {
@@ -60,10 +61,11 @@ struct NotificationsPrimerStep: View {
 
     var body: some View {
         let leaf = PrimerLeaf(collection: collection, season: season)
+        let isVan = collection.context.features.syrupVan
         NotificationsPrimerView(
-            // The van has no leaf types: the words alone.
-            species: collection.context.features.syrupVan ? nil : leaf.species, colourway: leaf.colourway, isAsking: reminders.isRequesting,
-            page: theme.colors.background, onAllow: allow, onNotNow: onContinue
+            // The van has no leaf types: Pip instead.
+            species: isVan ? nil : leaf.species, picture: isVan ? PrimerPip.picture : nil, colourway: leaf.colourway,
+            isAsking: reminders.isRequesting, page: theme.colors.background, onAllow: allow, onNotNow: onContinue
         )
         .background(theme.colors.background)
     }
@@ -74,6 +76,13 @@ struct NotificationsPrimerStep: View {
             await reminders.requestAuthorization()
             onContinue()
         }
+    }
+}
+
+/// Pip above the primer's words, with the van.
+private enum PrimerPip {
+    static var picture: AnyView {
+        AnyView(VanMedallion(name: "VanIconPip", size: 76, fill: VanPalette.goldLight))
     }
 }
 

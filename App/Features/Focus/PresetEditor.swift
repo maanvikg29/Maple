@@ -80,7 +80,7 @@ struct PresetEditor: View {
             .padding(.vertical, theme.spacing.xs)
         }
         .presentationDetents([.large])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         // No destructive role: it would paint the button red, and the question already says what it does.
         .confirmationDialog(FocusSheetCopy.deleteQuestion, isPresented: $asksToDelete, titleVisibility: .visible) {
             Button(FocusSheetCopy.deletePreset, action: delete)

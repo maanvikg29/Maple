@@ -149,9 +149,7 @@ struct VanReceiptScreen: View {
                     HStack(spacing: 4) {
                         Text(subject.title)
                             .lineLimit(1)
-                        Image(systemName: "chevron.forward")
-                            .font(.system(.caption, design: .rounded).weight(.heavy))
-                            .accessibilityHidden(true)
+                        VanChevron()
                     }
                     .font(.system(.footnote, design: .rounded).weight(.bold))
                     .foregroundStyle(VanPalette.outline)

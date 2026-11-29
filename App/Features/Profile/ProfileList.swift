@@ -7,9 +7,10 @@ import MapleDesign
 
 /// A page in the Profile sheet: 20pt margins, the title in `screenTitle` (never a system large title), then the
 /// content. The system back button stays in the navigation bar; its title is removed so the page title is the only
-/// one.
+/// one. With the van the navigation bar is hidden and the way back is the van's drawn back plate.
 struct ProfilePage<Content: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.profilePageBackground) private var pageBackground
     @Environment(\.profilePageScrollAnchor) private var scrollAnchor
     private let title: String
@@ -21,8 +22,14 @@ struct ProfilePage<Content: View>: View {
     }
 
     var body: some View {
+        let isVan = theme.look == .van
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if isVan {
+                    VanBackButton(title: "Back") { dismiss() }
+                        .padding(.top, theme.spacing.md)
+                        .padding(.bottom, theme.spacing.xs)
+                }
                 Text(title)
                     .font(MapleFont.screenTitle)
                     .tracking(-0.3)
@@ -47,6 +54,7 @@ struct ProfilePage<Content: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        .toolbar(isVan ? .hidden : .automatic, for: .navigationBar)
     }
 }
 
@@ -82,7 +90,8 @@ extension EnvironmentValues {
     @Entry var profilePageScrollAnchor: UnitPoint? = nil
 }
 
-/// Rows on one Level-1 surface (radius 28), divided by 0.5pt hairlines inset to the text.
+/// Rows on one Level-1 surface (radius 28), divided by 0.5pt hairlines inset to the text. With the van, a drawn
+/// cream card.
 struct ProfileListGroup<Content: View>: View {
     @Environment(\.theme) private var theme
     private let content: Content
@@ -107,8 +116,33 @@ struct ProfileListGroup<Content: View>: View {
                 }
             }
         }
-        .clipShape(shape)
-        .surface(.level1, radius: theme.radius.largeTile)
+        .modifier(ProfileGroupSurface(shape: shape))
+    }
+}
+
+/// A group's surface: Level 1, or with the van the cream card History's rows sit in.
+private struct ProfileGroupSurface: ViewModifier {
+    @Environment(\.theme) private var theme
+    let shape: RoundedRectangle
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if theme.look == .van {
+            content
+                .clipShape(VanInked(outline: .roundedRect(radius: 22), part: .fill))
+                .vanInked(.roundedRect(radius: 22), fill: VanPalette.cream)
+        } else {
+            content
+                .clipShape(shape)
+                .surface(.level1, radius: theme.radius.largeTile)
+        }
+    }
+}
+
+extension Theme {
+    /// A profile row's title: 17pt, rounded bold with the van.
+    var profileRowTitle: Font {
+        look == .van ? .system(.body, design: .rounded, weight: .bold) : MapleFont.body
     }
 }
 
@@ -128,16 +162,18 @@ struct ProfileNavigationRow: View {
     var body: some View {
         HStack(spacing: theme.spacing.sm) {
             Text(title)
-                .font(MapleFont.body)
+                .font(theme.profileRowTitle)
                 .foregroundStyle(theme.colors.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let value, !dynamicTypeSize.isAccessibilitySize {
                 Text(value)
                     .font(MapleFont.callout)
                     .foregroundStyle(theme.colors.textSecondary)
+                    // The van's heavier words would wrap a time span ("11:00 PM → 7:00 AM"): it keeps its line.
+                    .layoutPriority(theme.look == .van ? 1 : 0)
             }
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: theme.look == .van ? .heavy : .semibold))
                 .foregroundStyle(theme.colors.textSecondary)
                 .accessibilityHidden(true)
         }
@@ -210,7 +246,7 @@ struct ProfileSettingRow<Control: View>: View {
 
     private var titleText: some View {
         Text(title)
-            .font(MapleFont.body)
+            .font(theme.profileRowTitle)
             .foregroundStyle(theme.colors.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(controlIsLabelled)
@@ -235,7 +271,7 @@ struct ProfileFactRow: View {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: theme.spacing.sm))
         layout {
             Text(title)
-                .font(MapleFont.body)
+                .font(theme.profileRowTitle)
                 .foregroundStyle(theme.colors.textPrimary)
                 .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : .infinity, alignment: .leading)
             Text(value)
@@ -265,7 +301,7 @@ private struct ProfileRowPress: View {
 
     var body: some View {
         configuration.label
-            .background(configuration.isPressed ? theme.colors.surface2 : .clear)
+            .background(configuration.isPressed ? (theme.look == .van ? VanPalette.creamShade : theme.colors.surface2) : .clear)
             .mapleAnimation(theme.motion.press, value: configuration.isPressed)
     }
 }
@@ -275,7 +311,7 @@ extension ButtonStyle where Self == ProfileRowButtonStyle {
 }
 
 /// The on/off switch for settings rows. The season tint is the only accent outside amber (spec §1.4), so it
-/// fills the "on" track.
+/// fills the "on" track; with the van, the syrup, as the clock's Block mode row.
 struct ProfileToggle: View {
     @Environment(\.season) private var season
     @Environment(\.theme) private var theme
@@ -290,6 +326,6 @@ struct ProfileToggle: View {
     var body: some View {
         Toggle(title, isOn: $isOn)
             .labelsHidden()
-            .tint(theme.colors.seasonTint(season))
+            .tint(theme.look == .van ? VanPalette.syrup : theme.colors.seasonTint(season))
     }
 }
