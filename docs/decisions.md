@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what was decided, why, and what it affects.
 
+## 2026-11-29 — The overnight polish sweep: the old look, small phones and safer files
+The owner asked for more of what they had been catching ("find more things like this feedback i gave u fix them"). Seven reviewers looked over the app; the fixes are on `maanvik/polish-sweep`, with each finding and ruling in `.superpowers/sweep/progress.md`.
+- **The old screens take the van's look** (onboarding, Profile, Settings, the Focus sheets, Evenings, Privacy, About, the Live Activity): MapleDesign's components and `MapleFont` draw the van's way when the theme's look is `.van`; the night look is unchanged.
+- **Words that no longer fit**: the starter list "Bedtime" is "Evenings" (a saved one is renamed on load); time that doesn't count at night is "Overnight"; a plain timer is "not counted as time saved", since with the van it still earns leaves; an evening without block mode says "Put your phone down" and its morning note "Your evening is over."
+- **The receipt says the leaves**: "41 leaves into the basket", the number Pip's film counts. History says "Ended early" in words.
+- **Small phones**: home's words, the clock screen, the evening sheet and the receipt fit a 375 × 667 screen.
+- **No Live Activity for the evening session**, which outlives the 8 hours iOS keeps one.
+- **Files**: a file that read with losses is repaired as soon as its copy is kept; a damaged file that can't be moved aside is unavailable, never saved over; damaged numbers can't crash the ledger.
+- **Left for the owner**: C1 (a restart and a clock set forward), C3 and C5 (re-tuning the pace or rules wipes uncollected leaves), the app icon, and how the receipt's gauge shows sessions past an hour.
+
 ## 2026-11-29 — Pip's films as a session starts and ends; Pip can be picked up
 The owner: "pip carrying the basket to the tree and climbing when session started and when session ends pip carrying the basket back to the van all of these should be cinematic", and "make it so u can pick up pip and drag him anywhere even on the tree and he can climb back down ... and he returns to his main spot ... rushes there with his cute legs". The design is `docs/superpowers/specs/2026-11-29-pip-films-design.md` (it supersedes the syrup van spec's §6.7).
 - **His basket lives on the bench** and goes with him; **his feet are their own pieces**, cut from the concept picture: the near foot tips its toes up about its heel (lifting it bared the cut at the back of his leg), the far one lifts behind his belly.
