@@ -67,6 +67,14 @@ struct VanSceneView: View {
             await sessions.loadHistory()
             workshop.collect(from: sessions.history)
         }
+        // A notification or a link that opens the timer takes the screen: the van's sheets step aside, or they would
+        // stay up over it.
+        .onChange(of: router.focusRequest) { _, request in
+            if request != nil { showsHistory = false; showsMachines = false }
+        }
+        .onChange(of: router.selectedTab) { _, tab in
+            if tab != .home { showsHistory = false; showsMachines = false }
+        }
         .onChange(of: sessions.running?.id) { _, _ in
             Task {
                 await sessions.loadHistory()
