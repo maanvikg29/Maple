@@ -44,6 +44,8 @@ struct VanCounter: View {
     let label: String
     /// Tighter, for a row that has more on it than fits at full size.
     var compact = false
+    /// The whole label for VoiceOver when "value label" would read wrong ("1 leaf", not "1 leaves").
+    var spoken: String?
 
     var body: some View {
         let iconSize: CGFloat = compact ? 40 : 46
@@ -64,7 +66,7 @@ struct VanCounter: View {
             VanIcon(name: icon, size: iconSize)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) \(label)")
+        .accessibilityLabel(spoken ?? "\(value) \(label)")
     }
 }
 

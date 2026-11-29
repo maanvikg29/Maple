@@ -101,4 +101,18 @@ struct VanHomeModelTests {
         #expect(shown.syrupText == nil)
         #expect(shown.status.isEmpty)
     }
+
+    @Test("VoiceOver reads the counters as words, one or many: 1 leaf, 1 bottle of syrup, 2.5 bottles of syrup")
+    func spokenCounters() {
+        #expect(model(leaves: 1).leavesSpoken == "1 leaf")
+        #expect(model(leaves: 0).leavesSpoken == "0 leaves")
+        #expect(model(leaves: 12).leavesSpoken == "12 leaves")
+        #expect(model(syrup: 10).syrupSpoken == "1 bottle of syrup")
+        #expect(model(syrup: 0).syrupSpoken == "0 bottles of syrup")
+        #expect(model(syrup: 20).syrupSpoken == "2 bottles of syrup")
+        #expect(model(syrup: 25).syrupSpoken == "2.5 bottles of syrup")
+        #expect(model(syrup: 5).syrupSpoken == "0.5 bottles of syrup")
+        #expect(model(available: false).leavesSpoken == nil)
+        #expect(model(available: false).syrupSpoken == nil)
+    }
 }

@@ -430,8 +430,8 @@ struct VanHomeView: View {
 
     @ViewBuilder
     private func counters(compact: Bool) -> some View {
-        if let leaves = model.leavesText { VanCounter(value: leaves, icon: "VanIconBasket", label: "leaves", compact: compact) }
-        if let syrup = model.syrupText { VanCounter(value: syrup, icon: "VanIconJug", label: "bottles of syrup", compact: compact) }
+        if let leaves = model.leavesText { VanCounter(value: leaves, icon: "VanIconBasket", label: "leaves", compact: compact, spoken: model.leavesSpoken) }
+        if let syrup = model.syrupText { VanCounter(value: syrup, icon: "VanIconJug", label: "bottles of syrup", compact: compact, spoken: model.syrupSpoken) }
         if streak >= 2 {
             Button(action: onStreak) { VanCounter(value: "\(streak)", icon: "VanIconFire", label: "day streak", compact: compact) }
                 .buttonStyle(VanPressStyle())

@@ -8,6 +8,9 @@ public struct VanHomeModel: Sendable, Equatable {
     /// The counters; nil while the van's file can't be read, so nothing is shown rather than a zero that isn't true.
     public let leavesText: String?
     public let syrupText: String?
+    /// The counters for VoiceOver: "1 leaf", "2.5 bottles of syrup"; nil with them.
+    public let leavesSpoken: String?
+    public let syrupSpoken: String?
     /// The one button: the clock that sets the timer, or back to the session while one runs.
     public let enterTitle: String
     /// What that button does, for VoiceOver.
@@ -58,5 +61,8 @@ public struct VanHomeModel: Sendable, Equatable {
         leavesText = isAvailable ? "\(max(0, leaves))" : nil
         let tenths = max(0, syrupTenths)
         syrupText = isAvailable ? "\(tenths / 10).\(tenths % 10)" : nil
+        let count = max(0, leaves)
+        leavesSpoken = isAvailable ? (count == 1 ? "1 leaf" : "\(count) leaves") : nil
+        syrupSpoken = isAvailable ? "\(VanUpgradesModel.bottles(tenths)) of syrup" : nil
     }
 }
