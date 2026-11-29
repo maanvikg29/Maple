@@ -10,8 +10,6 @@ import SwiftUI
 struct VanLengthSlider: View {
     @Binding var setting: ClockSetting
 
-    @Environment(\.locale) private var locale
-
     private static let knob: CGFloat = 40
     private static let track: CGFloat = 20
 
@@ -40,8 +38,13 @@ struct VanLengthSlider: View {
                 .animation(.snappy(duration: 0.18), value: setting.minutes)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .contentShape(Rectangle())
+                // A tap jumps there; a drag takes over only once it has moved, so a swipe up the screen still
+                // scrolls it on small phones instead of setting a length.
+                .onTapGesture { location in
+                    setting.slide(toFraction: (location.x - Self.knob / 2) / run)
+                }
                 .gesture(
-                    DragGesture(minimumDistance: 0)
+                    DragGesture(minimumDistance: 8)
                         .onChanged { value in
                             setting.slide(toFraction: (value.location.x - Self.knob / 2) / run)
                         }
@@ -57,15 +60,7 @@ struct VanLengthSlider: View {
             .foregroundStyle(VanPalette.outline.opacity(0.7))
             .padding(.horizontal, 4)
         }
-        .accessibilityElement()
-        .accessibilityLabel("Length")
-        .accessibilityValue(FocusTimeText.spokenLength(minutes: setting.minutes, locale: locale))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: setting.nudge(1)
-            case .decrement: setting.nudge(-1)
-            @unknown default: break
-            }
-        }
+        // The clock above reads and adjusts the same length; one element for it is enough for VoiceOver.
+        .accessibilityHidden(true)
     }
 }

@@ -20,6 +20,10 @@ struct ClockTimerView: View {
     @AppStorage("van.minutes") private var savedMinutes = 0
     @State private var setting = ClockSetting(minutes: 50)
     @State private var notice: String?
+    /// The clock is drawn once its length is known, so opening it doesn't sweep the hand (and tick) from a default.
+    @State private var isReady = false
+    /// How tall the screen's scrolling part is, so the clock can shrink to keep Start in view on small phones.
+    @State private var visibleHeight: CGFloat = 0
 
     private var base: FocusPreset? { presets.presets.first { $0.id == presets.lastUsedID } ?? presets.presets.first }
 
@@ -43,9 +47,13 @@ struct ClockTimerView: View {
                     }
                     // The clock takes the whole width, with the length's slider under it.
                     VStack(spacing: 14) {
-                        ClockFace(setting: $setting)
-                        VanLengthSlider(setting: $setting)
-                            .padding(.horizontal, 8)
+                        if isReady {
+                            ClockFace(setting: $setting)
+                                // Everything else on the screen takes about 390 points at the default text size.
+                                .frame(maxHeight: visibleHeight > 0 ? max(200, visibleHeight - 390) : nil)
+                            VanLengthSlider(setting: $setting)
+                                .padding(.horizontal, 8)
+                        }
                     }
                     .frame(maxWidth: 420)
                     options(preset: preset, blocking: blocking(appSet))
@@ -71,9 +79,13 @@ struct ClockTimerView: View {
                 .padding(.vertical, 12)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .onAppear { setting = ClockSetting(minutes: VanTimer.length(saved: savedMinutes, preset: base?.minutes)) }
+        .onAppear {
+            setting = ClockSetting(minutes: VanTimer.length(saved: savedMinutes, preset: base?.minutes))
+            isReady = true
+        }
         .onChange(of: setting.minutes) { _, minutes in savedMinutes = minutes }
     }
 

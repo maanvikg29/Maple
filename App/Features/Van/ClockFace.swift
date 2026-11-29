@@ -75,7 +75,8 @@ struct ClockFace: View {
             .position(centre)
             .contentShape(Circle())
             .gesture(
-                DragGesture(minimumDistance: 0)
+                // Only once the finger moves: a stray touch on the way to scrolling doesn't set a length.
+                DragGesture(minimumDistance: 6)
                     .onChanged { value in
                         let dx = value.location.x - centre.x, dy = value.location.y - centre.y
                         // A touch on the hub itself has no direction worth following.
