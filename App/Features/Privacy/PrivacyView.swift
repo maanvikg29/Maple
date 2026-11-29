@@ -31,11 +31,22 @@ struct PrivacyView: View {
                         }
                     }
                 }
-                Text("Your focus and screen data never leave your iPhone.")
-                    .font(MapleFont.footnote)
-                    .foregroundStyle(theme.colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, theme.spacing.listMargin)
+                if collection.context.features.syrupVan {
+                    // With the van the promise is the page, on a drawn cream card.
+                    Text("Your focus and screen data never leave your iPhone.")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 10)
+                        .vanCard(padding: 16)
+                } else {
+                    Text("Your focus and screen data never leave your iPhone.")
+                        .font(MapleFont.footnote)
+                        .foregroundStyle(theme.colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, theme.spacing.listMargin)
+                }
             }
         }
         .sheet(isPresented: $showsExplainer) {
