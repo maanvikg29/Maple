@@ -36,6 +36,7 @@ struct ReceiptView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(FocusTabState.self) private var tab
     @Environment(AppRouter.self) private var router
+    @Environment(WorkshopStore.self) private var workshop
 
     /// When the receipt first showed, on trusted time: the finish and the leaf lines are decided at this moment.
     @State private var shownAt: Date?
@@ -156,7 +157,10 @@ struct ReceiptView: View {
                 label: model.dialLabel, hint: model.savedHint
             ),
             caption: model.caption, timeLine: model.timeLine, breakdown: model.breakdown,
-            breakdownSpoken: model.breakdownSpoken, reflectionPrompt: model.reflectionPrompt, choices: model.choices,
+            breakdownSpoken: model.breakdownSpoken,
+            // The number Pip's film counted into the basket.
+            leaves: VanReceiptLeaves.line(leaves: LeafEarnings.leaves(of: session, tuning: workshop.tuning)),
+            reflectionPrompt: model.reflectionPrompt, choices: model.choices,
             subject: heading.subjectLink, finish: finish, time: time,
             onSaved: { openSavedToday(model) }, onReflect: reflect, onDone: done
         )
