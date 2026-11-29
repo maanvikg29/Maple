@@ -221,7 +221,8 @@ public struct HistoryPage: Sendable, Equatable {
     }
 
     public static let noSubject = "No subject"
-    public static let notCounted = "Not counted"
+    /// Nothing counted as time saved; with the van a finished plain timer still brings leaves home, so not "Not counted".
+    public static let notCounted = "No time saved"
     public static let screenTitle = "History"
     public static let bySubjectTitle = "By subject"
     /// The header link on the Focus tab.

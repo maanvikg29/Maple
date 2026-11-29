@@ -321,8 +321,8 @@ struct HistoryPageTests {
         #expect(!early.ranToEnd)
         let plain = try #require(page.groups[1].rows.first)
         #expect(plain.title == "Quick")
-        #expect(plain.note == "Not counted")
-        #expect(plain.spoken == "Quick, 18:00, 25 minutes focused. Not counted")
+        #expect(plain.note == "No time saved")
+        #expect(plain.spoken == "Quick, 18:00, 25 minutes focused. No time saved")
     }
 
     @Test("Choosing a subject filters the sessions, never the totals")
@@ -409,7 +409,7 @@ struct SessionDetailTests {
         let model = try detail(script)
         #expect(model.title == "Study")
         #expect(model.segments.map(\.kind) == [.open])
-        #expect(model.totalsLine == "Focused 25m · Not counted")
+        #expect(model.totalsLine == "Focused 25m · No time saved")
         #expect(model.reasons == ["Plain timer"])
         #expect(model.timelineSpoken == "Apps not locked 25 minutes.")
     }

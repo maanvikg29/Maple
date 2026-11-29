@@ -155,7 +155,7 @@ struct FocusCopyTests {
         #expect(FocusCopy.Emergency.breatheOut == "and out")
         #expect(FocusCopy.Emergency.breathSeconds == 4)
         #expect(FocusCopy.Emergency.endedCaption(countedSeconds: 18 * 60) == "saved · they stay yours")
-        #expect(FocusCopy.Emergency.endedCaption(countedSeconds: 0) == "not counted toward leaves")
+        #expect(FocusCopy.Emergency.endedCaption(countedSeconds: 0) == "not counted as time saved")
         #expect(FocusCopy.Emergency.endedLine == "Session ended. It won't count as finished.")
     }
 

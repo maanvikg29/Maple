@@ -198,7 +198,7 @@ public struct ReceiptModel: Sendable, Equatable {
         if ending == .emergency {
             caption = FocusCopy.Emergency.endedCaption(countedSeconds: counted)
         } else if plan.kind == .plainTimer {
-            caption = "focused · not counted toward leaves"
+            caption = "focused · not counted as time saved"
         } else if !counts {
             caption = "Not counted · add an app to count"
         } else if todaySeconds >= 60 {
@@ -248,7 +248,7 @@ public struct ReceiptModel: Sendable, Equatable {
                 : earlierDay ? "None that day." : "None yet today."
             dialLabel = "\(spokenShown) saved. \(dayTotal)"
         } else {
-            dialLabel = "\(spokenShown) focused. Not counted toward leaves."
+            dialLabel = "\(spokenShown) focused. Not counted as time saved."
         }
 
         if ending == .emergency {

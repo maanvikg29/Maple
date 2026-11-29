@@ -270,14 +270,14 @@ public enum FocusCopy {
 
         /// The ended state's caption under its numeral ("18m").
         public static func endedCaption(countedSeconds: Int) -> String {
-            countedSeconds > 0 ? "saved · they stay yours" : "not counted toward leaves"
+            countedSeconds > 0 ? "saved · they stay yours" : "not counted as time saved"
         }
 
         /// The ended dial for VoiceOver (§4.9), its numeral and caption in words: "18 minutes saved, they stay yours.",
-        /// or "19 minutes, not counted toward leaves." when nothing counted.
+        /// or "19 minutes, not counted as time saved." when nothing counted.
         public static func endedSpoken(minutes: Int, countedSeconds: Int, locale: Locale) -> String {
             let length = FocusTimeText.spokenLength(minutes: minutes, locale: locale)
-            return countedSeconds > 0 ? "\(length) saved, they stay yours." : "\(length), not counted toward leaves."
+            return countedSeconds > 0 ? "\(length) saved, they stay yours." : "\(length), not counted as time saved."
         }
     }
 

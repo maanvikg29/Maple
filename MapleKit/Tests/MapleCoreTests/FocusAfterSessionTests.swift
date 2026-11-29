@@ -388,7 +388,7 @@ struct ReceiptModelTests {
         #expect(model.marks == Array(repeating: .lit, count: 20) + Array(repeating: .gap, count: 5) + Array(repeating: .lit, count: 25))
     }
 
-    @Test("Plain timer: lit marks and 50m focused · not counted toward leaves")
+    @Test("Plain timer: lit marks and 50m focused · not counted as time saved")
     func plainTimer() throws {
         let plain = try session(plan: FocusFixtures.plan(kind: .plainTimer, selection: nil), applied: false) {
             $0.after(50 * 60, .sessionEnded(.completed, verified: false))
@@ -398,11 +398,11 @@ struct ReceiptModelTests {
         #expect(!model.isGold)
         #expect(model.subtitle == "Plain timer")
         #expect(model.numeral == "50m")
-        #expect(model.caption == "focused · not counted toward leaves")
+        #expect(model.caption == "focused · not counted as time saved")
         #expect(model.breakdown == nil)
         #expect(model.leafLine == nil)
         #expect(model.marks == Array(repeating: .lit, count: 50))
-        #expect(model.dialLabel == "50 minutes focused. Not counted toward leaves.")
+        #expect(model.dialLabel == "50 minutes focused. Not counted as time saved.")
         #expect(model.again == "Again · 50m")
     }
 
@@ -545,7 +545,7 @@ struct ReceiptModelTests {
         let plain = try session(plan: FocusFixtures.plan(kind: .plainTimer, selection: nil), applied: false) {
             $0.after(50 * 60, .sessionEnded(.completed, verified: false))
         }
-        #expect(receipt(plain).timeLine == "50m focused · not counted toward leaves")
+        #expect(receipt(plain).timeLine == "50m focused · not counted as time saved")
         // A caption that starts its own sentence follows a dot.
         let allowList = SelectionSummary(mode: .onlyThese, apps: 24, sites: 0, categories: 0)
         let notCounted = try session(plan: FocusFixtures.plan(selection: allowList)) {
