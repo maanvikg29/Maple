@@ -283,6 +283,64 @@ struct FocusSessionStoreTests {
         #expect(h.store.lastSessionStart == at(2026, 10, 23, 14))
     }
 
+    @Test("A clock session started at night is an evening session of the length picked: nothing earned, no receipt, the streak as it was")
+    func nightClock() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        // 22:30 with the standard evenings (wind-down from 22:15, wake at 7:00).
+        h.advance(minutes: 8.5 * 60)
+        let streak = h.collection.currentRun(at: h.store.now)
+        let start = h.store.now
+        guard case .started(let id) = await h.store.start(h.request(minutes: 25)) else { Issue.record("not started"); return }
+        let running = try #require(h.store.running)
+        #expect(running.plan.isEvening)
+        #expect(running.plan.plannedSeconds == 25 * 60)
+        #expect(running.plan.endsAt == start.addingTimeInterval(25 * 60))
+        #expect(h.blocking.store == .applied(session: id))
+        #expect(h.store.reminderSession?.isEvening == true)
+        #expect(h.store.reminderSession?.endsBeforeMorning == true)
+
+        h.advance(minutes: 25)
+        await h.store.refresh()
+        #expect(h.store.running == nil)
+        #expect(h.store.lastEnded?.endReason == .completed)
+        #expect(h.blocking.store == .empty)
+        #expect(ReceiptPicker.pending(h.store.sessions, seen: nil, now: h.store.now) == nil)
+        #expect(LeafEarnings.total(h.store.sessions) == 0)
+        #expect(h.collection.focus.totalSeconds == 0)
+        #expect((h.collection.snapshot.counters[.sessionsFinished] ?? 0) == 0)
+        #expect(h.collection.currentRun(at: h.store.now) == streak)
+    }
+
+    @Test("A clock session started a minute before wind-down still counts, though it runs into the night")
+    func beforeNightCounts() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        // 22:14: the evening, a minute before wind-down starts.
+        h.advance(minutes: 8 * 60 + 14)
+        guard case .started = await h.store.start(h.request(minutes: 25)) else { Issue.record("not started"); return }
+        let running = try #require(h.store.running)
+        #expect(!running.plan.isEvening && running.plan.endsAt == nil)
+        #expect(h.store.reminderSession?.isEvening == false)
+        h.advance(minutes: 25)
+        await h.store.refresh()
+        #expect(h.store.lastEnded?.endReason == .completed)
+        #expect(LeafEarnings.total(h.store.sessions) > 0)
+    }
+
+    @Test("The zzz's session ends with the morning, so its note still says good morning")
+    func zzzEndsInTheMorning() async throws {
+        let h = Harness()
+        await h.store.refresh()
+        h.advance(minutes: 8.5 * 60)
+        var request = h.request(minutes: 20)
+        request.until = EveningSession.until(at: h.store.now, schedule: testContext.schedule, calendar: utc)
+        guard case .started = await h.store.start(request) else { Issue.record("not started"); return }
+        #expect(h.store.running?.plan.endsAt == at(2026, 10, 24, 7))
+        #expect(h.store.reminderSession?.isEvening == true)
+        #expect(h.store.reminderSession?.endsBeforeMorning == false)
+    }
+
     @Test("A start with an end time runs past 3 hours to that time, and ends there; it never runs under a minute or over 16 hours")
     func untilWake() async throws {
         let h = Harness()

@@ -2,7 +2,19 @@ import Foundation
 
 /// The evening session (no sleep in Maple, 28 Nov 2026): the zzz button rests the chosen apps until tonight's wake
 /// time. It earns no leaves and no time saved, and is no streak day (`FocusPlan.isEvening`).
+///
+/// A session started on the clock at night is one too (5 Dec 2026): it runs for the length picked instead of until
+/// morning, and is the same in everything else (`isNight`).
 public enum EveningSession {
+    /// The night: from wind-down start until the wake time, the hours the zzz shows. A session started then earns
+    /// nothing, whatever started it.
+    public static func isNight(_ phase: NowPhase) -> Bool {
+        phase == .windDown || phase == .night
+    }
+
+    /// The clock's line at night, by Start.
+    public static let clockNote = "At night, sessions earn no leaves."
+
     /// No night is longer than this, whatever the schedule says.
     public static let longest: TimeInterval = 16 * 3600
 
@@ -58,6 +70,6 @@ public enum EveningSession {
 extension VanHomeModel {
     /// The zzz: from wind-down start until morning, when no session runs and the session store has loaded.
     public static func offersEveningSession(phase: NowPhase, isSessionRunning: Bool, isSettled: Bool) -> Bool {
-        isSettled && !isSessionRunning && (phase == .windDown || phase == .night)
+        isSettled && !isSessionRunning && EveningSession.isNight(phase)
     }
 }

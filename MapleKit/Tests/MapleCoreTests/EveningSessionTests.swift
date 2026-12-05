@@ -90,9 +90,42 @@ struct EveningSessionTests {
             settings: .allOn, now: at(10, 12, 22, 30), calendar: calendar, locale: Locale(identifier: "en_US"),
             runningSession: session
         ))
-        let note = try? #require(plan.requests.first { $0.kind == .sessionEnd })
+        let note = plan.requests.first { $0.kind == .sessionEnd }
         #expect(note?.title == "Good morning")
         #expect(note?.body == "Your evening is over.")
+    }
+
+    @Test("Night is wind-down and the night: a session started then earns nothing, whatever started it")
+    func night() {
+        #expect(EveningSession.isNight(.windDown))
+        #expect(EveningSession.isNight(.night))
+        for phase in [NowPhase.morning, .day, .evening] {
+            #expect(!EveningSession.isNight(phase))
+        }
+    }
+
+    @Test("A timer started at night that ends before morning says the timer is done, not good morning")
+    func nightTimerNote() {
+        func note(plain: Bool) -> ReminderRequest? {
+            let session = ReminderPlan.RunningSession(
+                id: UUID(), plannedEnd: at(10, 12, 22, 55), presetName: "Study", plannedMinutes: 25, isPlainTimer: plain,
+                isEvening: true, endsBeforeMorning: true
+            )
+            let plan = ReminderPlan(ReminderPlan.Input(
+                settings: .allOn, now: at(10, 12, 22, 30), calendar: calendar, locale: Locale(identifier: "en_US"),
+                runningSession: session
+            ))
+            return plan.requests.first { $0.kind == .sessionEnd }
+        }
+        #expect(note(plain: false)?.title == "Timer done")
+        #expect(note(plain: false)?.body == "Your apps are open again.")
+        #expect(note(plain: true)?.title == "Timer done")
+        #expect(note(plain: true)?.body == "25 minutes")
+    }
+
+    @Test("The clock says up front that a session started at night earns no leaves")
+    func clockNote() {
+        #expect(EveningSession.clockNote == "At night, sessions earn no leaves.")
     }
 
     @Test("The zzz shows from wind-down start until morning, never over a running session or before the store loads")

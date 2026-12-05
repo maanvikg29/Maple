@@ -141,9 +141,13 @@ public struct ReminderPlan: Sendable, Equatable {
         public var isPlainTimer: Bool
         /// An evening session: its end, at the wake time, says good morning (`EveningSession`).
         public var isEvening: Bool
+        /// An evening session that ends while it is still night (a timer started on the clock at night): its end says
+        /// the timer is done, not good morning.
+        public var endsBeforeMorning: Bool
 
         public init(
-            id: UUID, plannedEnd: Date, presetName: String, plannedMinutes: Int, isPlainTimer: Bool, isEvening: Bool = false
+            id: UUID, plannedEnd: Date, presetName: String, plannedMinutes: Int, isPlainTimer: Bool, isEvening: Bool = false,
+            endsBeforeMorning: Bool = false
         ) {
             self.id = id
             self.plannedEnd = plannedEnd
@@ -151,6 +155,7 @@ public struct ReminderPlan: Sendable, Equatable {
             self.plannedMinutes = plannedMinutes
             self.isPlainTimer = isPlainTimer
             self.isEvening = isEvening
+            self.endsBeforeMorning = endsBeforeMorning
         }
     }
 
@@ -209,11 +214,22 @@ public struct ReminderPlan: Sendable, Equatable {
     private static func sessionEnd(input: Input) -> ReminderRequest? {
         guard input.settings.sessionEnd, let session = input.runningSession else { return nil }
         let kind = ReminderKind.sessionEnd
-        let title = session.isEvening ? EveningSession.notificationTitle
-            : session.isPlainTimer ? ReminderCopy.timerDoneTitle : ReminderCopy.sessionDoneTitle
-        let body = session.isEvening ? EveningSession.notificationBody(locksApps: !session.isPlainTimer)
-            : ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes,
-                                          isPlainTimer: session.isPlainTimer)
+        let title: String
+        let body: String
+        if session.isEvening, session.endsBeforeMorning {
+            // Nothing was earned, so not "Session done"; and it isn't morning.
+            title = ReminderCopy.timerDoneTitle
+            body = session.isPlainTimer
+                ? ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes, isPlainTimer: true)
+                : EveningSession.notificationBody(locksApps: true)
+        } else if session.isEvening {
+            title = EveningSession.notificationTitle
+            body = EveningSession.notificationBody(locksApps: !session.isPlainTimer)
+        } else {
+            title = session.isPlainTimer ? ReminderCopy.timerDoneTitle : ReminderCopy.sessionDoneTitle
+            body = ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes,
+                                               isPlainTimer: session.isPlainTimer)
+        }
         return ReminderRequest(
             id: ReminderKind.sessionEndIdentifier(for: session.id), kind: kind, fireDate: session.plannedEnd,
             calendar: input.calendar, title: title, body: body,

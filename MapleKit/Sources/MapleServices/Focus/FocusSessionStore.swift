@@ -32,7 +32,8 @@ public final class FocusSessionStore {
         /// The subject picked on the start screen (F2 Study record); nil for none.
         public var subject: UUID?
         /// An evening session's end, tonight's wake time (`EveningSession.until`): the session runs until then, kept to
-        /// a minute–16 hours, and `minutes` is ignored. Nil for every other session.
+        /// a minute–16 hours, and `minutes` is ignored. Nil for every other session; one started at night without it
+        /// is still an evening session, `minutes` long (`EveningSession.isNight`).
         public var until: Date?
 
         public init(
@@ -169,9 +170,11 @@ public final class FocusSessionStore {
     /// The running session, for its end reminder.
     public var reminderSession: ReminderPlan.RunningSession? {
         running.map {
-            ReminderPlan.RunningSession(id: $0.id, plannedEnd: $0.plannedEnd, presetName: $0.plan.presetName,
-                                        plannedMinutes: $0.plan.plannedMinutes, isPlainTimer: $0.plan.kind == .plainTimer,
-                                        isEvening: $0.plan.isEvening)
+            // The zzz's session ends at the wake time, which is morning already; a timer started at night may not.
+            let endsAtNight = $0.plan.isEvening && EveningSession.isNight(collection.phase(at: $0.plannedEnd))
+            return ReminderPlan.RunningSession(id: $0.id, plannedEnd: $0.plannedEnd, presetName: $0.plan.presetName,
+                                               plannedMinutes: $0.plan.plannedMinutes, isPlainTimer: $0.plan.kind == .plainTimer,
+                                               isEvening: $0.plan.isEvening, endsBeforeMorning: endsAtNight)
         }
     }
 
@@ -533,7 +536,8 @@ public final class FocusSessionStore {
             endsAt = now.addingTimeInterval(TimeInterval(seconds))
         } else {
             seconds = plannedSecondsOverride ?? DialLayout.stepped(request.minutes, by: 0) * 60
-            endsAt = nil
+            // Started at night, the clock's timer is an evening session of its own length: it earns nothing (5 Dec 2026).
+            endsAt = EveningSession.isNight(collection.phase(at: now)) ? now.addingTimeInterval(TimeInterval(seconds)) : nil
         }
         let plan = FocusPlan(
             presetID: request.preset.id, presetName: request.preset.name, verb: request.preset.verb, plannedSeconds: seconds,
