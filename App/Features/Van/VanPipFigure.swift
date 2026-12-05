@@ -157,34 +157,83 @@ struct VanHomePipFigure: View {
     }
 }
 
-/// Pip in his square, in his maple pieces: his body, his two feet stepping (`PipFeet`), his basket in his paw if he
-/// has it, and his eyelids when he blinks. Facing right, as drawn; whoever places him mirrors him.
+/// Pip in his square, in his maple layers (`VanTreePip…`, `PIP_BOX` in the art script), bent by his body
+/// (`VanPipBent`), back to front as at home (`VanHomePipFigure`): his tail, his far ear, his basket if he has it, his
+/// far foot, his body, his far arm, his near foot, his near arm, his head with his face drawn into it, and his near
+/// ear. His feet step (`PipFeet`) and his basket fills, dips and takes a falling leaf, unbent. Facing right, as drawn;
+/// whoever places him mirrors him.
 struct VanTreePipFigure: View {
     let feet: PipFeet.Pair
     /// Leaves heaped in the basket in his paw; nil when his paw is empty.
     let heap: Int?
-    let blinking: Bool
-    /// Points to one unit of his square.
+    /// How he bends, his face and where he looks.
+    let pose: PipBody
+    /// Points to one unit of his square (one of the close-up's pixels).
     let unit: Double
-    var dip = 0.0
-    var falling: (leaf: PipBasket.Leaf, which: Int)?
+    let dip: Double
+    let falling: (leaf: PipBasket.Leaf, which: Int)?
+    /// How far his far paw is out gripping (1) rather than hanging at his side (0).
+    let handOut: Double
+
+    /// `handOut` left out: his paw is out while it holds the basket, and hangs at his side when it is empty.
+    init(
+        feet: PipFeet.Pair, heap: Int?, body: PipBody, unit: Double, dip: Double = 0,
+        falling: (leaf: PipBasket.Leaf, which: Int)? = nil, handOut: Double? = nil
+    ) {
+        self.feet = feet
+        self.heap = heap
+        pose = body
+        self.unit = unit
+        self.dip = dip
+        self.falling = falling
+        self.handOut = handOut ?? (heap == nil ? 0 : 1)
+    }
 
     var body: some View {
+        let bent = shown
         ZStack {
+            // His tail can swing out past the square's left edge: it is given room.
+            layer("VanTreePipTail", .tail, bent, reach: 90)
+            layer("VanTreePipEarFar", .farEar, bent)
             if let heap {
+                // In his paw: it goes where his paw goes.
+                let paw = VanPipPaw.shift(of: VanPipPaw.grip, bent)
                 VanPipBasket(heap: heap, unit: unit, dip: dip, falling: falling)
+                    .offset(x: paw.width * unit, y: paw.height * unit)
             }
             // The far foot is mostly under his belly: it lifts up behind him.
-            Image("VanTreePipFootFar").resizable()
-                .offset(y: -feet.far.lift * unit)
-            Image("VanTreePipAlone").resizable()
+            picture("VanTreePipFootFar").offset(y: -feet.far.lift * unit)
+            layer("VanTreePipBody", .none, bent)
+            if handOut < 1 { layer("VanTreePipArmFar", .farArmRest, bent) }
+            if handOut > 0 { layer("VanTreePipArmFarOut", .farArm, bent).opacity(handOut) }
             // The near foot tips its toes up about its heel.
-            Image("VanTreePipFootNear").resizable()
-                .rotationEffect(.radians(-feet.near.tilt), anchor: PipSquare.nearHeel)
-            if blinking {
-                Image("VanTreePipLids").resizable()
+            picture("VanTreePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: PipSquare.nearHeel)
+            layer("VanTreePipArmNear", .nearArm, bent)
+            VanPipBent(.none, body: bent, unit: unit, corner: PipSquare.corner) {
+                ZStack(alignment: .topLeading) {
+                    picture("VanTreePipHead")
+                    VanPipFace(
+                        prefix: "VanTreePipFace", mix: bent.face, gaze: bent.gaze, unit: unit, corner: PipSquare.corner
+                    )
+                }
             }
+            layer("VanTreePipEarNear", .nearEar, bent)
         }
         .frame(width: PipSquare.width * unit, height: PipSquare.height * unit)
+    }
+
+    /// His body as it is drawn: inside his limits.
+    private var shown: PipBody { pose.clamped() }
+
+    private func picture(_ name: String) -> some View {
+        Image(name)
+            .resizable()
+            .frame(width: PipSquare.width * unit, height: PipSquare.height * unit)
+    }
+
+    private func layer(_ name: String, _ limb: PipLimb, _ bent: PipBody, reach: Double = 0) -> some View {
+        VanPipBent(limb, body: bent, unit: unit, corner: PipSquare.corner, reach: reach) {
+            picture(name)
+        }
     }
 }

@@ -13,10 +13,8 @@ Layers, so clouds can drift between the sky and the maple:
 - `VanTreeCloud0…2`: clouds, drawn here, which the app moves.
 - `VanTreeMaple`: the concept's maple with its sky taken out and its painted mid-air leaves gone (they swing and fall
   at home; here the app's own leaves fall), its trunk carried down to the meadow.
-- `VanTreePipRest`: Pip with nothing in his paws, his far arm hanging at his side (on the grass after a tumble).
-- `VanTreeBasketBack`, `VanTreeBasketFront`, `VanTreeBasket`, `VanTreePip`: Pip's woven wicker basket ("make the
-  bucket from classic woven wicker"), in Pip's square, behind and in front of the leaves heaped in it, whole, and in
-  his paw.
+- `VanTreeBasketBack`, `VanTreeBasketFront`, `VanTreeBasket`: Pip's woven wicker basket ("make the bucket from
+  classic woven wicker"), in Pip's square, behind and in front of the leaves heaped in it, and whole.
 
     python3 -I Scripts/art/concept/session_scene.py [preview folder]
 """
@@ -498,48 +496,6 @@ def tree_far_arm(alone):
     return out
 
 
-def pip_resting(alone):
-    """Pip with nothing in his paws: his far arm, which reaches out for the pail's handle in the concept picture,
-    hangs at his side instead, its paw resting on his belly, as his near arm does (the owner, 28 Nov 2026: "why is
-    pip's left hand always out make him more natural"). The rest of him is the concept's own pixels.
-
-    The concept draws his body's outline under the reaching arm, so the arm comes away whole: its inside is the patch
-    of fur the outline closes off, and its own outline is the dark line round that patch that isn't the body's."""
-    a = np.asarray(alone).astype(np.int32)
-    alpha = a[..., 3]
-    luma = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
-    dark = (luma < 110) & (alpha > 0)
-    lab = art.label(~dark & (alpha > 128))
-    arm = lab == lab[268, 425]
-    assert 1500 < arm.sum() < 6000, arm.sum()
-    # Everything of him that stays: every other patch inside his outline, and the lines round them.
-    others = (lab > 0) & ~arm & (alpha > 128)
-    keep = grow(others, 7)
-    gone = arm | (grow(arm, 10) & ~keep)
-    out = np.asarray(alone).copy()
-    out[gone] = 0
-    # Any scrap of the arm's outline left on its own goes too: Pip is one piece.
-    pieces = art.label(out[..., 3] > 0)
-    sizes = np.bincount(pieces.ravel())
-    sizes[0] = 0
-    out[pieces != sizes.argmax()] = 0
-    resting = Image.fromarray(out)
-
-    # The far arm hanging at his side, drawn in his own fur and line.
-    fur = tree_arm_fur(alone)
-    ink = art.Ink(resting.size, k=4)
-    draw_tree_far_arm(ink, fur)
-    ink.onto(resting)
-    # Where the new arm meets his shoulder, any see-through gap left inside him (a hole that doesn't reach the open
-    # air round him) becomes fur.
-    r = np.asarray(resting).copy()
-    clear = art.label(r[..., 3] < 200)
-    edge = set(np.unique(np.concatenate([clear[0], clear[-1], clear[:, 0], clear[:, -1]]))) - {0}
-    holes = (clear > 0) & ~np.isin(clear, list(edge))
-    r[holes] = fur + (255,)
-    return Image.fromarray(r)
-
-
 def main():
     van = Image.open(art.CONCEPTS / "syrup-van.jpg").convert("RGB")
     ground, leaves = backdrop(van)
@@ -557,8 +513,6 @@ def main():
     art.imageset("VanTreeBasket", "basket.png", whole)
     pip = whole.copy()
     pip.alpha_composite(art.pip_alone())
-    art.imageset("VanTreePip", "pip-basket.png", pip)
-    art.imageset("VanTreePipRest", "pip-rest.png", pip_resting(art.pip_alone()))
     if len(sys.argv) > 1:
         out = pathlib.Path(sys.argv[1])
         out.mkdir(parents=True, exist_ok=True)

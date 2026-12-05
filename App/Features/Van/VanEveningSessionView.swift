@@ -41,6 +41,12 @@ struct VanEveningSessionView: View {
     private static let zedGap = 4.0
     /// With Reduce Motion: the moment the three Zs stand at, all of them showing, one above the other.
     private static let restingZeds = 1.8
+    /// Pip asleep against the trunk: his eyes closed soft (`∪`), as content's are; the rest of him as drawn.
+    private static let asleep: PipBody = {
+        var body = PipBody.rest
+        body.face = .still(.content)
+        return body
+    }()
 
     var body: some View {
         ZStack {
@@ -56,14 +62,10 @@ struct VanEveningSessionView: View {
                     ZStack {
                         // The clouds stand still at night.
                         VanTreeLandscape(canvas: canvas, size: proxy.size, time: 0)
-                        ZStack {
-                            Image("VanTreePipRest").resizable()
-                            Image("VanTreePipLids").resizable()
-                        }
-                        .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
-                        .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
-                        .rotationEffect(.radians(pose.turn))
-                        .position(place(pose.x, pose.y))
+                        VanTreePipFigure(feet: .still, heap: nil, body: Self.asleep, unit: VanTreePip.width / PipSquare.width * scale)
+                            .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
+                            .rotationEffect(.radians(pose.turn))
+                            .position(place(pose.x, pose.y))
                         Self.night
                             .blendMode(.multiply)
                             .opacity(0.85)

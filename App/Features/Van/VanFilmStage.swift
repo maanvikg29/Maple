@@ -138,10 +138,9 @@ struct VanFilmStage: View {
                         .position(place(pail.x, pail.y))
                 }
                 if frame.tumbling {
+                    // His paw is empty: the basket has flown.
                     let pose = PipFall.pose(at: tumble)
-                    Image("VanTreePipRest")
-                        .resizable()
-                        .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
+                    VanTreePipFigure(feet: .still, heap: nil, body: .rest, unit: VanTreePip.width / PipSquare.width * scale)
                         .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
                         .rotationEffect(.radians(pose.turn))
                         .position(place(pose.x, pose.y))
@@ -174,7 +173,7 @@ struct VanFilmStage: View {
                 .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: size))
         } else {
             let square = VanTreePip.width / PipSquare.width
-            VanTreePipFigure(feet: pose.feet, heap: heap, blinking: idle.body.face.main.eyesClosed, unit: square * scale)
+            VanTreePipFigure(feet: pose.feet, heap: heap, body: idle.body, unit: square * scale)
                 .scaleEffect(
                     x: (pose.facesLeft ? -1 : 1) * (1 + (1 - pose.squash) * 0.5), y: pose.squash * idle.stretchY, anchor: VanTreePip.feet
                 )

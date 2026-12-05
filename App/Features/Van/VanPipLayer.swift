@@ -14,7 +14,7 @@ struct VanPipLayer: View {
     let canvas: VanCanvas
     let size: CGSize
     /// How far through a running session; while one runs he is up in the maple's fork with his basket, filling it, and
-    /// only his breathing and blinks come from `scene`.
+    /// only his breathing and his idle life (his blinks, tail and ears) come from `scene`.
     var inMaple: Double?
     /// Away from home in a film (`VanFilm`): his spot is empty, and his basket waits on the bench or is with him.
     var away = false
@@ -65,11 +65,9 @@ struct VanPipLayer: View {
         return ZStack {
             sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
             piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
-            VanTreePipFigure(
-                feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: scene.pose.body.face.main.eyesClosed, unit: length(unit)
-            )
-            .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
-            .position(at(middle.x, middle.y))
+            VanTreePipFigure(feet: .still, heap: PipBasket.heap(fraction: fraction), body: scene.pose.body, unit: length(unit))
+                .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
+                .position(at(middle.x, middle.y))
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)

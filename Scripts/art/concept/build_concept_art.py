@@ -234,30 +234,6 @@ def pip_alone_in_pieces():
     return out
 
 
-def tree_eyelids():
-    """His eyes closed, in his close-up's square: each covered in the pale fur round it, with one dark curve. Drawn,
-    for blinking in the tree."""
-    src = Image.open(CONCEPTS / "pip-from-van.jpg").convert("RGB")
-    pixels = np.asarray(src).astype(np.int32)
-    x0, y0 = PIP_BOX[0], PIP_BOX[1]
-    size = (PIP_BOX[2] - x0, PIP_BOX[3] - y0)
-    ink = Ink(size)
-    yy, xx = np.mgrid[0:pixels.shape[0], 0:pixels.shape[1]]
-    for cx, cy in [(489.5, 316.9), (571.1, 300.8)]:
-        # The pale fur in a thin ring just outside the eye, leaving out its dark edge.
-        inner = ((xx - cx) / 12) ** 2 + ((yy - cy) / 15) ** 2
-        outer = ((xx - cx) / 15) ** 2 + ((yy - cy) / 18) ** 2
-        ring = pixels[(inner > 1) & (outer <= 1)]
-        ring = ring[(ring[:, 0] * 299 + ring[:, 1] * 587 + ring[:, 2] * 114) // 1000 > 150]
-        fur = tuple(int(v) for v in np.median(ring, axis=0))
-        ink.ellipse(cx - x0, cy - y0, 12.5, 15.5, fur)
-        lid = curve([(cx - 10.5, cy + 1), (cx, cy + 8), (cx + 10.5, cy + 1)])
-        ink.line([(x - x0, y - y0) for x, y in lid], LINE, 4.6)
-    out = Image.new("RGBA", size, (0, 0, 0, 0))
-    ink.onto(out)
-    return out
-
-
 # ---------- Pip at home, in pieces, and the van behind him ----------
 
 # His close-up's place in the home picture: the pieces are all this size, so they lie on one another as they are.
@@ -860,11 +836,8 @@ def main():
               cut_from(van, (1632, 1574, 1722, 1660), is_grass)]  # a red maple leaf
     imageset("VanHomePicture", "syrup-van.jpg", copy=CONCEPTS / "syrup-van.jpg")
     tree_pip = pip_alone_in_pieces()
-    imageset("VanTreePipAlone", "pip-alone.png", tree_pip["body"])
     imageset("VanTreePipFootNear", "pip-foot-near.png", tree_pip["near"])
     imageset("VanTreePipFootFar", "pip-foot-far.png", tree_pip["far"])
-    lids = tree_eyelids()
-    imageset("VanTreePipLids", "pip-lids.png", lids)
     for name, leaf in zip(["VanLeafOrange", "VanLeafYellow", "VanLeafRed"], leaves):
         imageset(name, name.lower() + ".png", leaf)
 
@@ -887,9 +860,6 @@ def main():
     if len(sys.argv) > 1:
         out = pathlib.Path(sys.argv[1])
         out.mkdir(parents=True, exist_ok=True)
-        blink = pip_alone()
-        blink.alpha_composite(lids)
-        blink.crop((200, 100, 480, 260)).resize((840, 480), Image.LANCZOS).save(out / "pip-blink.png")
         for i, leaf in enumerate(leaves):
             leaf.save(out / f"leaf-{i}.png")
         for name, piece in pieces.items():

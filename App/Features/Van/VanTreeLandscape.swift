@@ -46,7 +46,7 @@ struct VanTreeLandscape: View {
 
 /// Pip up in the maple with his wicker basket, collecting leaves (`PipBasket`): the basket fills as the session goes
 /// on, a leaf comes down into it every few seconds, he leans to meet it, and the basket dips as it lands. Drawn in his
-/// square, at his place on the tree's canvas.
+/// square, at his place on the tree's canvas, with his idle life (`idle`: his breathing, blinks, tail and ears).
 struct VanTreePipCollecting: View {
     /// How far through the session, 0 to 1.
     let fraction: Double
@@ -61,7 +61,7 @@ struct VanTreePipCollecting: View {
         let unit = VanTreePip.width * scale / PipSquare.width
         let now = still ? PipBasket.Catch.still : PipBasket.catching(at: time)
         VanTreePipFigure(
-            feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: idle.body.face.main.eyesClosed, unit: unit, dip: now.dip,
+            feet: .still, heap: PipBasket.heap(fraction: fraction), body: idle.body, unit: unit, dip: now.dip,
             falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
         )
         .scaleEffect(x: idle.stretchX, y: idle.stretchY, anchor: VanTreePip.feet)
