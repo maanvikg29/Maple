@@ -141,8 +141,14 @@ struct VanHomePipFigure: View {
         .frame(width: Self.side * unit, height: Self.side * unit)
     }
 
-    /// His body as it is drawn: inside his limits.
-    private var shown: PipBody { pose.clamped() }
+    /// His body as it is drawn: inside his limits, and in DEBUG wearing `-MapleDemoPipFace`'s face.
+    private var shown: PipBody {
+        var bent = pose.clamped()
+        #if DEBUG
+        bent = VanPipDemo.holding(bent)
+        #endif
+        return bent
+    }
 
     private func picture(_ name: String) -> some View {
         Image(name)
@@ -222,8 +228,14 @@ struct VanTreePipFigure: View {
         .frame(width: PipSquare.width * unit, height: PipSquare.height * unit)
     }
 
-    /// His body as it is drawn: inside his limits.
-    private var shown: PipBody { pose.clamped() }
+    /// His body as it is drawn: inside his limits, and in DEBUG wearing `-MapleDemoPipFace`'s face.
+    private var shown: PipBody {
+        var bent = pose.clamped()
+        #if DEBUG
+        bent = VanPipDemo.holding(bent)
+        #endif
+        return bent
+    }
 
     private func picture(_ name: String) -> some View {
         Image(name)
