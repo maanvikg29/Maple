@@ -347,14 +347,10 @@ def home_piece(van, mask, under=None):
     return out
 
 
-def home_resting(body):
-    """Home Pip with nothing in his paws: his far arm, which the picture draws reaching out for the ladle, hangs at his
-    side instead, as his near arm does (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon).
-    The rest of him is the picture's own pixels; the arm is drawn in his own fur and line, as in the maple
-    (`session_scene.pip_resting`).
-
-    The reaching arm is a closed patch of fur, so it comes away whole with the line round it that isn't the body's."""
-    a = np.asarray(body).astype(np.int32)
+def home_arm_patch(piece):
+    """His far arm reaching out for the ladle in a home piece of him that has it (`piece`, the size of `HOME_BOX`):
+    the labels of its closed patches of fur, the arm's patch, and the arm's fur colour (the median of its pixels)."""
+    a = np.asarray(piece).astype(np.int32)
     alpha = a[..., 3]
     luma = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
     dark = (luma < 90) & (alpha > 0)
@@ -362,6 +358,40 @@ def home_resting(body):
     arm = lab == lab[205, 305]
     assert 500 < arm.sum() < 1000, arm.sum()
     fur = tuple(int(v) for v in np.median(a[arm][:, :3], axis=0))
+    return lab, arm, fur
+
+
+def draw_home_far_arm(ink, fur):
+    """His far arm hanging at his side, in `HOME_BOX`'s pixels: drawn in his own fur (`fur`) and line, with two little
+    fingers, as on his near paw."""
+    outer = curve([(285, 190), (296, 197), (302, 212), (305, 230), (303, 246), (297, 254), (289, 254)], 10)
+    inner = curve([(289, 254), (287, 243), (285, 228), (285, 210), (285, 190)], 10)
+    ink.fill(outer + inner, fur)
+    ink.line(outer, LINE, 3.0)
+    ink.line(inner[: len(inner) * 3 // 4], LINE, 2.4)
+    ink.line([(292, 252), (293.5, 248)], LINE, 1.3)
+    ink.line([(297, 250), (298.5, 246)], LINE, 1.3)
+
+
+def home_far_arm(fur):
+    """His far arm hanging at his side, alone on a clear picture the size of `HOME_BOX` (`draw_home_far_arm`)."""
+    size = (HOME_BOX[2] - HOME_BOX[0], HOME_BOX[3] - HOME_BOX[1])
+    ink = Ink(size)
+    draw_home_far_arm(ink, fur)
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    ink.onto(out)
+    return out
+
+
+def home_resting(body):
+    """Home Pip with nothing in his paws: his far arm, which the picture draws reaching out for the ladle, hangs at his
+    side instead, as his near arm does (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon).
+    The rest of him is the picture's own pixels; the arm is drawn in his own fur and line, as in the maple
+    (`session_scene.pip_resting`).
+
+    The reaching arm is a closed patch of fur, so it comes away whole with the line round it that isn't the body's."""
+    lab, arm, fur = home_arm_patch(body)
+    alpha = np.asarray(body)[..., 3]
     others = (lab > 0) & ~arm & (alpha > 128)
     gone = arm | (grow(arm, 6) & ~grow(others, 2))
     out = np.asarray(body).copy()
@@ -374,14 +404,7 @@ def home_resting(body):
     resting = Image.fromarray(out)
 
     ink = Ink(resting.size)
-    outer = curve([(285, 190), (296, 197), (302, 212), (305, 230), (303, 246), (297, 254), (289, 254)], 10)
-    inner = curve([(289, 254), (287, 243), (285, 228), (285, 210), (285, 190)], 10)
-    ink.fill(outer + inner, fur)
-    ink.line(outer, LINE, 3.0)
-    ink.line(inner[: len(inner) * 3 // 4], LINE, 2.4)
-    # Two little fingers, as on his near paw.
-    ink.line([(292, 252), (293.5, 248)], LINE, 1.3)
-    ink.line([(297, 250), (298.5, 246)], LINE, 1.3)
+    draw_home_far_arm(ink, fur)
     ink.onto(resting)
     # Where the new arm meets his shoulder, any see-through gap left inside him becomes fur.
     r = np.asarray(resting).copy()
@@ -956,6 +979,10 @@ def main():
         apart = np.abs(np.asarray(whole.convert("RGB")).astype(int) - np.asarray(van).astype(int)).max(axis=2)
         print("home put back together: differs by more than 12 at", int((apart > 12).sum()), "pixels, most", int(apart.max()))
     print("leaves", [leaf.size for leaf in leaves])
+    # Pip's layers that bend, at both sizes, checked (`pip_rig.py`). Last, so each replaces any old piece of its name.
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import pip_rig
+    pip_rig.build(pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None)
 
 
 if __name__ == "__main__":

@@ -471,6 +471,33 @@ def grow(mask, px):
     return np.asarray(image) > 0
 
 
+def tree_arm_fur(alone):
+    """His fur's colour beside his far arm, in Pip alone in his square (`art.pip_alone`)."""
+    a = np.asarray(alone).astype(np.int32)
+    return tuple(int(v) for v in np.median(a[380:420, 170:210, :3].reshape(-1, 3), axis=0))
+
+
+def draw_tree_far_arm(ink, fur):
+    """His far arm hanging at his side, its paw resting on his belly, in his square's pixels (`PIP_BOX`): drawn in his
+    own fur (`fur`) and line, with two little fingers, as on his near paw."""
+    outer = art.curve([(387, 257), (404, 268), (416, 288), (419, 310), (414, 328), (403, 338), (390, 338)], 10)
+    inner = art.curve([(390, 338), (385, 324), (383, 303), (384, 280), (387, 257)], 10)
+    ink.fill(outer + inner, fur)
+    ink.line(outer, LINE, 5.5)
+    ink.line(inner[: len(inner) * 3 // 4], LINE, 4.5)
+    ink.line([(395, 336), (398, 328)], LINE, 2.8)
+    ink.line([(404, 334), (407, 326)], LINE, 2.8)
+
+
+def tree_far_arm(alone):
+    """His far arm hanging at his side, alone on a clear picture the size of his square (`draw_tree_far_arm`)."""
+    ink = art.Ink(alone.size, k=4)
+    draw_tree_far_arm(ink, tree_arm_fur(alone))
+    out = Image.new("RGBA", alone.size, (0, 0, 0, 0))
+    ink.onto(out)
+    return out
+
+
 def pip_resting(alone):
     """Pip with nothing in his paws: his far arm, which reaches out for the pail's handle in the concept picture,
     hangs at his side instead, its paw resting on his belly, as his near arm does (the owner, 28 Nov 2026: "why is
@@ -499,16 +526,9 @@ def pip_resting(alone):
     resting = Image.fromarray(out)
 
     # The far arm hanging at his side, drawn in his own fur and line.
-    fur = tuple(int(v) for v in np.median(a[380:420, 170:210, :3].reshape(-1, 3), axis=0))
+    fur = tree_arm_fur(alone)
     ink = art.Ink(resting.size, k=4)
-    outer = art.curve([(387, 257), (404, 268), (416, 288), (419, 310), (414, 328), (403, 338), (390, 338)], 10)
-    inner = art.curve([(390, 338), (385, 324), (383, 303), (384, 280), (387, 257)], 10)
-    ink.fill(outer + inner, fur)
-    ink.line(outer, LINE, 5.5)
-    ink.line(inner[: len(inner) * 3 // 4], LINE, 4.5)
-    # Two little fingers, as on his near paw.
-    ink.line([(395, 336), (398, 328)], LINE, 2.8)
-    ink.line([(404, 334), (407, 326)], LINE, 2.8)
+    draw_tree_far_arm(ink, fur)
     ink.onto(resting)
     # Where the new arm meets his shoulder, any see-through gap left inside him (a hole that doesn't reach the open
     # air round him) becomes fur.
