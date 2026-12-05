@@ -135,7 +135,7 @@ class FillTests(unittest.TestCase):
 
     def test_his_belly_under_his_near_paw_is_one_convex_oval(self):
         # Where his paw hides it, the patch is the smallest convex shape round all of it that shows, inside him.
-        pale = [pale for _, _, pale, _ in pip_rig.fill_regions()["body"] if pale is not None][0]
+        pale = [pale for _, _, pale, _, _ in pip_rig.fill_regions()["body"] if pale is not None][0]
         hull = pip_rig.convex_hull(pip_rig.belly_seen()) & pip_rig.layer_masks()["pip"]
         self.assertEqual(int((pale ^ hull).sum()), 0)
 

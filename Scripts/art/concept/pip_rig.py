@@ -337,10 +337,11 @@ def belly_seen():
 @functools.lru_cache(maxsize=1)
 def fill_regions():
     """Where each layer is painted on under the layers in front of it, in the close-up (spec §3.3): {layer: [(region,
-    lines, pale, shape)]}, where `lines` are the lines carried through it ((points, width)), `pale`, if not None, is the
-    part painted in his belly's pale fur instead of the layer's own, and `shape`, if not None, is the shape the lines
-    are the edge of: the region is that shape under the layers in front, and past the lines' middle the layer is
-    nothing but the lines. Made once; callers don't change them."""
+    lines, pale, shape, keeps)]}, where `lines` are the lines carried through it ((points, width)), `pale`, if not None,
+    is the part painted in his belly's pale fur instead of the layer's own, and `shape`, if not None, is the shape the
+    lines are the edge of: past the lines' middle the layer is nothing but the lines, as opaque as their ink, or, if
+    `keeps`, in the lines' colour but as opaque as the fill was (it backs a gap that opens there). Made once; callers
+    don't change them."""
     masks = layer_masks()
     yy, xx = np.mgrid[0:880, 0:880]
     head, body, near_ear = masks["head"], masks["body"], masks["nearEar"]
@@ -353,21 +354,23 @@ def fill_regions():
     # where his paw hides it, it is the smallest convex shape round all of it that shows.
     belly = convex_hull(belly_seen()) & masks["pip"]
     # Under his far arm: his body's side carried on along the line the arm shares with it, and the fur at its armpit.
-    # Its fur goes on past the line's middle: his hanging arm swings off it, and the gap that opens between them is
-    # backed by it (`check_cracks`).
+    # It goes on past the line's middle: his hanging arm swings off it, and the gap that opens between them is backed
+    # by it (`check_cracks`), so there it keeps its alpha but takes the line's colour, and no fur shows past his side.
     side = art.polygon([(560, 386), (576, 386)] + [(x + 2.5, y) for x, y in FAR_ARM_SIDE[1:]] + [(560, 468)])
+    side_shape = art.polygon([(560, 386), (576, 386)] + art.curve(FAR_ARM_SIDE[1:], 6) + [(560, 468)])
     # Behind his head, near ear and body: his tail carried on, up to its top outline.
     tail_shape = art.polygon(art.curve(TAIL_EDGE, 8) + TAIL_BEHIND)
     # Under his near ear: his head, up to its outline carried on.
     head_shape = art.polygon(art.curve(HEAD_UNDER_EAR, 8) + [(HEAD_UNDER_EAR[-1][0], 300), (397, 300)])
     return {
-        "body": [(head & neck_shape, [(points, CARRIED["neck"]) for points in NECK_SIDES], None, neck_shape),
-                 (near_arm, [], belly, None),
-                 (far_arm & side, [(art.curve(FAR_ARM_SIDE, 6), CARRIED["farArm"])], None, None)],
+        "body": [(head & neck_shape, [(points, CARRIED["neck"]) for points in NECK_SIDES], None, neck_shape, False),
+                 (near_arm, [], belly, None, False),
+                 (far_arm & side, [(art.curve(FAR_ARM_SIDE, 6), CARRIED["farArm"])], None, side_shape, True)],
         "tail": [((head | near_ear | body) & tail_shape, [(art.curve(TAIL_EDGE, 8), CARRIED["tail"])], None,
-                  tail_shape)],
-        "head": [(near_ear & head_shape, [(art.curve(HEAD_UNDER_EAR, 8), CARRIED["head"])], None, head_shape)],
-        "farEar": [(head & grown(far_ear, 22), [], None, None)],
+                  tail_shape, False)],
+        "head": [(near_ear & head_shape, [(art.curve(HEAD_UNDER_EAR, 8), CARRIED["head"])], None, head_shape,
+                  False)],
+        "farEar": [(head & grown(far_ear, 22), [], None, None, False)],
     }
 
 
@@ -433,25 +436,27 @@ def ink(size, lines):
 
 
 def carried(size, name):
-    """Each region of `name`'s fills that carries lines, at `size`: (here, past, line), where `here` is the region
-    painted, `past` (None if the region has no `shape`) the pixels beyond the lines' middle where the layer may be
-    nothing but the lines (not its own pixels, nor its other fills and their strips) and `line` the lines' ink
-    (`ink`)."""
+    """Each region of `name`'s fills that carries lines, at `size`: (here, past, line, keeps), where `here` is the
+    region painted, `past` (None if the region has no `shape`) the pixels beyond the lines' middle where the layer may
+    be nothing but the lines (not its own pixels, nor its other fills and their strips: near the lines, or, if the
+    region `keeps` its alpha there, anywhere it and its strip reach), `line` the lines' ink (`ink`) and `keeps` as in
+    `fill_regions`."""
     front, inside = in_front(size, name), size.whole >= FILL_INSIDE
-    heres = [((size.small(region) >= 0.5) & front & inside, lines, shape)
-             for region, lines, _, shape in fill_regions().get(name, [])]
+    heres = [((size.small(region) >= 0.5) & front & inside, lines, shape, keeps)
+             for region, lines, _, shape, keeps in fill_regions().get(name, [])]
     out = []
-    for i, (here, lines, shape) in enumerate(heres):
+    for i, (here, lines, shape, keeps) in enumerate(heres):
         if not lines:
             continue
         others = np.zeros(size.shape, bool)
-        for j, (there, _, _) in enumerate(heres):
+        for j, (there, _, _, _) in enumerate(heres):
             if j != i:
                 others |= there
         line = ink(size, lines)
-        past = None if shape is None else (~(size.small(shape) >= 0.5) & ~size.own[name]
-                                           & grown(line[..., 3] > 0, BACKING + 1) & ~grown(others, BACKING))
-        out.append((here, past, line))
+        reach = grown(here, BACKING + 1) if keeps else grown(line[..., 3] > 0, BACKING + 1)
+        past = None if shape is None else (~(size.small(shape) >= 0.5) & ~size.own[name] & reach
+                                           & ~grown(others, BACKING))
+        out.append((here, past, line, keeps))
     return out
 
 
@@ -478,7 +483,7 @@ def layer_images(size):
         # Its own pixels a fill is evened out against: everything clear of its lines.
         edge = own & (luma > 104) & clear
         rounds = round(300 * size.scale)
-        for region, lines, pale, shape in regions.get(name, []):
+        for region, lines, pale, _, _ in regions.get(name, []):
             here = (size.small(region) >= 0.5) & front & inside
             near = fur & grown(here, max(1, round(30 * size.scale)))
             furred = settled(np.where(here[..., None], continued(rgb, near, here, size.scale), rgb), edge, here, rounds)
@@ -501,15 +506,18 @@ def layer_images(size):
             rgb = np.where(strip[..., None], continued(rgb, near, strip, size.scale), rgb)
             solid |= strip
         alpha = np.where(solid, 1.0, exact_alpha(own.astype(np.float64), size.whole, size.fixed))
-        for here, past, line in carried(size, name):
+        for here, past, line, keeps in carried(size, name):
             cover = line[..., 3] / 255
             # The line is drawn whole over the fill and its strip. Past its middle there is only the line: wherever it
             # lies under the layers in front, as opaque as its ink, and in his lines' colour over the strip, which
-            # backs where his outlines meet (`check_cracks`); nothing else of the fill beyond it.
-            beyond = np.zeros(size.shape, bool) if past is None else past & (cover > 0) & front & inside
+            # backs where his outlines meet (`check_cracks`); nothing else of the fill beyond it. A region that keeps
+            # its alpha past the line keeps it all, in the line's colour.
+            beyond = np.zeros(size.shape, bool) if past is None or keeps else past & (cover > 0) & front & inside
             mix = (cover * (here | strip | beyond))[..., None]
             rgb = rgb * (1 - mix) + line[..., :3] * mix
-            if past is not None:
+            if past is not None and keeps:
+                rgb[past] = art.LINE
+            elif past is not None:
                 rgb[past] = art.LINE
                 alpha[past] = np.where(strip[past], 1.0, np.where(beyond[past], np.minimum(cover[past], 1.0), 0.0))
         out[name] = Image.fromarray(np.dstack([rgb.clip(0, 255).round().astype(np.uint8),
@@ -929,16 +937,19 @@ def where_of(size):
 def check_carried_lines(layers, size):
     """Past each carried line's middle (where its region has a shape) a filled layer is nothing but the line, so no
     fur shows past his outline when what was over it moves off: every pixel there other than the layer's own is in
-    his lines' colour, and beyond the strip that backs the fill it is no more opaque than the line's ink."""
+    his lines' colour, and beyond the strip that backs the fill it is no more opaque than the line's ink (unless the
+    region keeps its alpha there, `fill_regions`)."""
     fur, over = 0, 0
     for name in CUT:
         image = np.asarray(layers[name]).astype(np.float64)
         alpha = image[..., 3] / 255
-        for here, past, line in carried(size, name):
+        for here, past, line, keeps in carried(size, name):
             if past is None:
                 continue
             shows = past & (alpha > INK_SLACK)
             fur += int((shows & (np.abs(image[..., :3] - art.LINE).max(axis=2) > 3)).sum())
+            if keeps:
+                continue
             backed = grown(size.own[name] | here, BACKING)
             over += int((past & ~backed & (alpha > line[..., 3] / 255 + INK_SLACK)).sum())
     print(f"{where_of(size)}: past a carried line's middle, {fur} pixels are not his lines' colour and {over} are more "
