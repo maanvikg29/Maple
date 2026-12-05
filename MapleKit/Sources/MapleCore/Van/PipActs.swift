@@ -107,6 +107,8 @@ extension PipHomePose {
         lift = height * arc(u)
         stretchY = 1 + 0.05 * arc(u)
         stretchX = 1 - 0.03 * arc(u)
+        // His feet tuck up as he leaves the ground and come down to meet it.
+        feet = PipFeet.scaled(PipFeet.tucked, by: 1.6 * arc(u))
     }
 
     /// The squash of a landing, or the crouch before a jump.
@@ -486,6 +488,8 @@ private struct Walk {
                 pose.turn = 0.05 * steady * side * bump(within)
                 pose.stretchY = 1 + 0.02 * steady * bump(within)
                 pose.stretchX = 1 - 0.012 * steady * bump(within)
+                // A stride is two steps: the near foot's, then the far one's.
+                pose.feet = PipFeet.scaled(PipFeet.stepping(phase: strides / 2), by: steady)
                 return pose
             }
             pose.x = leg.to.x

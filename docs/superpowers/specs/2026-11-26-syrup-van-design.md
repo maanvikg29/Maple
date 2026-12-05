@@ -206,6 +206,8 @@ Everything about when a session counts is unchanged (F1 design §3). This sectio
 
 ### 6.7 When it ends
 
+> **Superseded, 29 Nov 2026:** how a session starts and ends with Pip is now `2026-11-29-pip-films-design.md` (his films: the basket from the bench to the maple, and home again, tipping the leaves into the big basket).
+
 - **An animation of Pip walking back to the van with a bucket of maple leaves.** **Decided.**
 - **Proposed** detail:
   1. The last leaf drops and Pip climbs down.

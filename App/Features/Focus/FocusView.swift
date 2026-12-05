@@ -30,9 +30,9 @@ struct FocusView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @Environment(CollectionStore.self) private var collection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = FocusTabState()
-    /// The session whose moment at the maple (the walk back or the tumble) has been seen, so it plays once
-    /// (`VanTreeMomentView`, `PipMoment`).
+    /// The session whose film home from the maple (`VanEndFilmView`, `PipMoment`) has been seen, so it plays once.
     @AppStorage("van.walkedBack") private var walkedBack = ""
     /// Bumped when the route can change with time alone (a break running out), so the route is read again.
     @State private var tick = 0
@@ -169,12 +169,14 @@ struct FocusView: View {
         case .receipt(let id):
             // One over the other, so the moment fades out as the receipt fades in.
             ZStack {
-                if collection.context.features.syrupVan, walkedBack != id.uuidString, momentSeen != id,
-                   let moment = session(id).flatMap({ PipMoment(after: $0) }) {
-                    // Pip's moment at the maple, once, and then the receipt: the walk back with his pail after a
-                    // session that ran to its end, the tumble after one ended early. The session has already ended
-                    // (the apps are back); this only shows it.
-                    VanTreeMomentView(kind: moment == .tumble ? .tumble : .walkBack) {
+                if collection.context.features.syrupVan, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                   walkedBack != id.uuidString, momentSeen != id,
+                   let record = session(id), let moment = PipMoment(after: record) {
+                    // Pip's film home from the maple, once, and then the receipt: with his full basket after a session
+                    // that ran to its end, tumbling and with it empty after one ended early. The session has already
+                    // ended (the apps are back); this only shows it. With Reduce Motion, or in Low Power Mode, the
+                    // receipt comes straight.
+                    VanEndFilmView(session: record, film: moment == .tumble ? .endEarly : .end) {
                         // On a turn of its own, apart from the moment's own last change, so the receipt fades in.
                         // The stored copy reaches the screen outside any animation and would cut the fade short, so
                         // it is written once the fade is over.

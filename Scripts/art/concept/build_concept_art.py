@@ -7,7 +7,7 @@ the smoke painted out in the sky's colour, its trunk carried on down to a patch 
 his own outline; the pail in his paw is drawn here.
 
 For home, where Pip moves about (`PipAct`), he is lifted out of the picture in pieces that are still his own pixels
-(his body, his tail, one ear, the ladle), and the patch of van that was behind him is made here: the picture's own
+(his body, his tail, one ear, his two feet, the ladle), and the patch of van that was behind him is made here: the picture's own
 lines carried on (the cabinet, the drawers, the rug's edges and fringe), its flat colours spread, and nothing else.
 The few things the picture does not have are drawn here in its colours: his closed eyelids, a rake, a heart, a
 music note and a "z".
@@ -177,6 +177,17 @@ PIP_BOX = (190, 135, 800, 715)
 # One point inside each closed part of him in his close-up: an ear, the tail, the body, the other ear, and his far
 # side and foot.
 PIP_PARTS = [(530, 195), (250, 250), (400, 550), (420, 220), (560, 640)]
+# His feet in his close-up, so they can step (the owner, 29 Nov 2026, picked "real little steps"): the near one cut
+# at the ankle's crease, drawn over his body; the far one cut along his belly's line, drawn behind him.
+NEAR_FOOT = [(426, 654), (452, 651), (468, 645), (486, 652), (490, 702), (424, 702)]
+FAR_FOOT = [(516, 636), (560, 624), (592, 611), (612, 612), (614, 664), (514, 664)]
+
+
+def polygon(points, size=(880, 880)):
+    """A polygon in the close-up, as a mask."""
+    im = Image.new("L", size, 0)
+    ImageDraw.Draw(im).polygon(points, fill=255)
+    return np.asarray(im) > 0
 
 
 def pip_mask(src):
@@ -206,6 +217,21 @@ def pip_cutout():
 def pip_alone():
     """Pip on his own, in his square: the basket is drawn apart (`session_scene.py`), so it can fill and fly off."""
     return pip_cutout().crop(PIP_BOX)
+
+
+def pip_alone_in_pieces():
+    """Pip on his own in his square, with his feet apart from him: his body without them, and each foot. The body is
+    cut clean along each foot's line and each foot reaches 2 pixels past it, under the body (the far foot, drawn
+    behind him) or over it (the near one): laid back together they are `pip_alone()`, with no seam."""
+    whole = pip_cutout()
+    alpha = np.asarray(whole.getchannel("A")).astype(np.float32)
+    near, far = polygon(NEAR_FOOT), polygon(FAR_FOOT)
+    out = {}
+    for name, share in (("body", ~(near | far)), ("near", grow(near, 2)), ("far", grow(far, 2))):
+        piece = whole.copy()
+        piece.putalpha(Image.fromarray((alpha * share).round().clip(0, 255).astype(np.uint8)))
+        out[name] = piece.crop(PIP_BOX)
+    return out
 
 
 def tree_eyelids():
@@ -289,9 +315,12 @@ def home_masks():
 
     tail, tail_under = part((250, 250), 20)
     ear, ear_under = part((530, 195), 6)
-    body = pip & ~tail & ~ear
+    # His feet, so they can step: where one lifts, the floor shows, as it would. The body is cut clean along each
+    # foot's line and the foot reaches 2 pixels past it (over the body, or under it for the far one), so there's no seam.
+    near, far = polygon(NEAR_FOOT), polygon(FAR_FOOT)
+    body = pip & ~tail & ~ear & ~near & ~far
     return {"body": body, "tail": tail, "tail under": tail_under, "ear": ear, "ear under": ear_under, "ladle": metal,
-            "all": pip | metal}
+            "near": pip & grow(near, 2), "far": pip & grow(far, 2), "all": pip | metal}
 
 
 def small(mask):
@@ -813,7 +842,10 @@ def main():
               cut_from(van, (1284, 262, 1396, 356), is_sky),   # a plain yellow one
               cut_from(van, (1632, 1574, 1722, 1660), is_grass)]  # a red maple leaf
     imageset("VanHomePicture", "syrup-van.jpg", copy=CONCEPTS / "syrup-van.jpg")
-    imageset("VanTreePipAlone", "pip-alone.png", pip_alone())
+    tree_pip = pip_alone_in_pieces()
+    imageset("VanTreePipAlone", "pip-alone.png", tree_pip["body"])
+    imageset("VanTreePipFootNear", "pip-foot-near.png", tree_pip["near"])
+    imageset("VanTreePipFootFar", "pip-foot-far.png", tree_pip["far"])
     lids = tree_eyelids()
     imageset("VanTreePipLids", "pip-lids.png", lids)
     for name, leaf in zip(["VanLeafOrange", "VanLeafYellow", "VanLeafRed"], leaves):
@@ -824,6 +856,7 @@ def main():
     pieces = {"VanHomeBehindPip": behind, "VanHomePip": home_piece(van, masks["body"]),
               "VanHomePipTail": home_piece(van, masks["tail"], masks["tail under"]),
               "VanHomePipEar": home_piece(van, masks["ear"], masks["ear under"]),
+              "VanHomePipFootNear": home_piece(van, masks["near"]), "VanHomePipFootFar": home_piece(van, masks["far"]),
               "VanHomeLadle": home_piece(van, masks["ladle"]), "VanHomePipLids": eyelids(van),
               "VanHomeBasketFront": basket_front(van)}
     pieces.update(props())
@@ -852,10 +885,18 @@ def main():
         view = (1000, 1350, 1360, 1740)
         empty.crop(view).resize((1080, 1170), Image.LANCZOS).convert("RGB").save(out / "home-empty.png")
         whole = empty.copy()
-        for name in ("VanHomePipTail", "VanHomePipEar", "VanHomePip", "VanHomeLadle"):
+        for name in ("VanHomePipTail", "VanHomePipEar", "VanHomePipFootFar", "VanHomePip", "VanHomePipFootNear", "VanHomeLadle"):
             whole.alpha_composite(pieces[name], HOME_BOX[:2])
         whole.crop(view).resize((1080, 1170), Image.LANCZOS).convert("RGB").save(out / "home-whole.png")
-        for name in ("tail", "tail under", "ear", "ear under", "ladle", "body"):
+        # In the maple: his body and feet laid back together must be him.
+        together = tree_pip["body"].copy()
+        together.alpha_composite(tree_pip["far"])
+        together.alpha_composite(tree_pip["near"])
+        together = Image.alpha_composite(Image.new("RGBA", together.size, (255, 255, 255, 255)), together)
+        alone = Image.alpha_composite(Image.new("RGBA", together.size, (255, 255, 255, 255)), pip_alone())
+        apart = np.abs(np.asarray(together.convert("RGB")).astype(int) - np.asarray(alone.convert("RGB")).astype(int)).max(axis=2)
+        print("maple Pip put back together: differs by more than 12 at", int((apart > 12).sum()), "pixels, most", int(apart.max()))
+        for name in ("tail", "tail under", "ear", "ear under", "ladle", "near", "far", "body"):
             ys, xs = np.nonzero(masks[name])
             print(name, "in the picture: x", HOME_BOX[0] + xs.min() / 2, HOME_BOX[0] + xs.max() / 2, "y", HOME_BOX[1] + ys.min() / 2,
                   HOME_BOX[1] + ys.max() / 2, "middle", HOME_BOX[0] + xs.mean() / 2, HOME_BOX[1] + ys.mean() / 2)

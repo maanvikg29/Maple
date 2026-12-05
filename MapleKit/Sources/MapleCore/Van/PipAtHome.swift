@@ -25,12 +25,17 @@ public enum PipHome {
     public static let basketX = 322.0
     public static let basketY = 1832.0
     public static let basketSize = 0.62
+    /// Where his small wicker basket stands on the bench, waiting: the middle of its bottom, near the bench's front
+    /// left, in front of where he stands.
+    public static let benchBasketX = 1190.0
+    public static let benchBasketY = 1792.0
 }
 
 /// How Pip stands on home's picture at one moment. Pure.
 ///
 /// He is one picture: an act can move him, lift him, turn him, squash and stretch him, flip him and make him
-/// smaller, and can swing his tail and one ear, which are cut apart from him. Nothing here bends him.
+/// smaller, and can swing his tail and one ear and step his two feet, which are cut apart from him. Nothing here bends
+/// him.
 public struct PipHomePose: Sendable, Equatable {
     /// Where his feet are on the ground, in the picture's pixels.
     public var x: Double
@@ -54,6 +59,8 @@ public struct PipHomePose: Sendable, Equatable {
     public var asleep = false
     /// How much of his shadow shows: 1 on the ground, 0 when he is far off it or out of sight.
     public var shadow = 1.0
+    /// His feet, which are cut apart from him so they can step (`PipFeet`).
+    public var feet = PipFeet.Pair.still
 
     public init(x: Double, y: Double) {
         self.x = x
@@ -63,11 +70,15 @@ public struct PipHomePose: Sendable, Equatable {
     /// As the picture has him.
     public static let rest = PipHomePose(x: PipHome.standX, y: PipHome.standY)
 
-    /// Whether a place in the picture is on him: his tail is behind him, to the left.
+    /// Whether a place in the picture is on him: his tail is behind him (on his left as drawn, his right facing left).
     public func contains(x px: Double, y py: Double) -> Bool {
         guard px.isFinite, py.isFinite else { return false }
         let feet = y - lift
-        return px >= x - 150 * size && px <= x + 90 * size && py >= feet - 265 * size && py <= feet + 12
+        let behind = 150 * size
+        let ahead = 90 * size
+        let left = facesLeft ? x - ahead : x - behind
+        let right = facesLeft ? x + behind : x + ahead
+        return px >= left && px <= right && py >= feet - 265 * size && py <= feet + 12
     }
 }
 
@@ -107,18 +118,33 @@ public struct PipProp: Sendable, Equatable {
 
 /// One frame of Pip at home: himself and whatever is with him.
 public struct PipScene: Sendable, Equatable {
+    /// His small wicker basket, the one he fills in the maple (spec `2026-11-29-pip-films-design.md` §2.1).
+    public enum Basket: Sendable, Equatable {
+        /// On the bench by the door, waiting for the next session.
+        case bench
+        /// In his paw, with this many leaves heaped in it (0 to `PipBasket.heapSlots`), tipped forward by `tip` radians
+        /// about where he holds its handle (0 hangs straight).
+        case carried(heap: Int, tip: Double)
+        /// Not at home: with him in the maple.
+        case away
+    }
+
     public var pose: PipHomePose
     public var props: [PipProp]
     /// nil while the ladle hangs on its knob; in his paw, how far round it has turned (radians, clockwise).
     public var ladleTurn: Double?
     /// He is in the leaf basket: its front and the leaves heaped at it are drawn over him.
     public var inBasket: Bool
+    public var basket: Basket
 
-    public init(pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false) {
+    public init(
+        pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false, basket: Basket = .bench
+    ) {
         self.pose = pose
         self.props = props
         self.ladleTurn = ladleTurn
         self.inBasket = inBasket
+        self.basket = basket
     }
 
     /// As the picture has it.
@@ -191,8 +217,54 @@ public enum PipDirector {
 public struct PipStage: Sendable, Equatable {
     private var playing: PipAct?
     private var began = 0.0
+    /// Picked up: where his feet are under the finger, how fast it moves across, and when he was picked up.
+    private var holding: (x: Double, y: Double, velocityX: Double, since: Double)?
+    /// Let go: his way home, and when it began.
+    private var returning: (way: PipCarry.Return, began: Double)?
+    /// Which way he faces while held and let go, and his size when picked up (he grows back to his own).
+    private var facesLeft = false
+    private var grabbedSize = 1.0
 
     public init() {}
+
+    public static func == (a: PipStage, b: PipStage) -> Bool {
+        a.playing == b.playing && a.began == b.began && a.facesLeft == b.facesLeft && a.grabbedSize == b.grabbedSize
+            && a.holding?.x == b.holding?.x && a.holding?.y == b.holding?.y
+            && a.holding?.velocityX == b.holding?.velocityX && a.holding?.since == b.holding?.since
+            && a.returning?.way == b.returning?.way && a.returning?.began == b.returning?.began
+    }
+
+    /// He is being held.
+    public var isHeld: Bool { holding != nil }
+
+    /// Picked up, or moved while held: whatever he was doing stops, and his feet are at `feet…`.
+    public mutating func hold(at now: Double, feetX: Double, feetY: Double, velocityX: Double) {
+        guard now.isFinite else { return }
+        if holding == nil {
+            // He keeps facing the way he was, at the size he was, whatever he was doing.
+            let was = scene(at: now).pose
+            facesLeft = was.facesLeft
+            grabbedSize = was.size
+        }
+        let feet = HomeGround.clamp(x: feetX, y: feetY)
+        // He faces the way he is dragged, once it is clearly one way.
+        if velocityX.isFinite, abs(velocityX) > 400 { facesLeft = velocityX < 0 }
+        holding = (feet.x, feet.y, velocityX.isFinite ? velocityX : 0, holding?.since ?? now)
+        playing = nil
+        returning = nil
+    }
+
+    /// Let go with his feet at `feet…`: he makes his way home.
+    public mutating func drop(at now: Double, feetX: Double, feetY: Double) {
+        guard now.isFinite, holding != nil else { return }
+        holding = nil
+        returning = (PipCarry.Return(x: feetX, y: feetY, facesLeft: facesLeft), now)
+    }
+
+    private func homeward(at now: Double) -> Bool {
+        guard let returning else { return false }
+        return now.isFinite && now >= returning.began && now - returning.began < returning.way.seconds
+    }
 
     /// The act he is in the middle of.
     public func act(at now: Double) -> PipAct? {
@@ -200,19 +272,22 @@ public struct PipStage: Sendable, Equatable {
         return playing
     }
 
+    /// In an act, held, or on his way home.
     public func isBusy(at now: Double) -> Bool {
-        act(at: now) != nil
+        isHeld || homeward(at: now) || act(at: now) != nil
     }
 
-    /// He starts an act, unless he is in the middle of one (`cuttingIn` starts it anyway).
+    /// He starts an act, unless he is in the middle of one (`cuttingIn` starts it anyway). Never while he is held or on
+    /// his way home.
     public mutating func play(_ act: PipAct, at now: Double, cuttingIn: Bool = false) {
-        guard now.isFinite, cuttingIn || !isBusy(at: now) else { return }
+        guard now.isFinite, !isHeld, !homeward(at: now), cuttingIn || !isBusy(at: now) else { return }
         playing = act
         began = now
     }
 
     /// He was tapped: idle, he hops; napping, he wakes; in the middle of anything else, he carries on.
     public mutating func tapped(at now: Double) {
+        if isHeld || homeward(at: now) { return }
         guard let act = act(at: now) else {
             play(.hop, at: now)
             return
@@ -224,7 +299,20 @@ public struct PipStage: Sendable, Equatable {
 
     /// The frame to draw. `still` (Reduce Motion) is the picture as it is.
     public func scene(at now: Double, still: Bool = false) -> PipScene {
+        if let holding {
+            var scene = PipCarry.held(
+                feetX: holding.x, feetY: holding.y, velocityX: holding.velocityX, facesLeft: facesLeft, time: now - holding.since,
+                size: grabbedSize
+            )
+            if !still { PipIdle.liven(&scene.pose, at: now) }
+            return scene
+        }
         if still { return .rest }
+        if let returning, homeward(at: now) {
+            var scene = returning.way.scene(at: now - returning.began)
+            PipIdle.liven(&scene.pose, at: now)
+            return scene
+        }
         guard let act = act(at: now) else { return PipScene(pose: PipIdle.pose(at: now)) }
         var scene = act.scene(at: now - began)
         PipIdle.liven(&scene.pose, at: now)
