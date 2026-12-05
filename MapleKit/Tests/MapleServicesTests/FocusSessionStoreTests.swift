@@ -676,6 +676,26 @@ struct FocusSessionStoreTests {
         #expect(h.activity.current == nil)
     }
 
+    @Test("Ending after the timer has already run out, before anything noticed, still finishes the session")
+    func endAfterItsEnd() async {
+        let h = Harness()
+        _ = await h.store.start(h.request())
+        h.advance(minutes: 51)
+        await h.store.end(.endedEarly)
+        #expect(h.store.lastEnded?.endReason == .completed)
+        #expect((h.collection.snapshot.counters[.sessionsFinished] ?? 0) == 1)
+    }
+
+    @Test("Releasing all apps after the timer has already run out finishes the session first")
+    func releaseAfterItsEnd() async {
+        let h = Harness()
+        _ = await h.store.start(h.request())
+        h.advance(minutes: 51)
+        await h.store.releaseAll()
+        #expect(h.store.lastEnded?.endReason == .completed)
+        #expect(h.blocking.store == .empty)
+    }
+
     @Test("Release all apps clears every store and ends the session's credit")
     func releaseAll() async {
         let h = Harness()

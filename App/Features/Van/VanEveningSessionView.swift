@@ -13,6 +13,10 @@ struct VanEveningSessionView: View {
     let until: Date
     let secondsLeft: Int
     let endTitle: String
+    /// "6 apps resting", or "Plain timer · apps aren't locked" (`RunningSessionModel.restingLine`).
+    let restingLine: String
+    /// Off for a plain timer, which locks nothing: the words then don't say the apps are resting.
+    let locksApps: Bool
     /// After 30 seconds without a touch the scene goes dim.
     let dimmed: Bool
     let onMinimise: () -> Void
@@ -20,6 +24,7 @@ struct VanEveningSessionView: View {
     var controlsFocused: AccessibilityFocusState<Bool>.Binding
 
     @Environment(\.locale) private var locale
+    @Environment(AppRouter.self) private var router
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
@@ -29,6 +34,8 @@ struct VanEveningSessionView: View {
         colors: [Color(red: 0.11, green: 0.13, blue: 0.27), Color(red: 0.36, green: 0.27, blue: 0.42)],
         startPoint: .top, endPoint: .bottom
     )
+    /// The top of the night sky.
+    private static let nightSky = Color(red: 0.11, green: 0.13, blue: 0.27)
     /// A Z's whole rise, and the gap between one Z and the next.
     private static let zedSeconds = 12.0
     private static let zedGap = 4.0
@@ -37,7 +44,7 @@ struct VanEveningSessionView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.11, green: 0.13, blue: 0.27).ignoresSafeArea()
+            Self.nightSky.ignoresSafeArea()
             GeometryReader { proxy in
                 let canvas = VanCanvas.tree
                 let scale = canvas.scale(width: proxy.size.width, height: proxy.size.height)
@@ -78,13 +85,16 @@ struct VanEveningSessionView: View {
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)
-            VanStatusShade()
+            VanStatusShade(tint: Self.nightSky)
             if dimmed {
                 Color.black.opacity(0.35).ignoresSafeArea().allowsHitTesting(false)
             }
             words
         }
         .animation(.easeInOut(duration: 0.6), value: dimmed)
+        // Light clock and battery over the night sky (the root reads it: `MapleApp`), only while it is on screen:
+        // gone home to the van, the session's screen stays in its tab, and the van is light.
+        .preference(key: VanNightStatusKey.self, value: router.selectedTab == .focus)
     }
 
     private var words: some View {
@@ -113,11 +123,19 @@ struct VanEveningSessionView: View {
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
                     .monospacedDigit()
                     .opacity(0.85)
+                Text(restingLine)
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .opacity(0.75)
+                    .padding(.top, 2)
             }
             .foregroundStyle(VanPalette.cream)
             .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(EveningSession.spokenLine(until: until, secondsLeft: secondsLeft, locale: locale, calendar: calendar)))
+            .accessibilityLabel(Text(
+                EveningSession.spokenLine(until: until, secondsLeft: secondsLeft, locksApps: locksApps, locale: locale, calendar: calendar)
+                    + (locksApps ? "" : ". \(restingLine)")
+            ))
             .padding(.top, 28)
             .padding(.horizontal, 16)
             Spacer(minLength: 0)

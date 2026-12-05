@@ -188,7 +188,8 @@ struct EndBreathView: View {
         return EndBreathModel(
             path: path, countedSeconds: sessions.countedSoFar(session.id),
             focusedSeconds: Int(max(0, now.timeIntervalSince(session.countdownStart))), canCount: session.plan.canCount,
-            seconds: seconds, reduceMotion: reduceMotion, losesLeaves: collection.context.features.syrupVan, locale: locale
+            seconds: seconds, reduceMotion: reduceMotion, losesLeaves: collection.context.features.syrupVan,
+            isEvening: session.plan.isEvening, locale: locale
         )
     }
 

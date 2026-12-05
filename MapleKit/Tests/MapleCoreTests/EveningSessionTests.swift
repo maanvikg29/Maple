@@ -56,10 +56,43 @@ struct EveningSessionTests {
         #expect(EveningSession.spokenLine(until: wake, secondsLeft: 8 * 3600 + 30 * 60, locale: us, calendar: calendar)
             == "Resting your apps until 7:00 AM, 8 hours, 30 minutes left")
         #expect(EveningSession.notificationTitle == "Good morning")
-        #expect(EveningSession.notificationBody == "Your apps are open again.")
-        for line in [EveningSession.sheetTitle(until: wake, locale: us, calendar: calendar), EveningSession.notificationBody] {
+        for line in [EveningSession.sheetTitle(until: wake, locale: us, calendar: calendar), EveningSession.notificationBody(locksApps: true)] {
             #expect(!line.contains("!") && !line.lowercased().contains("leaf") && !line.lowercased().contains("sleep"))
         }
+    }
+
+    @Test("Without block mode the evening is a plain timer, and its words don't say the apps are resting or open again")
+    func plainWords() {
+        let us = Locale(identifier: "en_US")
+        let wake = at(10, 13, 7)
+        #expect(EveningSession.sheetTitle(until: wake, locksApps: false, locale: us, calendar: calendar)
+            == "Put your phone down until 7:00 AM")
+        #expect(EveningSession.spokenLine(until: wake, secondsLeft: 3600, locksApps: false, locale: us, calendar: calendar)
+            == "Phone down until 7:00 AM, 1 hour left")
+        #expect(EveningSession.notificationBody(locksApps: false) == "Your evening is over.")
+        #expect(EveningSession.notificationBody(locksApps: true) == "Your apps are open again.")
+        for line in [
+            EveningSession.sheetTitle(until: wake, locksApps: false, locale: us, calendar: calendar),
+            EveningSession.spokenLine(until: wake, secondsLeft: 3600, locksApps: false, locale: us, calendar: calendar),
+            EveningSession.notificationBody(locksApps: false),
+        ] {
+            #expect(!line.lowercased().contains("apps"))
+        }
+    }
+
+    @Test("The morning note for a plain-timer evening doesn't say the apps are open again")
+    func plainMorningNote() {
+        let session = ReminderPlan.RunningSession(
+            id: UUID(), plannedEnd: at(10, 13, 7), presetName: "Evening", plannedMinutes: 510, isPlainTimer: true,
+            isEvening: true
+        )
+        let plan = ReminderPlan(ReminderPlan.Input(
+            settings: .allOn, now: at(10, 12, 22, 30), calendar: calendar, locale: Locale(identifier: "en_US"),
+            runningSession: session
+        ))
+        let note = try? #require(plan.requests.first { $0.kind == .sessionEnd })
+        #expect(note?.title == "Good morning")
+        #expect(note?.body == "Your evening is over.")
     }
 
     @Test("The zzz shows from wind-down start until morning, never over a running session or before the store loads")

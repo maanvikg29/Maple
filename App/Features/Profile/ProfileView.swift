@@ -42,9 +42,10 @@ struct ProfileView: View {
                     }
                 }
         }
-        .environment(\.profilePageBackground, theme.colors.surface2)
+        // With the van, its sky behind the drawn cream cards, as its other sheets.
+        .environment(\.profilePageBackground, theme.look == .van ? VanPalette.sky : theme.colors.surface2)
         .presentationDetents([.large])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.look == .van ? VanPalette.sky : theme.colors.surface2)
     }
 }
 
@@ -60,6 +61,16 @@ private struct ProfileHome: View {
             VStack(spacing: 0) {
                 let items = ProfileTotalItem.items(totals)
                 if van {
+                    // The van's way out: a drawn Done plate where the system's close button was.
+                    HStack {
+                        Spacer()
+                        Button("Done") { dismiss() }
+                            .font(.system(.subheadline, design: .rounded).weight(.bold))
+                            .foregroundStyle(VanPalette.outline)
+                            .modifier(VanPlate())
+                            .buttonStyle(.plain)
+                    }
+                    .padding(.top, theme.spacing.md)
                     VanProfileHeader(days: ProfileSummary.days(totals), items: items)
                 } else {
                     FeaturedLeaf()
@@ -107,15 +118,18 @@ private struct ProfileHome: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(theme.colors.surface2)
+        .background(van ? VanPalette.sky : theme.colors.surface2)
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(role: .close) { dismiss() }
+            if !van {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .close) { dismiss() }
+                }
             }
         }
+        .toolbar(van ? .hidden : .automatic, for: .navigationBar)
     }
 }
 
@@ -161,7 +175,7 @@ private struct VanProfileHeader: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 14)
             if let days {
-                Text(days)
+                Text("\(days) with Pip")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(VanPalette.outline.opacity(0.65))
@@ -184,7 +198,7 @@ private struct VanProfileHeader: View {
     private func card(_ item: ProfileTotalItem) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 6) {
-                VanIcon(name: Self.icon(for: item), size: 34)
+                VanIcon(name: Self.icon(for: item.kind), size: 34)
                 Text(item.value)
                     .font(.system(.title2, design: .rounded).weight(.heavy))
                     .monospacedDigit()
@@ -207,10 +221,12 @@ private struct VanProfileHeader: View {
     }
 
     /// Time saved is the timer's clock, sessions the study record's notebook.
-    private static func icon(for item: ProfileTotalItem) -> String {
-        if item.caption.contains("hour") { return "VanIconClock" }
-        if item.caption.contains("session") { return "VanIconRecord" }
-        return "VanIconBasket"
+    private static func icon(for kind: ProfileTotalItem.Kind) -> String {
+        switch kind {
+        case .hoursSaved: "VanIconClock"
+        case .sessions: "VanIconRecord"
+        case .phoneFreeMornings: "VanIconBasket"
+        }
     }
 }
 
@@ -245,7 +261,13 @@ enum ProfileSummary {
 
 /// One number in the totals row. Only categories that exist for the member appear (spec §8.3).
 struct ProfileTotalItem: Identifiable, Equatable {
+    /// Which total it is, for its picture.
+    enum Kind: Equatable {
+        case hoursSaved, sessions, phoneFreeMornings
+    }
+
     var id: String { caption }
+    let kind: Kind
     let value: String
     let caption: String
     let spoken: String
@@ -254,21 +276,21 @@ struct ProfileTotalItem: Identifiable, Equatable {
         var items: [ProfileTotalItem] = []
         if let hours = totals.hoursSaved {
             let value = hours.formatted(.number.precision(.fractionLength(0...1)))
-            items.append(ProfileTotalItem(value: value, caption: hours == 1 ? "hour saved" : "hours saved",
+            items.append(ProfileTotalItem(kind: .hoursSaved, value: value, caption: hours == 1 ? "hour saved" : "hours saved",
                                           spoken: "\(value) \(hours == 1 ? "hour" : "hours") saved"))
         }
         if let sessions = totals.sessionsFinished {
-            items.append(count(sessions, one: "session", many: "sessions"))
+            items.append(count(sessions, kind: .sessions, one: "session", many: "sessions"))
         }
         if let mornings = totals.phoneFreeMornings {
-            items.append(count(mornings, one: "phone-free morning", many: "phone-free mornings"))
+            items.append(count(mornings, kind: .phoneFreeMornings, one: "phone-free morning", many: "phone-free mornings"))
         }
         return items
     }
 
-    private static func count(_ value: Int, one: String, many: String) -> ProfileTotalItem {
+    private static func count(_ value: Int, kind: Kind, one: String, many: String) -> ProfileTotalItem {
         let caption = value == 1 ? one : many
-        return ProfileTotalItem(value: value.formatted(), caption: caption, spoken: "\(value.formatted()) \(caption)")
+        return ProfileTotalItem(kind: kind, value: value.formatted(), caption: caption, spoken: "\(value.formatted()) \(caption)")
     }
 }
 

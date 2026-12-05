@@ -8,8 +8,8 @@ public enum CreditWords {
         switch rule {
         case .override: "Unlocked"
         case .unconfirmed: "Couldn't confirm the block"
-        case .afterBedtime: "After bedtime"
-        case .beforeMorning: "After bedtime"
+        case .afterBedtime: "Overnight"
+        case .beforeMorning: "Overnight"
         case .dailyCap: "Over \(capDay(earlierDay)) \(HoursCredit.dailyCap / 3600)h"
         case .overlap: "Counted in another session"
         case .plainTimer: "Plain timer"

@@ -119,7 +119,7 @@ struct SessionForecastTests {
         #expect(line(crossing) == "Counts until bed at 23:00")
         let late = forecast(start: at(2026, 10, 23, 23, 10))
         #expect(late.leafMinute == nil)
-        #expect(line(late) == "After bedtime · this won't count")
+        #expect(line(late) == "Overnight · this won't count")
         #expect(line(forecast(room: 0)) == "6h counted today · more won't add")
         #expect(line(forecast(canCount: false)) == nil)
         #expect(forecast(canCount: false).leafMinute == nil)
@@ -135,7 +135,7 @@ struct SessionForecastTests {
         let result = SessionForecast(start: start, plannedSeconds: 50 * 60, window: frozen.window, now: start, canCount: true,
                                      secondsToLeaf: 35 * 60, leafName: "Field maple", roomLeftToday: 21_600, firstEver: false)
         #expect(result.countsLine == .afterBedtime)
-        #expect(line(result) == "After bedtime · this won't count")
+        #expect(line(result) == "Overnight · this won't count")
         #expect(result.leafMinute == nil)
     }
 

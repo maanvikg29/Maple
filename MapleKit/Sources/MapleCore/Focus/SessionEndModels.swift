@@ -93,9 +93,10 @@ public struct EndBreathModel: Sendable, Equatable {
     ///   - focusedSeconds: From the countdown's start to now: the numeral when the session can't count.
     ///   - canCount: The session could count (`FocusPlan.canCount`).
     ///   - seconds: Since the breath began, on trusted time.
+    ///   - isEvening: The evening session (`FocusPlan.isEvening`), which earns nothing: no line under the question.
     public init(
         path: SessionEndPath, countedSeconds: Int, focusedSeconds: Int, canCount: Bool, seconds: Double, reduceMotion: Bool,
-        losesLeaves: Bool = false, locale: Locale = .current
+        losesLeaves: Bool = false, isEvening: Bool = false, locale: Locale = .current
     ) {
         let t = seconds.isNaN ? 0 : max(0, seconds)
         let total = Self.breathSeconds(for: path)
@@ -126,7 +127,8 @@ public struct EndBreathModel: Sendable, Equatable {
             spoken = "\(FocusTimeText.spokenLength(minutes: shown, locale: locale)) \(caption)"
             line = nil
             title = FocusCopy.EndEarly.askAgain
-            body = losesLeaves ? FocusCopy.EndEarly.leavesLostLine : FocusCopy.EndEarly.savedLine(countedSeconds: countedSeconds)
+            body = isEvening ? nil
+                : losesLeaves ? FocusCopy.EndEarly.leavesLostLine : FocusCopy.EndEarly.savedLine(countedSeconds: countedSeconds)
             timeLine = "\(numeral) \(caption)"
             let fade = min(1, (t - total) / Self.askFade)
             askOpacity = fade

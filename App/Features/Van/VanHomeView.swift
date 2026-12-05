@@ -40,7 +40,8 @@ struct VanHomeView: View {
     /// How the picture is being looked at: pinched in, dragged about.
     @State private var view = VanView.fit
     /// Where it was when the fingers came down.
-    @State private var held: VanView?
+    /// The gesture's base and the fingers' last pinch and drag while looking (`VanView.following`).
+    @State private var held: Looking?
     /// What Pip is doing.
     @State private var pip = PipStage()
     /// DEBUG `-MapleDemoPip <act>:<seconds>`: one frame of him, held.
@@ -60,6 +61,14 @@ struct VanHomeView: View {
     /// He does things of his own, can be tapped, and picked up.
     /// Not in Low Power Mode either, where the picture holds still and couldn't show him getting home.
     private var pipPlays: Bool { !reduceMotion && !holdsStill && !isSessionRunning && heldPip == nil }
+
+    /// The gesture's base view (`VanView.following`), and the pinch and the drag so far, each from its own start.
+    private struct Looking: Equatable {
+        var base: VanView
+        var magnification: Double
+        var around: CGPoint?
+        var translation: CGSize
+    }
 
     /// What a drag is doing, decided as it starts: moving the picture about, or carrying Pip, his feet this far from the
     /// finger (in the picture's pixels).
@@ -97,7 +106,7 @@ struct VanHomeView: View {
                     // For VoiceOver, which can't tap a place in a picture: the pot and Pip. (The timer and the machines
                     // have their own buttons below.)
                     spoken(
-                        "Cooking pot", hint: model.potHint == nil ? "No leaves to cook" : "Cooks one leaf into syrup",
+                        "Cooking pot", hint: model.potSpokenHint,
                         width: length(210), height: length(180), action: onCook
                     )
                     .position(canvas.point(764, 1220, in: proxy.size))
@@ -249,19 +258,18 @@ struct VanHomeView: View {
                     carriedFeet = feet
                     return
                 }
-                let from = held ?? view
-                held = from
-                var next = from
-                if let pinch = value.first {
-                    next = next.zoomed(
-                        by: pinch.magnification, aroundX: pinch.startLocation.x, y: pinch.startLocation.y,
-                        width: size.width, height: size.height
-                    )
-                }
-                if let drag = value.second {
-                    next = next.moved(byX: drag.translation.width, y: drag.translation.height)
-                }
-                view = next
+                // From the gesture's base, which gives way past an edge so turning back moves the picture at once.
+                let last = held ?? Looking(base: view, magnification: 1, around: nil, translation: .zero)
+                // A gesture that has stopped reporting (one finger lifted) changes nothing more.
+                let magnification = value.first.map { Double($0.magnification) } ?? last.magnification
+                let translation = value.second?.translation ?? last.translation
+                let around = value.first?.startLocation ?? last.around ?? CGPoint(x: size.width / 2, y: size.height / 2)
+                let next = VanView.following(
+                    last.base, magnification: magnification, aroundX: around.x, y: around.y,
+                    movedX: translation.width, y: translation.height, width: size.width, height: size.height
+                )
+                held = Looking(base: next.base, magnification: magnification, around: around, translation: translation)
+                view = next.view
             }
             .onEnded { _ in finishDragging(in: size) }
     }
@@ -326,13 +334,20 @@ struct VanHomeView: View {
             GeometryReader { proxy in
                 // Where the picture's grass ends, below this view's top: the welcome sits in the middle of the sky
                 // colour between there and the button.
+                // The canvas is centred on the screen, so on short phones its top sits above the screen's: ask it
+                // where the line is rather than scaling from the top.
                 let insets = proxy.safeAreaInsets
-                let scale = VanCanvas.home.scale(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom)
-                let grassEnds = max(0, VanHomeView.grassEnds * scale - insets.top)
+                let screen = CGSize(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom)
+                let grassEnds = max(0, VanCanvas.home.point(0, VanHomeView.grassEnds, in: screen).y - insets.top)
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     // Zoomed in, the picture is under these words: they step aside until it is back.
-                    welcome
+                    // On short phones the lines below the time go first, the pot's hint before the saved minutes.
+                    ViewThatFits(in: .vertical) {
+                        welcome(hint: true, saved: true)
+                        welcome(hint: false, saved: true)
+                        welcome(hint: false, saved: false)
+                    }
                         .opacity(view.isFit ? 1 : 0)
                         .animation(.easeInOut(duration: 0.2), value: view.isFit)
                         .accessibilityHidden(!view.isFit)
@@ -349,7 +364,7 @@ struct VanHomeView: View {
     /// The bottom of the grass in the picture, in its own pixels.
     private static let grassEnds = 2150.0
 
-    private var welcome: some View {
+    private func welcome(hint showsHint: Bool, saved showsSaved: Bool) -> some View {
         VStack(spacing: 0) {
             Text(model.greeting)
                 .font(.system(.title3, design: .rounded).weight(.bold))
@@ -357,7 +372,7 @@ struct VanHomeView: View {
                 .font(.system(size: 56, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            if let saved = model.savedToday, let minutes = model.savedTodayMinutes {
+            if showsSaved, let saved = model.savedToday, let minutes = model.savedTodayMinutes {
                 Button(action: onSavedToday) {
                     HStack(spacing: 4) {
                         Text(saved)
@@ -378,7 +393,7 @@ struct VanHomeView: View {
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .multilineTextAlignment(.center)
             }
-            if let hint = model.potHint {
+            if showsHint, let hint = model.potHint {
                 Text(hint)
                     .font(.system(.footnote, design: .rounded).weight(.semibold))
                     .multilineTextAlignment(.center)
@@ -423,8 +438,8 @@ struct VanHomeView: View {
 
     @ViewBuilder
     private func counters(compact: Bool) -> some View {
-        if let leaves = model.leavesText { VanCounter(value: leaves, icon: "VanIconBasket", label: "leaves", compact: compact) }
-        if let syrup = model.syrupText { VanCounter(value: syrup, icon: "VanIconJug", label: "bottles of syrup", compact: compact) }
+        if let leaves = model.leavesText { VanCounter(value: leaves, icon: "VanIconBasket", label: "leaves", compact: compact, spoken: model.leavesSpoken) }
+        if let syrup = model.syrupText { VanCounter(value: syrup, icon: "VanIconJug", label: "bottles of syrup", compact: compact, spoken: model.syrupSpoken) }
         if streak >= 2 {
             Button(action: onStreak) { VanCounter(value: "\(streak)", icon: "VanIconFire", label: "day streak", compact: compact) }
                 .buttonStyle(VanPressStyle())

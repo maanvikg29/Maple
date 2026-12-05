@@ -132,4 +132,11 @@ struct FallingLeavesTests {
         let feet = VanCanvas.tree.point(x: 440, y: 668, width: 600, height: 1300)
         #expect(feet.x == 220 && feet.y == 334)
     }
+
+    @Test("The leaves keep falling after 2032, when the clock passes a billion seconds since 2001")
+    func afterABillionSeconds() {
+        let late = 1.2e9
+        #expect(FallingLeaves.leaves(at: late) != FallingLeaves.leaves(at: late + 0.5))
+        #expect(FallingLeaves.drift(at: late) != FallingLeaves.drift(at: late + 30))
+    }
 }

@@ -60,19 +60,36 @@ struct PipCarryTests {
 
     @Test("Held, his feet are under your finger, they kick, and his shadow stays on the ground below")
     func held() {
-        let up = PipCarry.held(feetX: 900, feetY: 800, velocityX: 0, facesLeft: false, time: 0.4)
+        let up = PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: 0.4)
         #expect(abs(up.pose.x - 900) < 1e-9)
         #expect(abs((up.pose.y - up.pose.lift) - 800) < 1e-9)
         #expect(up.pose.y >= 1600)
         #expect(up.pose.shadow < 1)
         let kicks = stride(from: 0.0, through: 1, by: 1.0 / 30).map {
-            PipCarry.held(feetX: 900, feetY: 800, velocityX: 0, facesLeft: false, time: $0).pose.feet
+            PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0).pose.feet
         }
         #expect(kicks.contains { $0 != .still })
-        // Pulled right, his feet trail behind him: he leans the way he goes.
-        let pulled = PipCarry.held(feetX: 900, feetY: 800, velocityX: 1500, facesLeft: false, time: 0)
-        #expect(pulled.pose.turn > 0)
         #expect(up.basket == .bench)
+    }
+
+    @Test("Held, he never tips or swings about: he stays upright (the owner, 29 Nov 2026: \"remove pip doing rotation\")")
+    func heldUpright() {
+        let frames = stride(from: 0.0, through: 3, by: 1.0 / 30).map {
+            PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0)
+        }
+        #expect(frames.allSatisfy { $0.pose.turn == 0 })
+    }
+
+    @Test("Held still under a finger he doesn't freeze: he wriggles and his tail swishes, as well as kicking")
+    func heldWriggles() {
+        let frames = stride(from: 0.0, through: 2, by: 1.0 / 30).map {
+            PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0).pose
+        }
+        let stretches = frames.map(\.stretchY)
+        #expect(stretches.max()! - stretches.min()! > 0.03)
+        let tails = frames.map(\.tail)
+        #expect(tails.max()! - tails.min()! > 0.06)
+        #expect(frames.contains { $0.ear > 0.05 })
     }
 
     // MARK: Let go

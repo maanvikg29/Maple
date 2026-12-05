@@ -18,6 +18,7 @@ public struct NotificationsPrimerView: View {
     @Environment(\.theme) private var theme
 
     private let species: LeafSpecies?
+    private let picture: AnyView?
     private let colourway: LeafColourway
     private let isAsking: Bool
     private let page: Color?
@@ -26,14 +27,16 @@ public struct NotificationsPrimerView: View {
 
     /// - Parameters:
     ///   - species: A leaf drawn above the words (the member's first leaf reads well); nil shows the words alone.
+    ///   - picture: Drawn above the words instead of a leaf: the van's Pip.
     ///   - isAsking: iOS's prompt is on its way; "Allow reminders" waits.
     ///   - page: The colour behind the buttons, which the content fades into: `surface2` (the default) in a
     ///     sheet, `background` on a full screen.
     public init(
-        species: LeafSpecies? = nil, colourway: LeafColourway = .summer, isAsking: Bool = false, page: Color? = nil,
-        onAllow: @escaping () -> Void, onNotNow: @escaping () -> Void
+        species: LeafSpecies? = nil, picture: AnyView? = nil, colourway: LeafColourway = .summer, isAsking: Bool = false,
+        page: Color? = nil, onAllow: @escaping () -> Void, onNotNow: @escaping () -> Void
     ) {
         self.species = species
+        self.picture = picture
         self.colourway = colourway
         self.isAsking = isAsking
         self.page = page
@@ -51,7 +54,11 @@ public struct NotificationsPrimerView: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    if let species {
+                    if let picture {
+                        picture
+                            .accessibilityHidden(true)
+                            .padding(.bottom, theme.spacing.md)
+                    } else if let species {
                         SpecimenView(species: species, colourway: colourway, size: 64)
                             .accessibilityHidden(true)
                             .padding(.bottom, theme.spacing.md)

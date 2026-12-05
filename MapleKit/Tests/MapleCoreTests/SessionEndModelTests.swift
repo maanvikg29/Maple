@@ -218,13 +218,13 @@ struct EmergencyReleaseModelTests {
         #expect(ended.doneTitle == "Done")
         #expect(abs(ended.endedOpacity - 0.5) < 1e-9)
         #expect(model(.released(seconds: 20)).endedOpacity == 1)
-        // Nothing counted: the receipt's "0m" and "not counted toward leaves".
-        #expect(model(.released(seconds: 20), counted: 0).centre == .ended(numeral: "0m", caption: "not counted toward leaves"))
+        // Nothing counted: the receipt's "0m" and "not counted as time saved".
+        #expect(model(.released(seconds: 20), counted: 0).centre == .ended(numeral: "0m", caption: "not counted as time saved"))
         // A plain timer couldn't count: the minutes focused.
         #expect(model(.released(seconds: 20), counted: 0, canCount: false).centre
-            == .ended(numeral: "19m", caption: "not counted toward leaves"))
-        #expect(model(.released(seconds: 20), counted: 0).spoken == "0 minutes, not counted toward leaves.")
-        #expect(model(.released(seconds: 20), counted: 0, canCount: false).spoken == "19 minutes, not counted toward leaves.")
+            == .ended(numeral: "19m", caption: "not counted as time saved"))
+        #expect(model(.released(seconds: 20), counted: 0).spoken == "0 minutes, not counted as time saved.")
+        #expect(model(.released(seconds: 20), counted: 0, canCount: false).spoken == "19 minutes, not counted as time saved.")
     }
 
     @Test("At accessibility sizes the time repeats under the dial: the hold's seconds, then the minutes that stay (§5.17)")
@@ -234,7 +234,7 @@ struct EmergencyReleaseModelTests {
         // The breath has no time to repeat.
         #expect(model(.released(seconds: 1)).timeLine == nil)
         #expect(model(.released(seconds: 20)).timeLine == "18m saved · they stay yours")
-        #expect(model(.released(seconds: 20), counted: 0).timeLine == "0m not counted toward leaves")
+        #expect(model(.released(seconds: 20), counted: 0).timeLine == "0m not counted as time saved")
     }
 }
 

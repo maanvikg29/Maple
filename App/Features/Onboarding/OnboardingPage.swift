@@ -80,7 +80,8 @@ struct OnboardingTopBar: View {
     }
 }
 
-/// A question's words: the question in `screenTitle` and one quiet line under it, centred.
+/// A question's words: the question in `screenTitle` and one quiet line under it, centred. With the van, Pip's
+/// medallion sits above them.
 struct OnboardingQuestionHeader: View {
     let title: String
     let subtitle: String?
@@ -89,6 +90,10 @@ struct OnboardingQuestionHeader: View {
 
     var body: some View {
         VStack(spacing: theme.spacing.xs) {
+            if theme.look == .van {
+                OnboardingPip()
+                    .padding(.bottom, theme.spacing.xs)
+            }
             Text(title)
                 .font(MapleFont.screenTitle)
                 .tracking(-0.3)
@@ -106,6 +111,13 @@ struct OnboardingQuestionHeader: View {
     }
 }
 
+/// Pip's medallion, at the top of each onboarding screen with the van.
+struct OnboardingPip: View {
+    var body: some View {
+        VanMedallion(name: "VanIconPip", size: 64, fill: VanPalette.goldLight)
+    }
+}
+
 /// The hour-and-minute wheel used by the wake questions. Only the hour and minute matter; a fixed reference day
 /// keeps daylight-saving changes out of it.
 struct ClockWheel: View {
@@ -113,6 +125,7 @@ struct ClockWheel: View {
     @Binding var time: ClockTime
 
     @Environment(\.calendar) private var calendar
+    @Environment(\.theme) private var theme
 
     var body: some View {
         DatePicker(label, selection: Binding(get: { date(for: time) }, set: { time = HomeFormat.clockTime(of: $0, calendar: calendar) }),
@@ -120,6 +133,8 @@ struct ClockWheel: View {
             .datePickerStyle(.wheel)
             .labelsHidden()
             .frame(maxWidth: 320)
+            // With the van the system wheel sits on a drawn cream card.
+            .modifier(VanCardIf(isVan: theme.look == .van))
     }
 
     private func date(for time: ClockTime) -> Date {

@@ -44,6 +44,8 @@ struct VanCounter: View {
     let label: String
     /// Tighter, for a row that has more on it than fits at full size.
     var compact = false
+    /// The whole label for VoiceOver when "value label" would read wrong ("1 leaf", not "1 leaves").
+    var spoken: String?
 
     var body: some View {
         let iconSize: CGFloat = compact ? 40 : 46
@@ -64,7 +66,7 @@ struct VanCounter: View {
             VanIcon(name: icon, size: iconSize)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) \(label)")
+        .accessibilityLabel(spoken ?? "\(value) \(label)")
     }
 }
 
@@ -134,15 +136,25 @@ struct VanBoard: View {
 
 /// The top of a scene, under the system's clock and battery. With the van's light look those are dark, so a soft haze
 /// of the sky lifts the canopy behind them (a darker canopy leaves them about 3.6 : 1, the haze about 6 : 1).
+///
+/// At night the clock and battery are light, so the haze is the night sky's own colour.
 struct VanStatusShade: View {
+    var tint: Color = VanPalette.sky
+
     var body: some View {
-        LinearGradient(colors: [VanPalette.sky.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [tint.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
             .frame(height: 110)
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+}
+
+/// Set by a scene drawn at night (the evening session), so the app's root turns the clock and battery light over it.
+struct VanNightStatusKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 extension View {
@@ -153,6 +165,39 @@ extension View {
     }
 }
 
+/// A chevron drawn by hand, as the van's outlines are: two strokes meeting a touch off true, with round ends. It
+/// follows the text size and the layout direction, and is hidden from VoiceOver.
+struct VanChevron: View {
+    var pointsBack = false
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 11
+
+    var body: some View {
+        VanChevronShape()
+            .stroke(style: StrokeStyle(lineWidth: max(2, height * 0.22), lineCap: .round, lineJoin: .round))
+            .frame(width: height * 0.6, height: height)
+            .scaleEffect(x: pointsBack ? -1 : 1)
+            .flipsForRightToLeftLayoutDirection(true)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The chevron's two strokes, a little uneven, pointing forward.
+nonisolated private struct VanChevronShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.06, y: rect.minY + rect.height * 0.04))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX, y: rect.midY + rect.height * 0.03),
+            control: CGPoint(x: rect.midX + rect.width * 0.14, y: rect.minY + rect.height * 0.3)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.02),
+            control: CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.27)
+        )
+        return path
+    }
+}
+
 /// The way back, top-left of any screen reached from the scene.
 struct VanBackButton: View {
     let title: String
@@ -160,13 +205,17 @@ struct VanBackButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: "chevron.backward")
-                .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .foregroundStyle(VanPalette.outline)
-                .lineLimit(1)
-                .fixedSize()
-                .modifier(VanPlate())
+            HStack(spacing: 6) {
+                VanChevron(pointsBack: true)
+                Text(title)
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .foregroundStyle(VanPalette.outline)
+            .lineLimit(1)
+            .fixedSize()
+            .modifier(VanPlate())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
     }
 }

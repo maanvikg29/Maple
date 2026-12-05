@@ -211,9 +211,14 @@ public final class FocusSessionStore {
 
     /// Sends the running session to the Live Activity again, after the session's intention (which the controller reads
     /// from `session-notes.json`) was saved just after the start. In line with the other commands; nothing else runs.
+    /// The running session for its Live Activity; nil for none, and for an evening session, which has none.
+    private var lockScreenState: FocusActivityState? {
+        running.flatMap { FocusActivityState.showsOnLockScreen($0.plan) ? FocusActivityState(session: $0, now: now) : nil }
+    }
+
     public func resendLiveActivity() async {
         await serially { [self] in
-            await liveActivity.reconcile(running: running.map { FocusActivityState(session: $0, now: now) })
+            await liveActivity.reconcile(running: lockScreenState)
         }
     }
 
@@ -225,11 +230,13 @@ public final class FocusSessionStore {
         return await serially { [self] in await performStart(request) }
     }
 
-    /// Ends the running session now: `.completed` at its end, `.endedEarly` or `.emergencyRelease` before it.
+    /// Ends the running session now: `.completed` at its end, `.endedEarly` or `.emergencyRelease` before it. A session
+    /// whose timer has already run out (its end not yet noticed, say mid-way through End early's breath) is completed,
+    /// whatever way out was taken: it ran its whole length.
     public func end(_ reason: EndReason) async {
         await serially { [self] in
             guard await replay(shields: blocking.readStore()), let session = running else { return }
-            await finish(session, reason: reason)
+            await finish(session, reason: now >= session.plannedEnd ? .completed : reason)
             await settle(now: now)
         }
     }
@@ -240,7 +247,10 @@ public final class FocusSessionStore {
             let shields = await blocking.readStore()
             _ = await blocking.releaseAll()
             guard replay(shields: shields) else { return }
-            if let session = running {
+            if let session = running, now >= session.plannedEnd {
+                // Its timer had already run out: it completed, and then every store was cleared.
+                await finish(session, reason: .completed)
+            } else if let session = running {
                 _ = try? write(.sessionEnded(.releaseAll, verified: false), session: session.id)
                 _ = try? write(.shieldCleared(.releaseAll), session: session.id)
                 absorb()
@@ -640,7 +650,7 @@ public final class FocusSessionStore {
         absorb()
         let opened = collection.applyFocus(HoursCredit.credit(sessions, crediting: credited, now: now), at: now)
         noteUnlocks(opened, now: now)
-        await liveActivity.reconcile(running: running.map { FocusActivityState(session: $0, now: now) })
+        await liveActivity.reconcile(running: lockScreenState)
     }
 
     /// Leaves `applyFocus` just opened belong to the running session, or to the one this command ended; any other

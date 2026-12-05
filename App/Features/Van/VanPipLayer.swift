@@ -129,7 +129,11 @@ struct VanPipLayer: View {
             }
             // The far foot lifts up behind his belly (its lift is in his close-up's pixels, twice home's).
             piece("VanHomePipFootFar").offset(y: -length(pose.feet.far.lift * Self.square.unit))
-            piece("VanHomePip")
+            // His far paw: out gripping the ladle or the basket, or hanging at his side (`PipScene.handOut`). The
+            // reaching piece fades in over the resting one, so the paw comes out as he gets back to his spot.
+            let out = scene.handOut
+            if out < 1 { piece("VanHomePipRest") }
+            if out > 0 { piece("VanHomePip").opacity(out) }
             // The near foot tips its toes up about its heel.
             piece("VanHomePipFootNear")
                 .rotationEffect(.radians(-pose.feet.near.tilt), anchor: unit(Self.nearHeel.x, Self.nearHeel.y))

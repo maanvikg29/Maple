@@ -82,7 +82,8 @@ public final class SubjectStore {
     private static func contents(of read: StorageRead<SubjectList>, in storage: JSONStorage<SubjectList>) -> SubjectList? {
         switch read {
         case .value(let saved):
-            if saved.decodedWithLosses { storage.copyAside() }
+            // Repaired at once, so it isn't copied aside again at every launch until something changes.
+            if saved.decodedWithLosses, storage.copyAside() { storage.save(saved) }
             return saved
         case .absent:
             return SubjectList()

@@ -63,7 +63,7 @@ struct VanFilmStage: View {
                 GeometryReader { proxy in
                     let frame = film.frame(at: time, k: Self.k(proxy.size))
                     let count = leaves.before + Int((frame.counter * Double(leaves.after - leaves.before)).rounded())
-                    VanCounter(value: "\(count)", icon: "VanIconBasket", label: "leaves", compact: false)
+                    VanCounter(value: "\(count)", icon: "VanIconBasket", label: "leaves", compact: false, spoken: count == 1 ? "1 leaf" : nil)
                         .contentTransition(.numericText(value: Double(count)))
                         .animation(.snappy, value: count)
                         .opacity(1 - frame.dissolve)

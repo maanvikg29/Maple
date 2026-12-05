@@ -302,20 +302,64 @@ extension Theme {
 
 /// Type styles built on Dynamic Type text styles. SF Rounded for headings and numbers, SF Pro for reading,
 /// New York italic for scientific names only. Sentence case everywhere; no tracked capitals.
+///
+/// With the van (`look`) every style is SF Rounded and heavier, as the van's own words are: semibold to read, bold
+/// for emphasis, heavy for titles and buttons.
 public enum MapleFont {
-    public static let screenTitle = Font.system(.title, design: .rounded, weight: .semibold)
-    public static let leafTitle = Font.system(.title, design: .rounded, weight: .semibold)
-    public static let sectionTitle = Font.system(.title3, design: .rounded, weight: .semibold)
-    public static let headline = Font.system(.headline, design: .rounded, weight: .semibold)
-    public static let buttonLabel = Font.system(.headline, design: .rounded, weight: .semibold)
-    public static let body = Font.system(.body)
-    public static let contextEmphasis = Font.system(.subheadline, design: .rounded, weight: .semibold)
-    public static let callout = Font.system(.subheadline)
-    public static let footnote = Font.system(.footnote)
-    public static let tileName = Font.system(.footnote, design: .rounded, weight: .semibold)
-    public static let tileMeta = Font.system(.caption).monospacedDigit()
+    /// The look the styles are drawn for. The app's root sets it from its theme before anything is drawn; a view
+    /// built before a change keeps its fonts until it is drawn again.
+    public static var look: Theme.Look = .night
+
+    private static var isVan: Bool { look == .van }
+
+    public static var screenTitle: Font {
+        isVan ? .system(.title, design: .rounded, weight: .heavy) : .system(.title, design: .rounded, weight: .semibold)
+    }
+
+    public static var leafTitle: Font {
+        isVan ? .system(.title, design: .rounded, weight: .heavy) : .system(.title, design: .rounded, weight: .semibold)
+    }
+
+    public static var sectionTitle: Font {
+        isVan ? .system(.title3, design: .rounded, weight: .heavy) : .system(.title3, design: .rounded, weight: .semibold)
+    }
+
+    public static var headline: Font {
+        isVan ? .system(.headline, design: .rounded, weight: .bold) : .system(.headline, design: .rounded, weight: .semibold)
+    }
+
+    public static var buttonLabel: Font {
+        isVan ? .system(.headline, design: .rounded, weight: .heavy) : .system(.headline, design: .rounded, weight: .semibold)
+    }
+
+    public static var body: Font {
+        isVan ? .system(.body, design: .rounded, weight: .semibold) : .system(.body)
+    }
+
+    public static var contextEmphasis: Font {
+        isVan ? .system(.subheadline, design: .rounded, weight: .bold) : .system(.subheadline, design: .rounded, weight: .semibold)
+    }
+
+    public static var callout: Font {
+        isVan ? .system(.subheadline, design: .rounded, weight: .semibold) : .system(.subheadline)
+    }
+
+    public static var footnote: Font {
+        isVan ? .system(.footnote, design: .rounded, weight: .semibold) : .system(.footnote)
+    }
+
+    public static var tileName: Font {
+        isVan ? .system(.footnote, design: .rounded, weight: .bold) : .system(.footnote, design: .rounded, weight: .semibold)
+    }
+
+    public static var tileMeta: Font {
+        (isVan ? Font.system(.caption, design: .rounded, weight: .semibold) : .system(.caption)).monospacedDigit()
+    }
+
     /// Minimum size: chips and the "≈" mark only.
-    public static let micro = Font.system(.caption2, design: .rounded, weight: .medium)
+    public static var micro: Font {
+        isVan ? .system(.caption2, design: .rounded, weight: .bold) : .system(.caption2, design: .rounded, weight: .medium)
+    }
 
     /// New York italic, for scientific names and species notes.
     public static func scientific(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
@@ -324,12 +368,12 @@ public enum MapleFont {
 
     /// Large numerals. Pass a size from `@ScaledMetric` so they follow Dynamic Type.
     public static func numeral(size: CGFloat) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded).monospacedDigit()
+        .system(size: size, weight: isVan ? .heavy : .semibold, design: .rounded).monospacedDigit()
     }
 
-    /// Units next to a hero numeral ("h", "m"): half size, medium weight.
+    /// Units next to a hero numeral ("h", "m"): half size, medium weight (bold with the van).
     public static func numeralUnit(size: CGFloat) -> Font {
-        .system(size: size, weight: .medium, design: .rounded)
+        .system(size: size, weight: isVan ? .bold : .medium, design: .rounded)
     }
 }
 

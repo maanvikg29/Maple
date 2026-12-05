@@ -211,7 +211,7 @@ public struct ReminderPlan: Sendable, Equatable {
         let kind = ReminderKind.sessionEnd
         let title = session.isEvening ? EveningSession.notificationTitle
             : session.isPlainTimer ? ReminderCopy.timerDoneTitle : ReminderCopy.sessionDoneTitle
-        let body = session.isEvening ? EveningSession.notificationBody
+        let body = session.isEvening ? EveningSession.notificationBody(locksApps: !session.isPlainTimer)
             : ReminderCopy.sessionEndBody(presetName: session.presetName, minutes: session.plannedMinutes,
                                           isPlainTimer: session.isPlainTimer)
         return ReminderRequest(

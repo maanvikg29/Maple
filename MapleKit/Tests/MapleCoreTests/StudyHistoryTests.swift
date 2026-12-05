@@ -319,10 +319,13 @@ struct HistoryPageTests {
         let early = try #require(page.groups.first?.rows.last)
         #expect(early.title == "Study")
         #expect(!early.ranToEnd)
+        // The half ring says it to the eye; the words say it to everyone.
+        #expect(early.note == "Ended early")
+        #expect(early.spoken == "Study, 08:00, 20 minutes focused. Ended early")
         let plain = try #require(page.groups[1].rows.first)
         #expect(plain.title == "Quick")
-        #expect(plain.note == "Not counted")
-        #expect(plain.spoken == "Quick, 18:00, 25 minutes focused. Not counted")
+        #expect(plain.note == "No time saved")
+        #expect(plain.spoken == "Quick, 18:00, 25 minutes focused. No time saved")
     }
 
     @Test("Choosing a subject filters the sessions, never the totals")
@@ -337,6 +340,14 @@ struct HistoryPageTests {
         #expect(biology.numeral == "2h 30m")
         #expect(biology.subjects.map(\.isSelected) == [true, false, false])
         #expect(page(fixture, subjects: list, filter: HistoryPage.SubjectKey.none).groups.flatMap(\.rows).map(\.id) == [none])
+    }
+
+    @Test("While the first session runs, History says it will appear when it ends")
+    func firstSessionRunning() {
+        let period = HistoryPeriod(.week, containing: today, calendar: monday)
+        let running = HistoryPage(sessions: [], period: period, today: today, subjects: SubjectList(), intentions: [:],
+                                  filter: nil, isRunning: true, calendar: monday, locale: enGB)
+        #expect(running.emptyLine == "Your session will appear here when it ends.")
     }
 
     @Test("Empty states say what is empty")
@@ -409,7 +420,7 @@ struct SessionDetailTests {
         let model = try detail(script)
         #expect(model.title == "Study")
         #expect(model.segments.map(\.kind) == [.open])
-        #expect(model.totalsLine == "Focused 25m · Not counted")
+        #expect(model.totalsLine == "Focused 25m · No time saved")
         #expect(model.reasons == ["Plain timer"])
         #expect(model.timelineSpoken == "Apps not locked 25 minutes.")
     }

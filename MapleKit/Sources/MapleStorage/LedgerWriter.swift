@@ -47,7 +47,8 @@ public final class LedgerWriter: Sendable {
     public func write(_ kind: FocusEventKind, session: UUID, id: String? = nil) throws -> FocusEvent {
         try lastSeq.withLock { known in
             guard let deviceID = device.id else { throw DeviceUnknown() }
-            guard let seq = known ?? store.lastSeq(of: writer) else { throw SequenceUnknown() }
+            // A damaged file's number at the very top has no next one: nothing is written rather than overflowing.
+            guard let seq = known ?? store.lastSeq(of: writer), seq < Int.max else { throw SequenceUnknown() }
             let event = FocusEvent(
                 id: id ?? UUID().uuidString.lowercased(), kind: kind, sessionID: session, deviceID: deviceID, writer: writer,
                 seq: seq + 1, source: source, stamp: time.stamp()

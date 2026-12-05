@@ -13,7 +13,7 @@ INFOPLIST_FILE = Config/Maple-Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Maple
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
-INFOPLIST_KEY_UIUserInterfaceStyle = Dark
+INFOPLIST_KEY_UIUserInterfaceStyle = Light
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
 // The running session's Live Activity (F1 design §5.11): an Info.plist key, not an entitlement.
 INFOPLIST_KEY_NSSupportsLiveActivities = YES

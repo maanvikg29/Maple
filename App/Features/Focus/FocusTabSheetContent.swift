@@ -107,9 +107,16 @@ private struct PresetEditorHost: View {
 extension Theme {
     /// Segment thumbs and selected chips on a sheet: their `surface2` is the sheet's own fill, so on it they would
     /// vanish. They lift with white instead, as `ScheduleEditor`'s segments do.
+    /// With the van the sheet is its sky (`sheetBackground`), on which the drawn cream plates already show.
     var onSheet: Theme {
+        guard look != .van else { return self }
         var sheet = self
-        sheet.colors.surface2 = look == .van ? .white.opacity(0.6) : .white.opacity(0.12)
+        sheet.colors.surface2 = .white.opacity(0.12)
         return sheet
+    }
+
+    /// A sheet's fill: `surface2`, or with the van its sky, as the van's own sheets are.
+    var sheetBackground: Color {
+        look == .van ? VanPalette.sky : colors.surface2
     }
 }

@@ -24,6 +24,8 @@ struct VanReceiptScreen: View {
     /// "Locked the whole time · 1 break", and its spoken form.
     let breakdown: String?
     let breakdownSpoken: String?
+    /// "12 leaves into the basket" (`VanReceiptLeaves`).
+    let leaves: String
     let reflectionPrompt: String?
     let choices: [ReceiptModel.Choice]
     /// "Add a subject", or the session's subject, top right; nil without the study record.
@@ -48,7 +50,7 @@ struct VanReceiptScreen: View {
                     VStack(spacing: 0) {
                         header
                         Spacer(minLength: 0)
-                        middle
+                        middle(height: proxy.size.height)
                         Spacer(minLength: 0)
                         done
                     }
@@ -63,7 +65,9 @@ struct VanReceiptScreen: View {
         .vanChrome()
     }
 
-    private var middle: some View {
+    /// - Parameter height: The screen's, so the gauge shrinks to keep Done in view on a small phone: the rest of the
+    ///   receipt takes about 420 points at the default text size.
+    private func middle(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             Text(subtitle)
                 .font(.system(.title2, design: .rounded).weight(.heavy))
@@ -81,7 +85,7 @@ struct VanReceiptScreen: View {
             VanReceiptGauge(
                 reading: gauge, level: VanGauge.poured(at: time, reduceMotion: reduceMotion), finish: finish
             )
-            .frame(maxWidth: 300)
+            .frame(maxWidth: min(300, max(180, height - 420)))
             .padding(.horizontal, 24)
             .padding(.top, 14)
             .contentShape(Circle())
@@ -109,6 +113,16 @@ struct VanReceiptScreen: View {
                     .opacity(finish.lineOpacity)
                     .offset(y: finish.lineRise)
             }
+            HStack(spacing: 6) {
+                VanIcon(name: "VanIconBasket", size: 30)
+                Text(leaves)
+                    .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                    .foregroundStyle(VanPalette.outline)
+            }
+            .accessibilityElement(children: .combine)
+            .padding(.top, 10)
+            .opacity(finish.lineOpacity)
+            .offset(y: finish.lineRise)
             if let reflectionPrompt {
                 reflection(reflectionPrompt)
                     .padding(.top, 22)
@@ -149,9 +163,7 @@ struct VanReceiptScreen: View {
                     HStack(spacing: 4) {
                         Text(subject.title)
                             .lineLimit(1)
-                        Image(systemName: "chevron.forward")
-                            .font(.system(.caption, design: .rounded).weight(.heavy))
-                            .accessibilityHidden(true)
+                        VanChevron()
                     }
                     .font(.system(.footnote, design: .rounded).weight(.bold))
                     .foregroundStyle(VanPalette.outline)

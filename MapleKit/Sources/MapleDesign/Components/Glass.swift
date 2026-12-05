@@ -24,22 +24,34 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
     let shape: S
 
     func body(content: Content) -> some View {
-        Group {
-            // The van draws no glass: its plates are solid cream, outlined like the picture's.
-            if reduceTransparency || drawsGlassAsSolid || theme.look == .van {
-                content.background { shape.fill(theme.colors.surface2) }
-            } else {
-                content.glassEffect(.regular.tint(theme.colors.glassTint), in: shape)
+        if theme.look == .van {
+            // The van draws no glass: its plates are solid cream in a hand-drawn outline, like the picture's.
+            content.handDrawn(vanOutline, fill: theme.colors.surface2, ink: theme.colors.hairlineTop, lineWidth: 2.3)
+        } else {
+            Group {
+                if reduceTransparency || drawsGlassAsSolid {
+                    content.background { shape.fill(theme.colors.surface2) }
+                } else {
+                    content.glassEffect(.regular.tint(theme.colors.glassTint), in: shape)
+                }
+            }
+            .overlay {
+                shape.strokeBorder(theme.edgeGradient, lineWidth: theme.elevation.hairlineWidth)
+                    .allowsHitTesting(false)
             }
         }
-        .overlay {
-            shape.strokeBorder(theme.edgeGradient, lineWidth: theme.elevation.hairlineWidth)
-                .allowsHitTesting(false)
-        }
+    }
+
+    /// The drawn outline closest to `shape`: a circle's ellipse, a rounded rectangle's corners, otherwise a capsule.
+    private var vanOutline: HandDrawnShape.Outline {
+        if shape is Circle { return .ellipse }
+        if let rect = shape as? RoundedRectangle { return .roundedRect(radius: rect.cornerSize.width) }
+        return .roundedRect(radius: VanLook.capsule)
     }
 }
 
-/// Secondary actions: a glass capsule with a 15pt SF Rounded semibold label (spec §7.3).
+/// Secondary actions: a glass capsule with a 15pt SF Rounded semibold label (spec §7.3). With the van, a cream plate
+/// in a hand-drawn outline with a heavy label.
 ///
 /// ```swift
 /// Button("Sleep sounds") { … }.buttonStyle(.glassCapsule)
@@ -89,7 +101,7 @@ private struct GlassCapsuleButton: View {
 
     var body: some View {
         configuration.label
-            .font(MapleFont.contextEmphasis)
+            .font(theme.look == .van ? .system(.subheadline, design: .rounded, weight: .heavy) : MapleFont.contextEmphasis)
             .foregroundStyle(isEnabled ? theme.colors.textPrimary : theme.colors.textSecondary)
             // One line, shrinking a little at large sizes; at accessibility sizes the label wraps to a second line
             // and the capsule grows with it, as the moonlight capsule does, so it is never cut off (spec §9).
@@ -117,7 +129,8 @@ extension ButtonStyle where Self == GlassCapsuleStyle {
 }
 
 /// Back, close, share, search, filter, info, plus, minus and play: a 36pt glass circle holding one SF Symbol
-/// at 15pt semibold and 90% opacity, inside a 44pt hit area (spec §7.3).
+/// at 15pt semibold and 90% opacity, inside a 44pt hit area (spec §7.3). With the van, a cream disc in a hand-drawn
+/// outline, the symbol heavy.
 ///
 /// Give the button a title so VoiceOver can name it; only the symbol is drawn:
 ///
@@ -147,9 +160,9 @@ private struct IconCircleButton: View {
     var body: some View {
         configuration.label
             .labelStyle(.iconOnly)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 15, weight: theme.look == .van ? .heavy : .semibold))
             .imageScale(.medium)
-            .foregroundStyle((isEnabled ? theme.colors.textPrimary : theme.colors.textSecondary).opacity(0.9))
+            .foregroundStyle((isEnabled ? theme.colors.textPrimary : theme.colors.textSecondary).opacity(theme.look == .van ? 1 : 0.9))
             .opacity(configuration.isPressed ? 0.55 : 1)
             .frame(width: 36, height: 36)
             .glassSurface(in: Circle())

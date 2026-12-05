@@ -221,7 +221,10 @@ public struct HistoryPage: Sendable, Equatable {
     }
 
     public static let noSubject = "No subject"
-    public static let notCounted = "Not counted"
+    /// Nothing counted as time saved; with the van a finished plain timer still brings leaves home, so not "Not counted".
+    public static let notCounted = "No time saved"
+    /// A session that didn't run to its planned end (End early, Release all apps, the emergency release).
+    public static let endedEarly = "Ended early"
     public static let screenTitle = "History"
     public static let bySubjectTitle = "By subject"
     /// The header link on the Focus tab.
@@ -253,9 +256,10 @@ public struct HistoryPage: Sendable, Equatable {
     ///   - today: The Maple day being lived in.
     ///   - intentions: Each session's intention, from `session-notes.json`.
     ///   - filter: A "By subject" row the member tapped: it filters the session list, never the totals.
+    ///   - isRunning: A session is running; it is listed once it ends.
     public init(
         sessions: [StudySession], period: HistoryPeriod, today: LocalDay, subjects list: SubjectList, intentions: [UUID: String],
-        filter: SubjectKey?, calendar: Calendar, locale: Locale
+        filter: SubjectKey?, isRunning: Bool = false, calendar: Calendar, locale: Locale
     ) {
         let dates = HistoryDates(calendar: calendar, locale: locale)
         let inPeriod = sessions.filter { period.contains($0.day) }
@@ -314,7 +318,10 @@ public struct HistoryPage: Sendable, Equatable {
         groups = grouped.keys.sorted(by: >).map { day in
             let rows = grouped[day, default: []].sorted { ($0.start, $0.id.uuidString) > ($1.start, $1.id.uuidString) }.map { session in
                 let subject = list.name(for: session.subjectID)
-                let note = session.savedSeconds == 0 ? Self.notCounted : nil
+                // An early end is in the words too, not only the half ring: "Ended early · No time saved".
+                let notes = [session.ranToEnd ? nil : Self.endedEarly, session.savedSeconds == 0 ? Self.notCounted : nil]
+                    .compactMap { $0 }
+                let note = notes.isEmpty ? nil : notes.joined(separator: " · ")
                 let intention = intentions[session.id].flatMap { RecentIntentions.normalized($0) }
                 let time = dates.clock(session.start)
                 let length = FocusTimeText.spokenLength(minutes: session.focusedSeconds / 60, locale: locale)
@@ -322,14 +329,14 @@ public struct HistoryPage: Sendable, Equatable {
                 return SessionRow(
                     id: session.id, title: FocusCopy.sessionTitle(presetName: session.presetName, subject: subject, intention: nil),
                     time: time, focused: HomeFormat.duration(minutes: session.focusedSeconds / 60), note: note, intention: intention,
-                    ranToEnd: session.ranToEnd, spoken: ([head] + [note, intention].compactMap { $0 }).joined(separator: ". ")
+                    ranToEnd: session.ranToEnd, spoken: ([head] + notes + [intention].compactMap { $0 }).joined(separator: ". ")
                 )
             }
             return DayGroup(day: day, title: dates.dayTitle(day, today: today), rows: rows)
         }
 
         if sessions.isEmpty {
-            emptyLine = "Your sessions will appear here."
+            emptyLine = isRunning ? "Your session will appear here when it ends." : "Your sessions will appear here."
         } else if inPeriod.isEmpty {
             let which = period.contains(today) ? "this" : "that"
             emptyLine = "No sessions \(which) \(period.span == .week ? "week" : "month")."

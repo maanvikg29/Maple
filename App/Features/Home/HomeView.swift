@@ -73,7 +73,8 @@ struct HomeView: View {
             }
         }
         // Under a full-screen cover (the reveal, the Tree view) the scene and the sky hold their frame.
-        .environment(\.treeScenesPaused, cover != nil)
+        // Paused under a cover, and under Profile's full-height sheet, which hides home too.
+        .environment(\.treeScenesPaused, cover != nil || sheet == .profile)
         .background(theme.colors.background)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(item: $pushedLeaf) { speciesID in
@@ -386,7 +387,7 @@ struct HomeView: View {
     }
 
     #if DEBUG
-    /// `-MapleDemoPresent tree|tree:<id>|saved|streak|leaf:<id>` on the Home tab (docs/debug-launch-arguments.md).
+    /// `-MapleDemoPresent tree|tree:<id>|saved|streak|evening|leaf:<id>` on the Home tab (docs/debug-launch-arguments.md).
     private func applyDemoPresentation() {
         guard !demoApplied else { return }
         demoApplied = true
@@ -402,6 +403,8 @@ struct HomeView: View {
             sheet = .savedToday
         case "streak":
             sheet = .streak
+        case "evening":
+            sheet = .evening
         case let value where value.hasPrefix("leaf:"):
             pushedLeaf = String(value.dropFirst("leaf:".count))
         default:

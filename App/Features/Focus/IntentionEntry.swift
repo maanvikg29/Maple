@@ -49,7 +49,7 @@ struct IntentionEntry: View {
         .environment(\.theme, theme.onSheet)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .presentationDetents([.height(height + theme.spacing.xs)])
-        .presentationBackground(theme.colors.surface2)
+        .presentationBackground(theme.sheetBackground)
         .onAppear { isFocused = true }
         // However the sheet closes: after Return or a chip this is what they saved; after a swipe down or a tap
         // outside it saves the field as Return would.
@@ -98,7 +98,7 @@ struct IntentionEntry: View {
                     text = ""
                 }
                 .labelStyle(.iconOnly)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: theme.look == .van ? .heavy : .semibold))
                 .foregroundStyle(theme.colors.textSecondary)
                 .frame(minWidth: theme.spacing.minimumHitTarget, minHeight: theme.spacing.minimumHitTarget)
                 .contentShape(Rectangle())
@@ -108,12 +108,17 @@ struct IntentionEntry: View {
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? theme.spacing.xs : 0)
         .frame(minHeight: theme.spacing.minimumHitTarget + theme.spacing.xs)
         .background {
-            RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
-                .fill(theme.colors.chipFill)
-                .overlay {
-                    RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
-                        .strokeBorder(theme.colors.divider, lineWidth: 1)
-                }
+            if theme.look == .van {
+                // With the van, the field is drawn: a pale plate in the picture's outline.
+                Color.clear.vanInked(.roundedRect(radius: theme.radius.tile), fill: VanPalette.face, lineWidth: 2.2)
+            } else {
+                RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
+                    .fill(theme.colors.chipFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: theme.radius.tile, style: .continuous)
+                            .strokeBorder(theme.colors.divider, lineWidth: 1)
+                    }
+            }
         }
     }
 

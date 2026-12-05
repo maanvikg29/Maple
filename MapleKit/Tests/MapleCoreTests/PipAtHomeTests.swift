@@ -311,15 +311,49 @@ struct PipAtHomeTests {
         }
         // Standing at home he is never behind the basket's front, and he is his own size.
         #expect(frames.filter { $0.scene.pose.x > 900 }.allSatisfy { !$0.scene.inBasket })
-        // The leap is high and he turns right over in it.
+        // The leap is high, and he stays upright in it: no somersault (the owner, 29 Nov 2026: "remove pip doing rotation").
         #expect(frames.map(\.scene.pose.lift).max()! > 250)
-        #expect(frames.map { abs($0.scene.pose.turn) }.max()! > 3)
+        #expect(frames.map { abs($0.scene.pose.turn) }.max()! < 0.2)
         // Popped up, a leaf sits on his head.
         let up = inside.filter { $0.scene.pose.y < PipHome.basketY + 5 && $0.scene.pose.lift == 0 }
         #expect(!up.isEmpty)
         #expect(up.contains { frame in
             leaves(frame.scene).contains { $0.inFront && abs($0.x - frame.scene.pose.x) < 30 && $0.y < frame.scene.pose.y - 130 }
         })
+    }
+
+    // MARK: His far paw
+
+    @Test("His far paw is out where the picture has him holding the ladle, and down at his side anywhere else")
+    func pawOutAtHisSpot() {
+        #expect(PipScene.rest.handOut == 1)
+        #expect(PipScene(pose: PipIdle.pose(at: 12.3)).handOut == 1)
+        var away = PipHomePose.rest
+        away.x -= 300
+        #expect(PipScene(pose: away).handOut == 0)
+        // Coming back to his spot it comes out over the last few steps, not all at once.
+        var near = PipHomePose.rest
+        near.x -= 12
+        #expect(PipScene(pose: near).handOut > 0 && PipScene(pose: near).handOut < 1)
+    }
+
+    @Test("Holding the ladle or carrying his basket, the paw is out wherever he is")
+    func pawOutHoldingSomething() {
+        var away = PipHomePose.rest
+        away.x -= 300
+        #expect(PipScene(pose: away, ladleTurn: 0.4).handOut == 1)
+        #expect(PipScene(pose: away, basket: .carried(heap: 3, tip: 0)).handOut == 1)
+        let twirling = frames(of: .ladleTwirl).filter { $0.scene.ladleTurn != nil }
+        #expect(!twirling.isEmpty && twirling.allSatisfy { $0.scene.handOut == 1 })
+    }
+
+    @Test("Picked up, his paws hang down, even held over his spot")
+    func pawDownWhenHeld() {
+        let held = PipCarry.held(feetX: PipHome.standX, feetY: PipHome.standY - 60, facesLeft: false, time: 0.5)
+        #expect(held.handOut == 0)
+        var stage = PipStage()
+        stage.hold(at: 0, feetX: 900, feetY: 800, velocityX: 0)
+        #expect(stage.scene(at: 1).handOut == 0)
     }
 
     // MARK: When
@@ -425,5 +459,11 @@ struct PipAtHomeTests {
         stage.play(.dance, at: 5)
         #expect(stage.scene(at: 6, still: true) == .rest)
         #expect(PipStage().scene(at: 6, still: true) == .rest)
+    }
+
+    @Test("Pip's idle swish keeps going after 2032, when the clock passes a billion seconds since 2001")
+    func idleAfterABillionSeconds() {
+        let late = 1.2e9
+        #expect(PipIdle.pose(at: late) != PipIdle.pose(at: late + 0.3))
     }
 }

@@ -49,6 +49,8 @@ struct VanSceneView: View {
             onProfile: onProfile, onStreak: onStreak,
             onSavedToday: onSavedToday
         )
+        // History and the machines cover the whole van: it holds still under them.
+        .transformEnvironment(\.treeScenesPaused) { $0 = $0 || showsHistory || showsMachines }
         .sheet(isPresented: $showsHistory) {
             NavigationStack { HistoryView() }
         }
@@ -66,6 +68,14 @@ struct VanSceneView: View {
             // The van's leaves come from the whole ledger; a second look at the same ledger adds nothing.
             await sessions.loadHistory()
             workshop.collect(from: sessions.history)
+        }
+        // A notification or a link that opens the timer takes the screen: the van's sheets step aside, or they would
+        // stay up over it.
+        .onChange(of: router.focusRequest) { _, request in
+            if request != nil { showsHistory = false; showsMachines = false }
+        }
+        .onChange(of: router.selectedTab) { _, tab in
+            if tab != .home { showsHistory = false; showsMachines = false }
         }
         .onChange(of: sessions.running?.id) { _, _ in
             Task {

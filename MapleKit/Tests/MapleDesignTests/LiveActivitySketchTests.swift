@@ -66,6 +66,20 @@ struct LiveActivitySketchTests {
         #expect(earlier.lockLine == "until 14:52 · Study")
     }
 
+    @Test("The activity is drawn the van's way unless it says the night's, and attributes from an earlier build decode as the van's")
+    func look() throws {
+        #expect(FocusActivityAttributes(sessionID: UUID()).isVan)
+        let night = FocusActivityAttributes(sessionID: UUID(), look: .night)
+        #expect(!night.isVan)
+        let decoded = try JSONDecoder().decode(FocusActivityAttributes.self, from: JSONEncoder().encode(night))
+        #expect(decoded.look == .night)
+        let earlier = try JSONDecoder().decode(FocusActivityAttributes.self, from: Data(
+            #"{"sessionID":"6F1C1D52-2B0B-4C4E-9E3A-6D0B1B0C1D2E","tintRGB":10273700}"#.utf8
+        ))
+        #expect(earlier.look == nil)
+        #expect(earlier.isVan)
+    }
+
     @Test("The Lock Screen tint is the season tint token, for every season")
     @MainActor
     func tints() {

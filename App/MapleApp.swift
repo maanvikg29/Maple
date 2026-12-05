@@ -124,6 +124,8 @@ private struct ThemedRoot: View {
     @Binding var launch: LaunchGate
     /// The moment the season was last read for; nil until the first foreground.
     @State private var seasonDate: Date?
+    /// A van scene drawn at night is showing (`VanNightStatusKey`): the status bar goes light over it.
+    @State private var nightStatus = false
 
     /// The syrup van's warm theme when the van is home, otherwise the night's.
     private var theme: Theme {
@@ -132,14 +134,20 @@ private struct ThemedRoot: View {
     }
 
     var body: some View {
+        let theme = theme
+        // The type styles follow the theme's look (`MapleFont.look`), before anything below is drawn.
+        let _ = MapleFont.look = theme.look
         RootView(firstRun: launch.firstRun)
             .id(launch.generation)
             .reminderUpkeep()
             .focusUpkeep()
             .environment(\.theme, theme)
             .environment(\.season, collection.season(at: seasonDate ?? clock.now()))
-            // The van's screens are light (its picture's sky); the night's are dark.
-            .preferredColorScheme(collection.context.features.syrupVan ? .light : .dark)
+            .onPreferenceChange(VanNightStatusKey.self) { night in
+                Task { @MainActor in nightStatus = night }
+            }
+            // The van's screens are light (its picture's sky), except its evening at night; the night's are dark.
+            .preferredColorScheme(collection.context.features.syrupVan && !nightStatus ? .light : .dark)
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
                 seasonDate = clock.now()

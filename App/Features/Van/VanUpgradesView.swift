@@ -27,21 +27,14 @@ struct VanUpgradesView: View {
                             .modifier(VanPlate())
                             .buttonStyle(.plain)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(model.yieldText)
+                    if workshop.isAvailable {
+                        machines(model)
+                    } else {
+                        // Not zeros that aren't true: the van's file is there but can't be read yet (before the first
+                        // unlock, say); its leaves and machines are kept.
+                        Text("The van can't be read right now. Its leaves and machines are kept.")
                             .font(.system(.headline, design: .rounded).weight(.bold))
-                        HStack(spacing: 6) {
-                            VanIcon(name: "VanIconBasket", size: 26)
-                            Text(model.leavesText)
-                        }
-                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     }
-                    ForEach(model.rows) { row in
-                        card(row)
-                    }
-                    Text("Leaves spent here aren't cooked into syrup.")
-                        .font(.system(.footnote, design: .rounded).weight(.semibold))
-                        .opacity(0.7)
                 }
                 .foregroundStyle(VanPalette.outline)
                 .padding(20)
@@ -49,6 +42,25 @@ struct VanUpgradesView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .sensoryFeedback(.success, trigger: upgraded)
+    }
+
+    @ViewBuilder
+    private func machines(_ model: VanUpgradesModel) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(model.yieldText)
+                .font(.system(.headline, design: .rounded).weight(.bold))
+            HStack(spacing: 6) {
+                VanIcon(name: "VanIconBasket", size: 26)
+                Text(model.leavesText)
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+        }
+        ForEach(model.rows) { row in
+            card(row)
+        }
+        Text("Leaves spent here aren't cooked into syrup.")
+            .font(.system(.footnote, design: .rounded).weight(.semibold))
+            .opacity(0.7)
     }
 
     private func card(_ row: VanUpgradesModel.Row) -> some View {

@@ -71,7 +71,11 @@ public final class JSONStorage<Value: Codable> {
             return .value(try JSONDecoder().decode(Value.self, from: data))
         } catch {
             Self.logger.error("Couldn't decode \(url.lastPathComponent, privacy: .public): \(String(describing: error), privacy: .public)")
-            setAside(url)
+            // Still in place when it can't be moved: treat it as unreadable, so no default is saved over it.
+            guard setAside(url) else {
+                isUnavailable = true
+                return .unavailable
+            }
             return .absent
         }
     }
@@ -113,21 +117,32 @@ public final class JSONStorage<Value: Codable> {
         return url.deletingLastPathComponent().appending(path: name)
     }
 
-    private func setAside(_ url: URL) {
-        try? FileManager.default.moveItem(at: url, to: asideURL(for: url))
+    /// - Returns: Whether the file was moved out of the way.
+    private func setAside(_ url: URL) -> Bool {
+        do {
+            try FileManager.default.moveItem(at: url, to: asideURL(for: url))
+            return true
+        } catch {
+            Self.logger.error("Couldn't set \(url.lastPathComponent, privacy: .public) aside: \(String(describing: error), privacy: .public)")
+            return false
+        }
     }
 
     /// Copies the file as it is now to `<name>.damaged-<time>.<ext>` beside it, leaving the original in place. For a
     /// file that decodes only with losses: the next save replaces it with the repaired value, and this copy keeps
     /// what was there. Does nothing for memory storage or a missing file.
-    public func copyAside() {
-        guard case .file(let url) = location, FileManager.default.fileExists(atPath: url.path) else { return }
+    /// - Returns: Whether a copy was kept, so the caller repairs the original only then.
+    @discardableResult
+    public func copyAside() -> Bool {
+        guard case .file(let url) = location, FileManager.default.fileExists(atPath: url.path) else { return false }
         let copy = asideURL(for: url)
         do {
             try FileManager.default.copyItem(at: url, to: copy)
             Self.logger.notice("Kept a copy of \(url.lastPathComponent, privacy: .public) as \(copy.lastPathComponent, privacy: .public)")
+            return true
         } catch {
             Self.logger.error("Couldn't copy \(url.lastPathComponent, privacy: .public) aside: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 

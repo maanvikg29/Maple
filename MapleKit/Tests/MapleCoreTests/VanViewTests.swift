@@ -83,4 +83,40 @@ struct VanViewTests {
         #expect(VanHomeTarget.at(x: 900, y: 2250) == nil)
         #expect(VanHomeTarget.at(x: .nan, y: 0) == nil)
     }
+
+    @Test("Dragged past the edge and back, the picture moves back at once: no hidden overshoot to undo first")
+    func noDeadZone() {
+        let (w, h) = (400.0, 800.0)
+        let start = VanView(zoom: 2, x: 0, y: 0)
+        // 500 points to the right: the picture stops where its edge meets the screen's, 200 points over.
+        let far = VanView.following(start, magnification: 1, aroundX: 200, y: 400, movedX: 500, y: 0, width: w, height: h)
+        #expect(far.view.shown(width: w, height: h).x == 200)
+        // Ten points back: it follows the finger straight away.
+        let back = VanView.following(far.base, magnification: 1, aroundX: 200, y: 400, movedX: 490, y: 0, width: w, height: h)
+        #expect(back.view.shown(width: w, height: h).x == 190)
+    }
+
+    @Test("Pinched smaller than the screen and back, the picture zooms in again at once")
+    func noDeadZoneZooming() {
+        let (w, h) = (400.0, 800.0)
+        let small = VanView.following(.fit, magnification: 0.5, aroundX: 200, y: 400, movedX: 0, y: 0, width: w, height: h)
+        #expect(small.view.shown(width: w, height: h).zoom == 1)
+        let bigger = VanView.following(small.base, magnification: 0.75, aroundX: 200, y: 400, movedX: 0, y: 0, width: w, height: h)
+        #expect(bigger.view.shown(width: w, height: h).zoom == 1.5)
+    }
+
+    @Test("Pinching while the fingers wander, the place under them stays under them")
+    func pinchKeepsItsPlace() {
+        let (w, h) = (400.0, 800.0)
+        // Zoomed in already: the fingers' centre moves 30 points right, then they spread a quarter wider.
+        let start = VanView(zoom: 2, x: 0, y: 0)
+        let moved = VanView.following(start, magnification: 1, aroundX: 200, y: 400, movedX: 30, y: 0, width: w, height: h)
+        #expect(moved.view.x == 30)
+        let pinched = VanView.following(moved.base, magnification: 1.25, aroundX: 200, y: 400, movedX: 30, y: 0, width: w, height: h)
+        // The middle of the picture started under the fingers' centre and is still under it, 30 points right of the
+        // screen's middle (zooming about the start instead would carry it 7.5 points further).
+        #expect(pinched.view.zoom == 2.5)
+        #expect(pinched.view.x == 30)
+        #expect(pinched.view.y == 0)
+    }
 }

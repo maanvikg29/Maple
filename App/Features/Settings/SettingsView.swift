@@ -32,8 +32,11 @@ struct SettingsView: View {
         let editor = scheduleEditor
         ProfilePage("Settings") {
             ProfileListGroup {
-                ProfileSettingRow("Hemisphere", detail: Text(hemisphereDetail), stacked: true, controlIsLabelled: false) {
-                    HemispherePicker(selection: $settings.hemisphere)
+                // Nothing the van draws reads the season, so it has no hemisphere to choose.
+                if !collection.context.features.syrupVan {
+                    ProfileSettingRow("Hemisphere", detail: Text(hemisphereDetail), stacked: true, controlIsLabelled: false) {
+                        HemispherePicker(selection: $settings.hemisphere)
+                    }
                 }
                 // "Evenings · 23:00 → 07:00 ›"; the value hides at accessibility sizes (ProfileNavigationRow).
                 Button {

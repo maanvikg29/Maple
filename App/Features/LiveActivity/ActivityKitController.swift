@@ -100,7 +100,9 @@ final class ActivityKitController: LiveActivityController {
             return LeafSketch(outlines: skeleton.outlines, veins: skeleton.veins, stalk: skeleton.stalk, frame: skeleton.frame)
         }
         return FocusActivityAttributes(
-            sessionID: state.sessionID, tintRGB: state.tint?.rgb ?? FocusActivityAttributes.neutralTint, leaf: sketch
+            sessionID: state.sessionID, tintRGB: state.tint?.rgb ?? FocusActivityAttributes.neutralTint, leaf: sketch,
+            // The widget can't see the app's features: it is told which look to draw.
+            look: (collection?.context.features.syrupVan ?? true) ? .van : .night
         )
     }
 
