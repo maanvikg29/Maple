@@ -383,38 +383,6 @@ def home_far_arm(fur):
     return out
 
 
-def home_resting(body):
-    """Home Pip with nothing in his paws: his far arm, which the picture draws reaching out for the ladle, hangs at his
-    side instead, as his near arm does (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon).
-    The rest of him is the picture's own pixels; the arm is drawn in his own fur and line, as in the maple
-    (`session_scene.pip_resting`).
-
-    The reaching arm is a closed patch of fur, so it comes away whole with the line round it that isn't the body's."""
-    lab, arm, fur = home_arm_patch(body)
-    alpha = np.asarray(body)[..., 3]
-    others = (lab > 0) & ~arm & (alpha > 128)
-    gone = arm | (grow(arm, 6) & ~grow(others, 2))
-    out = np.asarray(body).copy()
-    out[gone] = 0
-    # Any scrap of the arm's outline left on its own goes too: Pip is one piece.
-    pieces = label(out[..., 3] > 0)
-    sizes = np.bincount(pieces.ravel())
-    sizes[0] = 0
-    out[pieces != sizes.argmax()] = 0
-    resting = Image.fromarray(out)
-
-    ink = Ink(resting.size)
-    draw_home_far_arm(ink, fur)
-    ink.onto(resting)
-    # Where the new arm meets his shoulder, any see-through gap left inside him becomes fur.
-    r = np.asarray(resting).copy()
-    clear = label(r[..., 3] < 200)
-    edge = set(np.unique(np.concatenate([clear[0], clear[-1], clear[:, 0], clear[:, -1]]))) - {0}
-    holes = (clear > 0) & ~np.isin(clear, list(edge))
-    r[holes] = fur + (255,)
-    return Image.fromarray(r)
-
-
 def behind_pip(van_image, masks):
     """The home picture with Pip, his ladle and his shadow gone, and what was behind them put back."""
     van = np.asarray(van_image).astype(np.float32)
@@ -583,25 +551,6 @@ def behind_pip(van_image, masks):
     patch = Image.fromarray(np.where(replaced[..., None], out, van).clip(0, 255).astype(np.uint8)).convert("RGBA")
     patch.putalpha(as_image(replaced).filter(ImageFilter.GaussianBlur(0.6)))
     return patch.crop(PATCH_BOX)
-
-
-def eyelids(van):
-    """His eyes, closed: each covered in the fur's colour beside it, with one dark curve. Drawn."""
-    x0, y0 = HOME_BOX[0], HOME_BOX[1]
-    size = (HOME_BOX[2] - x0, HOME_BOX[3] - y0)
-    ink = Ink(size)
-    pixels = np.asarray(van).astype(np.int32)
-    for cx, cy in [(1184.5, 1468.2), (1225.4, 1460.3)]:
-        # The pale fur around the eye: the lightest pixels in a ring about it.
-        ring = [pixels[round(cy + 10 * np.sin(t)), round(cx + 9 * np.cos(t))] for t in np.linspace(0, 2 * np.pi, 24, endpoint=False)]
-        ring = [c for c in ring if c.sum() > 430]
-        fur = tuple(int(v) for v in np.median(np.array(ring), axis=0))
-        ink.ellipse(cx - x0, cy - y0, 6.6, 8.2, fur)
-        lid = curve([(cx - 5.6, cy + 0.5), (cx, cy + 4.2), (cx + 5.6, cy + 0.5)])
-        ink.line([(x - x0, y - y0) for x, y in lid], LINE, 2.6)
-    out = Image.new("RGBA", size, (0, 0, 0, 0))
-    ink.onto(out)
-    return out
 
 
 def basket_front(van):
@@ -921,13 +870,10 @@ def main():
 
     masks = home_masks()
     behind = behind_pip(van, masks)
-    pieces = {"VanHomeBehindPip": behind, "VanHomePip": home_piece(van, masks["body"]),
-              "VanHomePipTail": home_piece(van, masks["tail"], masks["tail under"]),
-              "VanHomePipEar": home_piece(van, masks["ear"], masks["ear under"]),
+    pieces = {"VanHomeBehindPip": behind,
               "VanHomePipFootNear": home_piece(van, masks["near"]), "VanHomePipFootFar": home_piece(van, masks["far"]),
-              "VanHomeLadle": home_piece(van, masks["ladle"]), "VanHomePipLids": eyelids(van),
+              "VanHomeLadle": home_piece(van, masks["ladle"]),
               "VanHomeBasketFront": basket_front(van)}
-    pieces["VanHomePipRest"] = home_resting(pieces["VanHomePip"])
     pieces.update(props())
     for name, piece in pieces.items():
         imageset(name, name.lower() + ".png", piece)
@@ -948,15 +894,11 @@ def main():
             leaf.save(out / f"leaf-{i}.png")
         for name, piece in pieces.items():
             piece.save(out / f"{name}.png")
-        # Home with Pip gone, and home with his pieces laid back: the second must be the picture itself.
+        # Home with Pip gone.
         empty = van.convert("RGBA")
         empty.alpha_composite(behind, PATCH_BOX[:2])
         view = (1000, 1350, 1360, 1740)
         empty.crop(view).resize((1080, 1170), Image.LANCZOS).convert("RGB").save(out / "home-empty.png")
-        whole = empty.copy()
-        for name in ("VanHomePipTail", "VanHomePipEar", "VanHomePipFootFar", "VanHomePip", "VanHomePipFootNear", "VanHomeLadle"):
-            whole.alpha_composite(pieces[name], HOME_BOX[:2])
-        whole.crop(view).resize((1080, 1170), Image.LANCZOS).convert("RGB").save(out / "home-whole.png")
         # In the maple: his body and feet laid back together must be him.
         together = tree_pip["body"].copy()
         together.alpha_composite(tree_pip["far"])
@@ -976,8 +918,6 @@ def main():
         alive.save(out / "home-gaps.png")
         for name, (piece, box) in ambience.items():
             piece.save(out / f"{name}.png")
-        apart = np.abs(np.asarray(whole.convert("RGB")).astype(int) - np.asarray(van).astype(int)).max(axis=2)
-        print("home put back together: differs by more than 12 at", int((apart > 12).sum()), "pixels, most", int(apart.max()))
     print("leaves", [leaf.size for leaf in leaves])
     # Pip's layers that bend, at both sizes, checked (`pip_rig.py`). Last, so each replaces any old piece of its name.
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

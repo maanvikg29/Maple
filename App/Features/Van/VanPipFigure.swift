@@ -6,6 +6,8 @@ import SwiftUI
 enum PipSquare {
     static let width = 610.0
     static let height = 580.0
+    /// Its top-left in the close-up (`PIP_BOX`'s corner).
+    static let corner = CGPoint(x: 190, y: 135)
     /// The near foot's heel, which its toes tip up about (the close-up's (428, 693)).
     static let nearHeel = UnitPoint(x: 238.0 / 610, y: 558.0 / 580)
     /// Where his paw holds the basket's handle (`GRIP` in `session_scene.py`): it hangs and tips from here.
@@ -67,6 +69,89 @@ struct VanPipBasket: View {
         drawing.translateBy(x: x * unit, y: y * unit)
         drawing.rotate(by: turn)
         drawing.draw(image, in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+    }
+}
+
+/// Pip at home, in his home layers (`VanHomePip…`): his close-up's square at half its size (`HOME_BOX` in the art
+/// script), drawn at `unit` points to one of the close-up's pixels, and bent by his body (`VanPipBent`). Back to front:
+/// his tail, his far ear, his basket if he carries it, his far foot, his body, his far arm (hanging at his side, or out
+/// gripping by `handOut`), his near foot, his near arm, his head with his face drawn into it, and his near ear. His feet
+/// step as they did (`PipFeet`), unbent. Standing at rest, the layers lie exactly where the picture has him. Facing
+/// right, as drawn; whoever places him mirrors, squashes and moves him.
+struct VanHomePipFigure: View {
+    let feet: PipFeet.Pair
+    /// His small wicker basket in his paw: the leaves heaped in it, and how far it tips (radians) about his grip.
+    let basket: (heap: Int, tip: Double)?
+    /// How he bends, his face and where he looks.
+    let pose: PipBody
+    /// Points to one of the close-up's pixels (half a pixel of home's picture).
+    let unit: Double
+    /// How far his far paw is out gripping (1) rather than hanging at his side (0): `PipScene.handOut`.
+    let handOut: Double
+
+    init(feet: PipFeet.Pair, basket: (heap: Int, tip: Double)?, body: PipBody, unit: Double, handOut: Double) {
+        self.feet = feet
+        self.basket = basket
+        pose = body
+        self.unit = unit
+        self.handOut = handOut
+    }
+
+    /// The square his home layers were cut to: the whole close-up.
+    static let side = 880.0
+    /// The near foot's heel, which its toes tip up about.
+    private static let nearHeel = UnitPoint(x: 428.0 / 880, y: 693.0 / 880)
+
+    var body: some View {
+        let bent = shown
+        ZStack {
+            layer("VanHomePipTail", .tail, bent)
+            layer("VanHomePipEarFar", .farEar, bent)
+            if let basket {
+                // From his paw, as he holds it in the maple: it hangs, tips forward from where he grips it, and goes
+                // where his paw goes.
+                let paw = VanPipPaw.shift(of: VanPipPaw.grip, bent)
+                VanPipBasket(heap: basket.heap, unit: unit)
+                    .rotationEffect(.radians(basket.tip), anchor: PipSquare.grip)
+                    .offset(
+                        x: (PipSquare.corner.x + PipSquare.width / 2 - Self.side / 2 + paw.width) * unit,
+                        y: (PipSquare.corner.y + PipSquare.height / 2 - Self.side / 2 + paw.height) * unit
+                    )
+            }
+            // The far foot lifts up behind his belly.
+            picture("VanHomePipFootFar").offset(y: -feet.far.lift * unit)
+            layer("VanHomePipBody", .none, bent)
+            // His far paw: out gripping the ladle or the basket, or hanging at his side. The reaching arm fades in over
+            // the resting one, so the paw comes out as he gets back to his spot.
+            if handOut < 1 { layer("VanHomePipArmFar", .farArmRest, bent) }
+            if handOut > 0 { layer("VanHomePipArmFarOut", .farArm, bent).opacity(handOut) }
+            // The near foot tips its toes up about its heel.
+            picture("VanHomePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: Self.nearHeel)
+            layer("VanHomePipArmNear", .nearArm, bent)
+            VanPipBent(.none, body: bent, unit: unit, corner: .zero) {
+                ZStack(alignment: .topLeading) {
+                    picture("VanHomePipHead")
+                    VanPipFace(prefix: "VanHomePipFace", mix: bent.face, gaze: bent.gaze, unit: unit, corner: .zero)
+                }
+            }
+            layer("VanHomePipEarNear", .nearEar, bent)
+        }
+        .frame(width: Self.side * unit, height: Self.side * unit)
+    }
+
+    /// His body as it is drawn: inside his limits.
+    private var shown: PipBody { pose.clamped() }
+
+    private func picture(_ name: String) -> some View {
+        Image(name)
+            .resizable()
+            .frame(width: Self.side * unit, height: Self.side * unit)
+    }
+
+    private func layer(_ name: String, _ limb: PipLimb, _ bent: PipBody) -> some View {
+        VanPipBent(limb, body: bent, unit: unit, corner: .zero) {
+            picture(name)
+        }
     }
 }
 
