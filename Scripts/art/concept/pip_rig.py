@@ -8,7 +8,11 @@ edge too, so nothing of it stays behind when they move apart. His feet keep the 
 
 Every layer is made at two sizes: for home, in the home picture's own pixels (`HOME_BOX`, half the close-up's size);
 for the maple, in the close-up's own pixels (`PIP_BOX`). Laid back together at rest, in the order the app draws them,
-they are him (`check_at_rest`).
+they are him (`check_at_rest`). Under what can move off it, each layer is painted on in his own fur (`fill_regions`),
+so nothing shows through when he bends.
+
+The bend itself is here too, as the shader does it (`forward`, `source`), with the checks that stop the build: no fold,
+no tear, no crack at his limits. The bend's numbers are written out for MapleCore and the shader (`write_generated`).
 """
 
 import functools
@@ -238,14 +242,177 @@ def home_size():
     return Size(van.crop(art.HOME_BOX), whole, fixed, (0, 0, 880, 880), 0.5, masks["homePip"])
 
 
+# ---------- fills (spec §3.3): his own fur, painted under what can move off it ----------
+
+# His tail's top outline beside his ear, measured where it shows (x 370-397: y 174.5 -> 191.5), carried on as it curves
+# down behind his head; and how far his tail carries on behind his head and body.
+TAIL_EDGE = [(382, 179.5), (391, 184.5), (400, 189.5), (410, 195.5), (420, 203), (430, 212), (439, 224), (446, 240),
+             (451, 260), (454, 284), (456, 310)]
+TAIL_BEHIND = [(456, 330), (440, 420), (420, 520), (400, 610), (290, 610), (290, 172)]
+# His head's outline carried on under his near ear.
+HEAD_UNDER_EAR = [(397, 262), (410, 236), (432, 219), (452, 211), (464, 209.5)]
+# His neck's sides carried up under his head.
+NECK_SIDES = [[(388, 386), (389, 360), (394, 332)], [(570, 398), (577, 372), (580, 346)]]
+# His body's side, carried on along the line his far arm shares with it (measured: the middle of that line).
+FAR_ARM_SIDE = [(572, 396), (573, 400), (576, 410), (579.5, 420), (583.5, 430), (586.5, 440), (590.5, 450), (594.5, 461),
+                (596.5, 468)]
+# The width of each carried line, close-up px.
+CARRIED = {"tail": 9, "neck": 9, "head": 9, "farArm": 6.5}
+# Fills go only where he is solid as one piece, so they never show at rest.
+FILL_INSIDE = 0.98
+# Every layer is painted on for this many of its own pixels under the layers in front of it, along where they meet,
+# so nothing shows through between them however the GPU samples them.
+BACKING = 2
+# How far his lines' colour bleeds into the fur round them, close-up px: fills learn only from fur past it.
+LINE_BLEED = 5
+
+
+def box_blur(values, r):
+    """Each value the mean of the (2r + 1)² square round it (edges carried on)."""
+    for axis in (0, 1):
+        pad = [(r + 1, r) if i == axis else (0, 0) for i in range(values.ndim)]
+        c = np.cumsum(np.pad(values, pad, mode="edge"), axis=axis)
+        n = c.shape[axis]
+        values = (np.take(c, range(2 * r + 1, n), axis=axis) - np.take(c, range(0, n - 2 * r - 1), axis=axis)) / (2 * r + 1)
+    return values
+
+
+def grown(mask, r):
+    """The mask grown by `r` pixels each way, over a square as `art.grow` does, quick for any `r`."""
+    return box_blur(mask.astype(np.float64), r) > 0
+
+
+def fill_regions():
+    """Where each layer is painted on under the layers in front of it, in the close-up (spec §3.3): {layer: [(region,
+    lines, pale)]}, where `lines` are the lines carried through it ((points, width)) and `pale`, if not None, is the
+    part painted in his belly's pale fur instead of the layer's own."""
+    masks = layer_masks()
+    yy, xx = np.mgrid[0:880, 0:880]
+    head, body, near_ear = masks["head"], masks["body"], masks["nearEar"]
+    near_arm, far_arm, far_ear = masks["nearArm"], masks["farArm"], masks["farEar"]
+    # His neck under his head, between his neck's sides carried up.
+    left = 388 + (386 - yy) * (6 / 54)
+    right = 570 + (398 - yy) * (10 / 52)
+    neck = head & (yy > 330) & (xx > left) & (xx < right)
+    # Under his near arm: his body, with his belly's pale patch carried on under his paw.
+    src = np.asarray(Image.open(art.CONCEPTS / "pip-from-van.jpg").convert("RGB")).astype(np.int32)
+    luma = (src[..., 0] * 299 + src[..., 1] * 587 + src[..., 2] * 114) // 1000
+    belly_seen = (luma > 175) & (yy > 420) & (yy < 600) & (xx > 440) & (xx < 600) & masks["pip"]
+    belly = ~grown(~grown(belly_seen, 22), 22)
+    # Under his far arm: his body's side carried on along the line the arm shares with it, and the fur at its armpit.
+    side = art.polygon([(560, 386), (576, 386)] + [(x + 2.5, y) for x, y in FAR_ARM_SIDE[1:]] + [(560, 468)])
+    # Behind his head, near ear and body: his tail carried on, up to its top outline.
+    tail_shape = art.polygon(art.curve(TAIL_EDGE, 8) + TAIL_BEHIND)
+    # Under his near ear: his head, up to its outline carried on.
+    head_shape = art.polygon(art.curve(HEAD_UNDER_EAR, 8) + [(464, 300), (397, 300)])
+    return {
+        "body": [(neck, [(points, CARRIED["neck"]) for points in NECK_SIDES], None),
+                 (near_arm, [], belly),
+                 (far_arm & side, [(art.curve(FAR_ARM_SIDE, 6), CARRIED["farArm"])], None)],
+        "tail": [((head | near_ear | body) & tail_shape, [(art.curve(TAIL_EDGE, 8), CARRIED["tail"])], None)],
+        "head": [(near_ear & head_shape, [(art.curve(HEAD_UNDER_EAR, 8), CARRIED["head"])], None)],
+        "farEar": [(head & grown(far_ear, 22), [], None)],
+    }
+
+
+def continued(rgb, known, region, scale):
+    """`region` painted by spreading the colours of `known` into it, nearest first (radii in close-up px × `scale`)."""
+    out = rgb.copy()
+    done = known.copy()
+    acc = rgb * known[..., None]
+    for radius in (2, 3, 5, 8, 12, 18, 27, 40):
+        r = max(1, round(radius * scale))
+        num, den = acc.copy(), known.astype(np.float64)
+        for _ in range(3):
+            num, den = box_blur(num, r), box_blur(den, r)
+        ok = region & ~done & (den > 0.02)
+        out[ok] = num[ok] / den[ok][..., None]
+        done |= ok
+    # Anything still out of reach takes the colours' middle.
+    out[region & ~done] = np.median(rgb[known], axis=0)
+    return out
+
+
+def settled(rgb, known, region, rounds):
+    """`region` evened out against `known` round it, so it meets it without a seam: each round every pixel of it takes
+    the mean of its four neighbours in `known` or `region` (others don't count)."""
+    ys, xs = np.nonzero(region)
+    if not len(xs):
+        return rgb
+    y0, y1, x0, x1 = ys.min() - 1, ys.max() + 2, xs.min() - 1, xs.max() + 2
+    pad = ((1, 1), (1, 1))
+    window = (slice(max(y0, 0), y1), slice(max(x0, 0), x1))
+    values = np.pad(rgb[window], pad + ((0, 0),))
+    todo = np.pad(region[window], pad)
+    counts = np.pad((known | region)[window], pad).astype(np.float64)
+    for _ in range(rounds):
+        total = np.zeros_like(values)
+        weight = np.zeros(counts.shape)
+        for shift in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            total += np.roll(values * counts[..., None], shift, (0, 1))
+            weight += np.roll(counts, shift, (0, 1))
+        values[todo] = total[todo] / np.maximum(weight[todo], 1e-9)[..., None]
+    out = rgb.copy()
+    out[window] = values[1:-1, 1:-1]
+    return out
+
+
 @functools.lru_cache(maxsize=2)
 def layer_images(size):
-    """Every cut layer at `size`, as RGBA images: his own pixels, each under the exact share of him it owns."""
-    rgb = size.picture.clip(0, 255).round().astype(np.uint8)
+    """Every cut layer at `size`, as RGBA images: his own pixels under each layer's exact alpha, and its fills, solid,
+    under the layers in front of it (`fill_regions` and a strip `BACKING` pixels wide along where they meet), with
+    their carried lines."""
+    regions = fill_regions()
+    luma = (size.picture[..., 0] * 299 + size.picture[..., 1] * 587 + size.picture[..., 2] * 114) / 1000
+    inside = size.whole >= FILL_INSIDE
+    # Fills are carried in from fur clear of his lines, whose colour bleeds a few pixels into the fur round them.
+    clear = ~grown(luma < 72, max(1, round(LINE_BLEED * size.scale)))
     out = {}
     for name in CUT:
-        alpha = exact_alpha(size.own[name].astype(np.float64), size.whole, size.fixed)
-        out[name] = Image.fromarray(np.dstack([rgb, np.round(alpha * 255).astype(np.uint8)]), "RGBA")
+        own = size.own[name]
+        front = np.zeros(size.shape, bool)
+        for other in ORDER[ORDER.index(name) + 1:]:
+            if other in CUT:
+                front |= size.own[other]
+        rgb = size.picture.copy()
+        solid = np.zeros(size.shape, bool)
+        # Only his plain fur close by is carried in: pale stripes and patches further off would lighten it.
+        fur = own & inside & (luma > 90) & (luma < 150) & clear
+        # Its own pixels a fill is evened out against: everything clear of its lines.
+        edge = own & (luma > 104) & clear
+        rounds = round(300 * size.scale)
+        paint = []
+        for region, lines, pale in regions.get(name, []):
+            here = (size.small(region) >= 0.5) & front & inside
+            parts = [here]
+            if pale is not None:
+                patch = here & (size.small(pale) >= 0.5)
+                rgb[patch] = np.median(size.picture[(size.small(pale) >= 0.5) & own & (luma > 175)], axis=0)
+                parts = [here & ~patch, patch]
+            for part in parts:
+                if part is parts[0]:
+                    near = fur & grown(part, max(1, round(30 * size.scale)))
+                    rgb = np.where(part[..., None], continued(rgb, near, part, size.scale), rgb)
+                rgb = settled(rgb, edge, part, rounds)
+                solid |= part
+            paint.append((here, lines))
+        strip = grown(own | solid, BACKING) & front & inside & ~solid
+        if strip.any():
+            near = fur & grown(strip, max(1, round(30 * size.scale)))
+            rgb = np.where(strip[..., None], continued(rgb, near, strip, size.scale), rgb)
+            solid |= strip
+        for here, lines in paint:
+            for points, width in lines:
+                ink = art.Ink((size.shape[1], size.shape[0]))
+                ink.line(size.at(points), art.LINE, width * size.scale)
+                drawn = Image.new("RGBA", (size.shape[1], size.shape[0]), (0, 0, 0, 0))
+                ink.onto(drawn)
+                line = np.asarray(drawn).astype(np.float64)
+                cover = line[..., 3:] / 255 * here[..., None]
+                rgb = rgb * (1 - cover) + line[..., :3] * cover
+        alpha = np.where(solid, 1.0, exact_alpha(own.astype(np.float64), size.whole, size.fixed))
+        out[name] = Image.fromarray(np.dstack([rgb.clip(0, 255).round().astype(np.uint8),
+                                               np.round(alpha * 255).astype(np.uint8)]), "RGBA")
     return out
 
 
@@ -305,17 +472,501 @@ def check_at_rest(layers, size):
     return [f"{where}: at rest his layers differ from him by more than 12 at {off} pixels"] if off else []
 
 
+# ---------- the bend (spec §3.1, as amended by the plan's rulings): what the shader and `PipBend` do ----------
+
+# Measured on the close-up, in its pixels. These numbers are written out for MapleCore and the shader (`write_generated`).
+NECK = (482.0, 398.0)
+WAIST = (480.0, 600.0)
+# Where his head meets his body, left to right; his head is inside it closed by two points at `SEAM_TOP`.
+SEAM = [(250.0, 360.0), (330.0, 372.0), (388.0, 383.0), (413.0, 388.0), (430.0, 396.0), (450.0, 401.0), (475.0, 404.0),
+        (500.0, 405.0), (520.0, 404.0), (538.0, 401.0), (560.0, 391.0), (580.0, 374.0), (598.0, 352.0), (606.0, 335.0),
+        (660.0, 290.0)]
+SEAM_TOP = -1000.0
+HEAD_BAND_MIN = 56.0
+HEAD_BAND_PER_DISTANCE = 0.6
+HEAD_BAND_BELOW = 0.32
+CHEST_LOW = 640.0
+CHEST_HIGH = 470.0
+# Each limb: its root, the axis it points along from there, and where along that its turn starts and ends.
+LIMBS = {"tail": ((314.0, 588.0), (0.1597, -0.9872), -20.0, 320.0),
+         "farEar": ((530.8, 218.0), (0.3575, -0.9339), -4.0, 34.0),
+         "nearEar": ((430.0, 244.5), (-0.4871, -0.8734), -4.0, 34.0),
+         "nearArm": ((417.5, 461.0), (0.6247, 0.7809), -10.0, 70.0),
+         "farArm": ((573.0, 400.0), (0.9284, 0.3716), -6.0, 60.0),
+         "farArmRest": ((581.0, 386.0), (0.041, 0.999), -6.0, 60.0)}
+SOURCE_STEPS = 12
+# `PipLimb`, in the order of its raw values.
+PIP_LIMB = ["none", "tail", "farEar", "nearEar", "nearArm", "farArm", "farArmRest"]
+# Which limb bends each layer, and which of his body's angles turns it (both far arms turn with `farArm`).
+LAYER_LIMB = {"tail": "tail", "farEar": "farEar", "footFar": "none", "body": "none", "farArmRest": "farArmRest",
+              "farArm": "farArm", "footNear": "none", "nearArm": "nearArm", "head": "none", "nearEar": "nearEar"}
+LIMB_ANGLE = {"none": None, "tail": "tail", "farEar": "farEar", "nearEar": "nearEar", "nearArm": "nearArm",
+              "farArm": "farArm", "farArmRest": "farArm"}
+# His limits, degrees (spec §2.1).
+LIMITS = {"chest": 4.0, "head": 9.0, "nearEar": 14.0, "farEar": 14.0, "nearArm": 25.0, "farArm": 25.0, "tail": 10.0}
+# The limit poses the GPU check compares (plan, "Limit poses"): name, then the angles set, degrees.
+LIMIT_POSES = [("rest", {}), ("head-9", {"head": -9.0}), ("head+9", {"head": 9.0}),
+               ("chest-4-head-9", {"chest": -4.0, "head": -9.0}), ("chest+4-head+9", {"chest": 4.0, "head": 9.0}),
+               ("ears-14", {"nearEar": -14.0, "farEar": -14.0}), ("ears+14", {"nearEar": 14.0, "farEar": 14.0}),
+               ("limbs-", {"nearArm": -25.0, "farArm": -25.0, "tail": -10.0}),
+               ("limbs+", {"nearArm": 25.0, "farArm": 25.0, "tail": 10.0})]
+
+
+def smootherstep(edge0, edge1, v):
+    """0 at `edge0`, 1 at `edge1` (either way round), smooth with no crease: 6s⁵ − 15s⁴ + 10s³."""
+    s = np.clip((v - edge0) / (edge1 - edge0), 0, 1)
+    return s * s * s * (s * (s * 6 - 15) + 10)
+
+
+def turned(x, y, about, angle):
+    """Points turned clockwise as drawn (y down) by `angle` radians about `about`."""
+    c, s = np.cos(angle), np.sin(angle)
+    dx, dy = x - about[0], y - about[1]
+    return about[0] + c * dx - s * dy, about[1] + s * dx + c * dy
+
+
+def above_seam(x, y):
+    """Whether each point is on his head's side of the seam: inside the seam closed by two points at `SEAM_TOP`
+    (even-odd rule, edges in order)."""
+    polygon = SEAM + [(SEAM[-1][0], SEAM_TOP), (SEAM[0][0], SEAM_TOP)]
+    inside = np.zeros(np.shape(x), bool)
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+        if y0 == y1:
+            continue
+        crosses = (y0 > y) != (y1 > y)
+        inside ^= crosses & (x < x0 + (y - y0) * (x1 - x0) / (y1 - y0))
+    return inside
+
+
+def seam_distance(x, y):
+    """How far each point is from the seam's nearest segment: positive on his head's side, negative on his body's."""
+    best = np.full(np.shape(x), np.inf)
+    for (x0, y0), (x1, y1) in zip(SEAM, SEAM[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        t = np.clip(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+        best = np.minimum(best, np.hypot(x - (x0 + t * dx), y - (y0 + t * dy)))
+    return np.where(above_seam(x, y), best, -best)
+
+
+def forward(x, y, chest, head, limb, angle):
+    """Where the bend draws each point of a layer (close-up px). Angles are radians, clockwise as drawn; `limb` is a
+    `PIP_LIMB` name and `angle` its own turn. First the layer's limb turns about its root, faded in along its axis;
+    then, weighted at the point as drawn, his chest turns about his waist and his head about his neck (the tail never
+    takes his head's turn), the two blended linearly."""
+    x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+    lx, ly = x, y
+    if limb != "none":
+        root, axis, start, end = LIMBS[limb]
+        weight = smootherstep(start, end, (x - root[0]) * axis[0] + (y - root[1]) * axis[1])
+        tx, ty = turned(x, y, root, angle)
+        lx, ly = x + weight * (tx - x), y + weight * (ty - y)
+    chest_weight = smootherstep(CHEST_LOW, CHEST_HIGH, y)
+    if limb == "tail":
+        head_weight = np.zeros_like(x)
+    else:
+        band = np.maximum(HEAD_BAND_MIN, HEAD_BAND_PER_DISTANCE * np.hypot(x - NECK[0], y - NECK[1]))
+        head_weight = smootherstep(-HEAD_BAND_BELOW * band, (1 - HEAD_BAND_BELOW) * band, seam_distance(x, y))
+    cx, cy = turned(lx, ly, WAIST, chest)
+    hx, hy = turned(*turned(lx, ly, NECK, head), WAIST, chest)
+    bx, by = (1 - head_weight) * cx + head_weight * hx, (1 - head_weight) * cy + head_weight * hy
+    return (1 - chest_weight) * lx + chest_weight * bx, (1 - chest_weight) * ly + chest_weight * by
+
+
+def source(qx, qy, chest, head, limb, angle, steps=SOURCE_STEPS):
+    """Where in the layer each drawn point comes from: `steps` fixed-point steps, p ← q − (forward(p) − p)."""
+    qx, qy = np.asarray(qx, np.float64), np.asarray(qy, np.float64)
+    px, py = qx.copy(), qy.copy()
+    for _ in range(steps):
+        fx, fy = forward(px, py, chest, head, limb, angle)
+        px, py = qx - (fx - px), qy - (fy - py)
+    return px, py
+
+
+def stretch(x, y, chest, head, limb, angle, h=0.5):
+    """How much the bend stretches the picture at each point: the Jacobian determinant of `forward`, by central
+    differences (1 is unchanged; 0 or less folds it)."""
+    ax, ay = forward(x + h, y, chest, head, limb, angle)
+    bx, by = forward(x - h, y, chest, head, limb, angle)
+    cx, cy = forward(x, y + h, chest, head, limb, angle)
+    dx, dy = forward(x, y - h, chest, head, limb, angle)
+    return ((ax - bx) * (cy - dy) - (cx - dx) * (ay - by)) / (4 * h * h)
+
+
+# ---------- the checks: they stop the build ----------
+
+# The least stretch allowed anywhere on him at his limits (the plan's ruling 7), and how far the source the shader
+# finds may miss, close-up px.
+LEAST_STRETCH = 0.4
+INVERSE_MISS = 0.1
+# The farthest the bend may move any point of him along either axis, close-up px: the shader's `maxSampleOffset`
+# (Task 11) is this × `unit`.
+REACH_MOST = 110.0
+
+
+def close_up(image, size):
+    """Where a layer image at `size` has anything (alpha above 0), as a mask in the close-up."""
+    solid = np.asarray(image.getchannel("A")) > 0
+    out = np.zeros((880, 880), bool)
+    if size.scale == 1.0:
+        x0, y0, x1, y1 = size.box
+        out[y0:y1, x0:x1] = solid
+    else:
+        out[:] = np.kron(solid, np.ones((2, 2), bool))
+    return out
+
+
+def drawn_masks(layer_sets):
+    """Where each layer has anything at either size, as close-up masks: {layer: mask}. `layer_sets` is a list of
+    (size, layers)."""
+    out = {}
+    for size, layers in layer_sets:
+        for name, image in layers.items():
+            mask = close_up(image, size)
+            out[name] = out[name] | mask if name in out else mask
+    return out
+
+
+def limits_of(limb):
+    """The turns, degrees, a layer's own limb is checked at."""
+    if limb == "none":
+        return (0.0,)
+    reach = LIMITS[LIMB_ANGLE[limb]]
+    return (-reach, 0.0, reach)
+
+
+def check_bend(drawn):
+    """Fold, inverse and reach checks on every layer's drawn pixels (`drawn`: layer to close-up mask), at every limit
+    of his chest, head and its own limb: the stretch never falls below `LEAST_STRETCH`, the source the shader finds for
+    each point bends back to it within `INVERSE_MISS`, and no point moves farther than `REACH_MOST` along either axis.
+    Returns the failures, and prints the worst of each layer."""
+    failures = []
+    farthest = (0.0, None)
+    for layer, mask in drawn.items():
+        limb = LAYER_LIMB[layer]
+        ys, xs = np.nonzero(mask)
+        x, y = xs + 0.5, ys + 0.5
+        least, most = (np.inf, None), (0.0, None)
+        for chest in (-4.0, 0.0, 4.0):
+            for head in (-9.0, 0.0, 9.0):
+                for turn in limits_of(limb):
+                    args = (np.radians(chest), np.radians(head), limb, np.radians(turn))
+                    det = stretch(x, y, *args)
+                    qx, qy = forward(x, y, *args)
+                    px, py = source(qx, qy, *args)
+                    miss = np.hypot(px - x, py - y)
+                    move = np.maximum(np.abs(qx - x), np.abs(qy - y))
+                    if det.min() < least[0]:
+                        least = (float(det.min()), (chest, head, turn, float(x[det.argmin()]), float(y[det.argmin()])))
+                    if miss.max() > most[0]:
+                        most = (float(miss.max()), (chest, head, turn))
+                    if move.max() > farthest[0]:
+                        farthest = (float(move.max()), (layer, chest, head, turn))
+        print(f"bend {layer:10s} least stretch {least[0]:.3f} at {least[1]}  worst inverse {most[0]:.3f} px at {most[1]}")
+        if least[0] < LEAST_STRETCH:
+            failures.append(f"{layer} folds: stretch {least[0]:.3f} at {least[1]}")
+        if most[0] > INVERSE_MISS:
+            failures.append(f"{layer} inverse misses by {most[0]:.3f} px at {most[1]}")
+    print(f"bend: the farthest any point moves along an axis is {farthest[0]:.1f} px, {farthest[1]}")
+    if farthest[0] > REACH_MOST:
+        failures.append(f"the bend moves a point {farthest[0]:.1f} px ({farthest[1]}), past {REACH_MOST}")
+    return failures
+
+
+def holes_filled(mask):
+    """The mask with every hole in it filled: whatever can't reach its edge (4-connected)."""
+    h, w = mask.shape
+    padded = Image.new("L", (w + 2, h + 2), 0)
+    padded.paste(art.as_image(mask), (1, 1))
+    ImageDraw.floodfill(padded, (0, 0), 128)
+    return np.asarray(padded)[1:-1, 1:-1] != 128
+
+
+class Bender:
+    """Draws his layers bent, as the shader does: for each drawn point its source in the layer (`source`), sampled
+    bilinearly. `drawn` gives each layer's drawn pixels in the close-up. The sources are worked out for one pose at a
+    time, over the box its layers reach in that pose, and kept until the pose changes."""
+
+    def __init__(self, drawn):
+        self.points = {}
+        for limb in PIP_LIMB:
+            mask = np.zeros((880, 880), bool)
+            for layer, m in drawn.items():
+                if LAYER_LIMB[layer] == limb:
+                    mask |= m
+            ys, xs = np.nonzero(mask)
+            self.points[limb] = (xs + 0.5, ys + 0.5)
+        self.pose = None
+        self.sources = {}
+        self.pixels = {}
+
+    def sources_for(self, limb, pose):
+        """The box (x0, y0, x1, y1) a limb's layers reach in `pose`, and the source of each pixel centre in it."""
+        if pose != self.pose:
+            self.pose, self.sources = dict(pose), {}
+        if limb not in self.sources:
+            angle = pose.get(LIMB_ANGLE[limb], 0.0) if limb != "none" else 0.0
+            args = (np.radians(pose.get("chest", 0.0)), np.radians(pose.get("head", 0.0)), limb, np.radians(angle))
+            fx, fy = forward(*self.points[limb], *args)
+            box = (max(0, int(fx.min()) - 2), max(0, int(fy.min()) - 2), min(880, int(fx.max()) + 3),
+                   min(880, int(fy.max()) + 3))
+            qy, qx = np.mgrid[box[1]:box[3], box[0]:box[2]].astype(np.float64) + 0.5
+            self.sources[limb] = (box, *source(qx, qy, *args))
+        return self.sources[limb]
+
+    def layer(self, image, size, limb, pose, rgb=False):
+        """The layer drawn bent in `pose`: its box, and its premultiplied alpha there (RGBA if `rgb`)."""
+        box, px, py = self.sources_for(limb, pose)
+        key = (id(image), rgb)
+        if key not in self.pixels:
+            pixels = np.asarray(image).astype(np.float64) / 255
+            pixels[..., :3] *= pixels[..., 3:]
+            self.pixels[key] = (image, pixels if rgb else pixels[..., 3:])
+        pixels = self.pixels[key][1]
+        h, w = pixels.shape[:2]
+        # In the image's own pixels, whose centres are at half steps.
+        u = (px - size.box[0]) * size.scale - 0.5
+        v = (py - size.box[1]) * size.scale - 0.5
+        i0, j0 = np.floor(u).astype(int), np.floor(v).astype(int)
+        fu, fv = (u - i0)[..., None], (v - j0)[..., None]
+
+        def at(i, j):
+            ok = (i >= 0) & (i < w) & (j >= 0) & (j < h)
+            return pixels[np.clip(j, 0, h - 1), np.clip(i, 0, w - 1)] * ok[..., None]
+
+        return box, ((at(i0, j0) * (1 - fu) + at(i0 + 1, j0) * fu) * (1 - fv)
+                     + (at(i0, j0 + 1) * (1 - fu) + at(i0 + 1, j0 + 1) * fu) * fv)
+
+    def picture(self, layers, size, pose, hand_out, region, rgb=False):
+        """All his layers bent in `pose`, back to front over `region` of the close-up (premultiplied alpha, or RGBA if
+        `rgb`), with his far arm reaching out (`hand_out`) or hanging at his side."""
+        x0, y0, x1, y1 = region
+        out = np.zeros((y1 - y0, x1 - x0, 4 if rgb else 1))
+        for name, image in layers.items():
+            if name == ("farArmRest" if hand_out else "farArm"):
+                continue
+            (lx0, ly0, lx1, ly1), drawn = self.layer(image, size, LAYER_LIMB[name], pose, rgb)
+            ax0, ay0, ax1, ay1 = max(x0, lx0), max(y0, ly0), min(x1, lx1), min(y1, ly1)
+            if ax0 >= ax1 or ay0 >= ay1:
+                continue
+            part = drawn[ay0 - ly0:ay1 - ly0, ax0 - lx0:ax1 - lx0]
+            below = out[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0]
+            out[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0] = part + below * (1 - part[..., -1:])
+        return out
+
+
+# How far in from the open air a see-through pixel counts as a crack, close-up px.
+CRACK_MARGIN = 6
+# The part of the close-up the crack check looks at: all of him, bent to any limit.
+CRACK_REGION = (100, 60, 780, 760)
+
+
+def cracks(alpha, margin=CRACK_MARGIN):
+    """See-through pixels in him: anything below 0.98 inside his outline (holes filled) and more than `margin` px from
+    the open air round him, so his own soft edge, and the soft tip of a gap opening between two parts that move
+    apart, don't count."""
+    inside = holes_filled(alpha >= 0.5)
+    return art.shrink(inside, margin) & (alpha < 0.98)
+
+
+def crack_poses():
+    """The poses the crack check bends him to: the limit poses, each part alone at both its limits, every part at once
+    at both, and his chest and head at every combination with every limb at one end and then the other."""
+    poses = [pose for _, pose in LIMIT_POSES]
+    for part, reach in LIMITS.items():
+        poses += [{part: reach}, {part: -reach}]
+    limbs = [part for part in LIMITS if part not in ("chest", "head")]
+    for sign in (1, -1):
+        for chest in (-4.0, 0.0, 4.0):
+            for head in (-9.0, 0.0, 9.0):
+                pose = {part: sign * LIMITS[part] for part in limbs}
+                pose.update(chest=chest, head=head)
+                poses.append(pose)
+    return poses
+
+
+def check_cracks(bender, layer_sets, poses):
+    """Crack check: in every pose, at each size in `layer_sets` ((size, layers)), his far arm reaching and then
+    hanging, no see-through pixel in him (`cracks`). His feet are left out: they are the pieces they have always been,
+    and the bend moves them with his body. Returns the failures."""
+    failures = []
+    for pose in poses:
+        for size, layers in layer_sets:
+            bent = {name: image for name, image in layers.items() if name not in ("footNear", "footFar")}
+            for hand_out in (True, False):
+                alpha = bender.picture(bent, size, pose, hand_out, CRACK_REGION)[..., 0]
+                bad = cracks(alpha)
+                if bad.any():
+                    ys, xs = np.nonzero(bad)
+                    where = "maple" if size.scale == 1.0 else "home"
+                    failures.append(f"{where} {pose} {'reaching' if hand_out else 'hanging'}: {int(bad.sum())} see-through "
+                                    f"px, first at ({xs[0] + CRACK_REGION[0]}, {ys[0] + CRACK_REGION[1]})")
+    print(f"cracks: {len(poses)} poses at {len(layer_sets)} sizes, {len(failures)} with a see-through pixel")
+    return failures
+
+
+# ---------- the generated files ----------
+
+GENERATED = "// Generated by Scripts/art/concept/pip_rig.py; do not edit."
+GEOMETRY_SWIFT = art.ROOT / "MapleKit/Sources/MapleCore/Van/PipBendGeometry.swift"
+GEOMETRY_METAL = art.ROOT / "App/Features/Van/PipBendGeometry.h"
+SAMPLES_SWIFT = art.ROOT / "MapleKit/Tests/MapleCoreTests/PipBendSamples.swift"
+# How many points `PipBendSamples` takes in each layer, about.
+SAMPLES_PER_LIMB = 300
+
+
+def number(value):
+    """A number as the generated files write it: the shortest that reads back as the same float (482.0, 0.1597)."""
+    return repr(float(value))
+
+
+def geometry_swift():
+    """`PipBendGeometry.swift`: the bend's numbers for MapleCore."""
+    def point(p):
+        return f"PipBendPoint({number(p[0])}, {number(p[1])})"
+
+    lines = [GENERATED, "",
+             "/// Pip's bend, measured on his close-up (`pip-from-van.jpg`), in its pixels (spec "
+             "`2026-11-30-pip-alive-design.md` §3.5).",
+             "public enum PipBendGeometry {",
+             f"    public static let neck = {point(NECK)}",
+             f"    public static let waist = {point(WAIST)}",
+             "    /// Where his head meets his body, left to right. His head is inside the seam closed by two points at "
+             "`seamTop`.",
+             "    public static let seam: [PipBendPoint] = ["]
+    for i in range(0, len(SEAM), 4):
+        lines.append("        " + ", ".join(point(p) for p in SEAM[i:i + 4]) + ",")
+    lines += ["    ]",
+              f"    public static let seamTop = {number(SEAM_TOP)}",
+              "    /// The head's blend band: the larger of `headBandMin` and `headBandPerDistance` × the distance from the "
+              "neck, with",
+              "    /// `headBandBelow` of it below the seam.",
+              f"    public static let headBandMin = {number(HEAD_BAND_MIN)}",
+              f"    public static let headBandPerDistance = {number(HEAD_BAND_PER_DISTANCE)}",
+              f"    public static let headBandBelow = {number(HEAD_BAND_BELOW)}",
+              "    /// The chest's weight: 0 at `chestLow`, 1 at `chestHigh` and above.",
+              f"    public static let chestLow = {number(CHEST_LOW)}",
+              f"    public static let chestHigh = {number(CHEST_HIGH)}"]
+    for name in PIP_LIMB[1:]:
+        root, axis, start, end = LIMBS[name]
+        lines.append(f"    public static let {name} = PipLimbGeometry(root: {point(root)}, axis: {point(axis)}, "
+                     f"start: {number(start)}, end: {number(end)})")
+    lines += ["    /// Fixed-point steps that find where a drawn point comes from.",
+              f"    public static let sourceSteps = {SOURCE_STEPS}",
+              "}"]
+    return "\n".join(lines) + "\n"
+
+
+def geometry_metal():
+    """`PipBendGeometry.h`: the same numbers as Metal constants. The limb arrays are indexed by `PipLimb.rawValue`;
+    index 0, his body and head, has no limb and is all zeros."""
+    def f(value):
+        return number(value) + "f"
+
+    def f2(p):
+        return f"float2({f(p[0])}, {f(p[1])})"
+
+    def array(kind, name, items):
+        rows = [f"constant {kind} {name}[{len(items)}] = {{"]
+        for i in range(0, len(items), 4):
+            rows.append("    " + ", ".join(items[i:i + 4]) + ",")
+        return rows + ["};"]
+
+    limbs = [((0.0, 0.0), (0.0, 0.0), 0.0, 0.0)] + [LIMBS[name] for name in PIP_LIMB[1:]]
+    lines = [GENERATED,
+             "// Pip's bend, measured on his close-up (`pip-from-van.jpg`), in its pixels: the numbers of "
+             "`PipBendGeometry.swift`.",
+             "",
+             "#pragma once",
+             "",
+             f"constant float2 PIP_NECK = {f2(NECK)};",
+             f"constant float2 PIP_WAIST = {f2(WAIST)};",
+             f"constant int PIP_SEAM_COUNT = {len(SEAM)};"]
+    lines += array("float2", "PIP_SEAM", [f2(p) for p in SEAM])
+    lines += [f"constant float PIP_SEAM_TOP = {f(SEAM_TOP)};",
+              f"constant float PIP_HEAD_BAND_MIN = {f(HEAD_BAND_MIN)};",
+              f"constant float PIP_HEAD_BAND_PER_DISTANCE = {f(HEAD_BAND_PER_DISTANCE)};",
+              f"constant float PIP_HEAD_BAND_BELOW = {f(HEAD_BAND_BELOW)};",
+              f"constant float PIP_CHEST_LOW = {f(CHEST_LOW)};",
+              f"constant float PIP_CHEST_HIGH = {f(CHEST_HIGH)};",
+              "// The limbs, indexed by `PipLimb.rawValue`: none (unused), tail, farEar, nearEar, nearArm, farArm, farArmRest."]
+    lines += array("float2", "PIP_LIMB_ROOT", [f2(limb[0]) for limb in limbs])
+    lines += array("float2", "PIP_LIMB_AXIS", [f2(limb[1]) for limb in limbs])
+    lines += array("float", "PIP_LIMB_START", [f(limb[2]) for limb in limbs])
+    lines += array("float", "PIP_LIMB_END", [f(limb[3]) for limb in limbs])
+    lines.append(f"constant int PIP_SOURCE_STEPS = {SOURCE_STEPS};")
+    return "\n".join(lines) + "\n"
+
+
+def bend_samples_swift(drawn):
+    """`PipBendSamples.swift`: for each `PipLimb`, about `SAMPLES_PER_LIMB` pixel centres inside its layers (`drawn`,
+    both sizes' pixels, fills and all), on a regular grid. `.none` is his body and head."""
+    lines = [GENERATED, "",
+             "@testable import MapleCore",
+             "",
+             "/// Points inside each of Pip's layers, on a regular grid, in his close-up's pixels: where `PipBendTests` "
+             "checks",
+             "/// the bend. `.none` is his body and head.",
+             "enum PipBendSamples {",
+             "    static let points: [PipLimb: [PipBendPoint]] = ["]
+    for limb in PIP_LIMB:
+        layers = ["body", "head"] if limb == "none" else [layer for layer, of in LAYER_LIMB.items() if of == limb]
+        mask = np.zeros((880, 880), bool)
+        for layer in layers:
+            mask |= drawn[layer]
+        step = max(1, round(float(np.sqrt(mask.sum() / SAMPLES_PER_LIMB))))
+        half = step // 2
+        ys, xs = np.nonzero(mask[half::step, half::step])
+        values = []
+        for x, y in zip(xs * step + half + 0.5, ys * step + half + 0.5):
+            values += [number(x), number(y)]
+        lines.append(f"        PipLimb.{limb}: pairs([")
+        for i in range(0, len(values), 16):
+            lines.append("            " + ", ".join(values[i:i + 16]) + ",")
+        lines.append("        ]),")
+    lines += ["    ]",
+              "",
+              "    private static func pairs(_ values: [Double]) -> [PipBendPoint] {",
+              "        stride(from: 0, to: values.count, by: 2).map { PipBendPoint(values[$0], values[$0 + 1]) }",
+              "    }",
+              "}"]
+    return "\n".join(lines) + "\n"
+
+
+def write_generated(drawn):
+    """Writes the bend's geometry for MapleCore and the shader, and the points the Swift tests check it at."""
+    GEOMETRY_SWIFT.write_text(geometry_swift(), encoding="utf-8")
+    GEOMETRY_METAL.write_text(geometry_metal(), encoding="utf-8")
+    SAMPLES_SWIFT.write_text(bend_samples_swift(drawn), encoding="utf-8")
+
+
+def render_limit_poses(bender, layers, size, folder):
+    """Each limit pose (`LIMIT_POSES`), as `pose-<index>-<name>.png` in `folder`: home's layers bent by the Python bend,
+    his far arm reaching out, his feet planted, no face overlays, on white. Each is the close-up's whole 880 × 880
+    square at 1.2 px per close-up px (1056 × 1056 px; close-up point (x, y) at (1.2x, 1.2y)), the scale of the DEBUG
+    bench that draws the same poses through the shader (Task 13)."""
+    for index, (name, pose) in enumerate(LIMIT_POSES):
+        out = bender.picture(layers, size, pose, True, (0, 0, 880, 880), rgb=True)
+        rgb = out[..., :3] + (1 - out[..., 3:])
+        image = Image.fromarray((rgb.clip(0, 1) * 255).round().astype(np.uint8))
+        image.resize((1056, 1056), Image.LANCZOS).save(folder / f"pose-{index}-{name}.png")
+
+
 # ---------- the build ----------
 
 def build(preview=None):
-    """Makes his layers at both sizes and checks that, at rest, they are him; if not, stops the build before writing
-    anything. Then writes the layers' imagesets. With `preview` (a folder), also saves there each size laid back
-    together at rest, both ways his far arm can be."""
+    """Makes his layers at both sizes and checks them (at rest, folds, the inverse, reach and cracks); if a check
+    fails, stops the build before writing anything. Then writes the layers' imagesets and the generated files. With
+    `preview` (a folder), also saves there each size laid back together at rest, both ways his far arm can be, and the
+    limit poses (`render_limit_poses`)."""
     sizes = [(tree_size(), "VanTreePip"), (home_size(), "VanHomePip")]
     layer_sets = [(size, every_layer(size)) for size, _ in sizes]
     failures = []
     for size, layers in layer_sets:
         failures += check_at_rest(layers, size)
+    drawn = drawn_masks(layer_sets)
+    failures += check_bend(drawn)
+    bender = Bender(drawn)
+    failures += check_cracks(bender, layer_sets, crack_poses())
     if failures:
         raise SystemExit("Pip's layers failed their checks:\n  " + "\n  ".join(failures))
     for (size, prefix), (_, layers) in zip(sizes, layer_sets):
@@ -323,8 +974,10 @@ def build(preview=None):
             # His feet are written as they have been, by `build_concept_art.main`.
             if name not in ("footNear", "footFar"):
                 art.imageset(prefix + NAMES[name], f"{(prefix + NAMES[name]).lower()}.png", layers[name])
+    write_generated(drawn)
     if preview is not None:
         for size, layers in layer_sets:
             where = "maple" if size.scale == 1.0 else "home"
             for hand_out, how in ((True, "reaching"), (False, "resting")):
                 Image.fromarray(stacked(layers, size, hand_out).astype(np.uint8)).save(preview / f"pip-layers-{where}-{how}.png")
+        render_limit_poses(bender, layer_sets[1][1], layer_sets[1][0], preview)
