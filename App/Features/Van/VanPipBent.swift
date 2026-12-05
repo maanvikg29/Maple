@@ -10,40 +10,103 @@ import SwiftUI
 /// drawn at `unit` points to a pixel. A layer that can bend out past its square's edge (the tail, in the maple's
 /// square) is given `reach` pixels of room on every side, so it is never cut off; the room takes no space in a layout.
 /// At rest the shader is off, and the layer is drawn exactly as it is.
+///
+/// Bent, the layer is drawn offscreen first and the shader samples that drawing. So that a bent layer stays as crisp
+/// as one at rest, which is drawn straight from its picture, the offscreen drawing holds a little more than the
+/// picture's own detail: it is made larger by `supersampling`, bent, and shrunk back. `detail` is the layer's
+/// picture's pixels to one of the close-up's: 1 for the maple's layers, ½ for home's.
 struct VanPipBent<Layer: View>: View {
     private let bend: PipBend
     private let unit: Double
     private let corner: CGPoint
     private let reach: Double
+    private let detail: Double
     private let layer: Layer
+    @Environment(\.displayScale) private var displayScale
 
-    init(_ limb: PipLimb, body: PipBody, unit: Double, corner: CGPoint, reach: Double = 0, @ViewBuilder layer: () -> Layer) {
+    init(
+        _ limb: PipLimb, body: PipBody, unit: Double, corner: CGPoint, reach: Double = 0, detail: Double = 1,
+        @ViewBuilder layer: () -> Layer
+    ) {
         bend = PipBend(body: body, limb: limb)
         self.unit = unit
         self.corner = corner
         self.reach = reach
+        self.detail = detail
         self.layer = layer()
     }
 
+    /// The offscreen drawing's pixels to the picture's. The shader samples it between pixels, which softens it a
+    /// little; at the picture's own detail a bent tail kept 94% of its edges' contrast, at 1.5 times it 96%, at 2
+    /// times 99% (home, iPhone 17).
+    static var oversampling: Double { 1.5 }
+
+    /// The most a layer's offscreen drawing is made larger, so a tiny layout can't ask for a huge one.
+    static var mostSupersampling: Double { 3 }
+
+    /// How much larger the offscreen drawing is than the layer on the screen: `oversampling` times the picture's
+    /// pixels to the screen's pixels it covers, never below 1 and at most `mostSupersampling`.
+    static func supersampling(unit: Double, detail: Double, displayScale: Double) -> Double {
+        let onScreen = unit * displayScale
+        guard onScreen > 0, detail > 0, onScreen.isFinite, detail.isFinite else { return 1 }
+        return min(mostSupersampling, max(1, oversampling * detail / onScreen))
+    }
+
     var body: some View {
+        // At rest the effect is left out rather than disabled: a disabled distortion effect still draws the layer
+        // offscreen first, which softens it whenever he is squashed or stretched. Neither copy cross-fades into the
+        // other when a bend leaves or comes back to rest.
+        if bend.chest != 0 || bend.head != 0 || bend.limbAngle != 0 {
+            bent.transition(.identity)
+        } else {
+            layer.transition(.identity)
+        }
+    }
+
+    private var bent: some View {
+        let k = Self.supersampling(unit: unit, detail: detail, displayScale: displayScale)
         let room = reach * unit
         // The farthest any point is drawn from where it comes from, in close-up pixels: the tail's tip, with his chest
         // leant 4° and the tail swung 10°, moves 104 (measured over his tail).
-        let farthest = 110 * unit
+        let farthest = 110 * unit * k
         let shader = ShaderLibrary.pipBend(
-            .float(unit), .float2(Double(corner.x) - reach, Double(corner.y) - reach),
+            .float(unit * k), .float2(Double(corner.x) - reach, Double(corner.y) - reach),
             .float(bend.chest), .float(bend.head), .float(Double(bend.limb.rawValue)), .float(bend.limbAngle)
         )
-        // At rest the effect is left out rather than disabled: a disabled distortion effect still draws the layer
-        // offscreen first, which softens it whenever he is squashed or stretched.
-        if bend.chest != 0 || bend.head != 0 || bend.limbAngle != 0 {
-            layer
-                .padding(room)
-                .distortionEffect(shader, maxSampleOffset: CGSize(width: farthest, height: farthest))
-                .padding(-room)
-        } else {
-            layer
+        return VanPipResized(by: 1 / k) {
+            VanPipResized(by: k) {
+                layer
+                    .padding(room)
+                    .scaleEffect(k, anchor: .topLeading)
+            }
+            .distortionEffect(shader, maxSampleOffset: CGSize(width: farthest, height: farthest))
+            .scaleEffect(1 / k, anchor: .topLeading)
         }
+        .padding(-room)
+    }
+}
+
+/// Lays its one view out at its own size, from the top-left, and takes `factor` times that space: with a
+/// `scaleEffect` of the same factor from the top-left, the view is drawn larger or smaller and fills it exactly.
+private struct VanPipResized: Layout {
+    let factor: Double
+
+    init(by factor: Double) {
+        self.factor = factor
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let inner = ProposedViewSize(width: proposal.width.map { $0 / factor }, height: proposal.height.map { $0 / factor })
+        let size = view.sizeThatFits(inner)
+        return CGSize(width: size.width * factor, height: size.height * factor)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width / factor, height: bounds.height / factor)
+        )
     }
 }
 

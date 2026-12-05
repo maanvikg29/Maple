@@ -61,7 +61,7 @@ struct VanPipFace: View {
 
     private func stack(_ overlays: [Overlay]) -> some View {
         ZStack {
-            ForEach(overlays, id: \.self) { overlay in
+            ForEach(overlays, id: \.name) { overlay in
                 picture(overlay)
             }
         }

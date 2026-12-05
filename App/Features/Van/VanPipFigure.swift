@@ -99,6 +99,8 @@ struct VanHomePipFigure: View {
 
     /// The square his home layers were cut to: the whole close-up.
     static let side = 880.0
+    /// His home layers' pixels to one of the close-up's: they were cut at half its size (440 × 440).
+    private static let detail = 0.5
     /// The near foot's heel, which its toes tip up about.
     private static let nearHeel = UnitPoint(x: 428.0 / 880, y: 693.0 / 880)
 
@@ -128,7 +130,7 @@ struct VanHomePipFigure: View {
             // The near foot tips its toes up about its heel.
             picture("VanHomePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: Self.nearHeel)
             layer("VanHomePipArmNear", .nearArm, bent)
-            VanPipBent(.none, body: bent, unit: unit, corner: .zero) {
+            VanPipBent(.none, body: bent, unit: unit, corner: .zero, detail: Self.detail) {
                 ZStack(alignment: .topLeading) {
                     picture("VanHomePipHead")
                     VanPipFace(prefix: "VanHomePipFace", mix: bent.face, gaze: bent.gaze, unit: unit, corner: .zero)
@@ -149,7 +151,7 @@ struct VanHomePipFigure: View {
     }
 
     private func layer(_ name: String, _ limb: PipLimb, _ bent: PipBody) -> some View {
-        VanPipBent(limb, body: bent, unit: unit, corner: .zero) {
+        VanPipBent(limb, body: bent, unit: unit, corner: .zero, detail: Self.detail) {
             picture(name)
         }
     }
