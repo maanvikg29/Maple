@@ -15,6 +15,10 @@ import MapleServices
 ///
 /// Every word is `HistoryPage`'s. The whole ledger is read as the page opens, and again when a session ends
 /// (`FocusSessionStore.loadHistory()`); nothing is drawn under the header until it has been read.
+///
+/// With the van it is drawn the van's way (the owner, 29 Nov 2026: "this part still hints of the old maple"): the sky,
+/// the Van button back, a drawn Week / Month toggle, bars that fill with syrup, cream cards round the rows, and a gold
+/// "Start a session" that opens the clock (`VanHistoryParts`). What it shows and does doesn't change.
 struct HistoryView: View {
     @Environment(\.theme) private var theme
     @Environment(\.season) private var season
@@ -25,6 +29,7 @@ struct HistoryView: View {
     @Environment(FocusSessionStore.self) private var sessions
     @Environment(SessionNotesStore.self) private var notes
     @Environment(SubjectStore.self) private var subjects
+    @Environment(AppRouter.self) private var router
 
     @State private var span: HistoryPeriod.Span = .week
     /// Periods back from the one being lived in: 0, -1, -2…
@@ -58,8 +63,15 @@ struct HistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { FocusSky().ignoresSafeArea() }
+        .background {
+            if isVan {
+                VanPalette.sky.ignoresSafeArea()
+            } else {
+                FocusSky().ignoresSafeArea()
+            }
+        }
         .background(theme.colors.background)
+        .modifier(VanChromeIf(isVan: isVan))
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(item: $detail) { SessionDetailSheet(sessionID: $0.id) }
         // The whole ledger: as the page opens, and again once a session ends or starts.
@@ -83,16 +95,32 @@ struct HistoryView: View {
         }
     }
 
+    // MARK: Look
+
+    /// Drawn the van's way.
+    private var isVan: Bool { collection.context.features.syrupVan }
+    private var primary: Color { isVan ? VanPalette.outline : theme.colors.textPrimary }
+    private var secondary: Color { isVan ? VanPalette.outline.opacity(0.72) : theme.colors.textSecondary }
+
+    /// The van's heavy rounded type in place of `old`.
+    private func font(_ old: Font, van style: Font.TextStyle, _ weight: Font.Weight = .heavy) -> Font {
+        isVan ? .system(style, design: .rounded).weight(weight) : old
+    }
+
     // MARK: Header
 
     private var topBar: some View {
         HStack(spacing: theme.spacing.sm) {
-            Button("Back", systemImage: "chevron.left") { dismiss() }
-                .buttonStyle(.iconCircle)
+            if isVan {
+                VanBackButton(title: "Van") { dismiss() }
+            } else {
+                Button("Back", systemImage: "chevron.left") { dismiss() }
+                    .buttonStyle(.iconCircle)
+            }
             Text(HistoryPage.screenTitle)
-                .font(MapleFont.screenTitle)
-                .tracking(-0.3)
-                .foregroundStyle(theme.colors.textPrimary)
+                .font(font(MapleFont.screenTitle, van: .title2))
+                .tracking(isVan ? 0 : -0.3)
+                .foregroundStyle(primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }
@@ -106,8 +134,14 @@ struct HistoryView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    SegmentedCapsule(selection: $span, options: HistoryPeriod.Span.allCases, size: .regular, fillsWidth: true) {
-                        $0 == .week ? "Week" : "Month"
+                    if isVan {
+                        VanSegmentToggle(selection: $span, options: HistoryPeriod.Span.allCases) {
+                            $0 == .week ? "Week" : "Month"
+                        }
+                    } else {
+                        SegmentedCapsule(selection: $span, options: HistoryPeriod.Span.allCases, size: .regular, fillsWidth: true) {
+                            $0 == .week ? "Week" : "Month"
+                        }
                     }
                     stepper(page)
                         .padding(.top, theme.spacing.md)
@@ -154,37 +188,62 @@ struct HistoryView: View {
         HStack(spacing: theme.spacing.xs) {
             stepButton("Earlier", systemImage: "chevron.left", enabled: page.canGoBack) { shift -= 1 }
             Text(page.title)
-                .font(MapleFont.headline)
-                .foregroundStyle(theme.colors.textPrimary)
+                .font(font(MapleFont.headline, van: .headline))
+                .foregroundStyle(primary)
                 .frame(maxWidth: .infinity)
                 .contentTransition(.opacity)
             stepButton("Later", systemImage: "chevron.right", enabled: page.canGoForward) { shift = min(0, shift + 1) }
         }
     }
 
+    @ViewBuilder
     private func stepButton(_ title: String, systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: systemImage, action: action)
-            .labelStyle(.iconOnly)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(enabled ? theme.colors.textPrimary : theme.colors.textTertiary)
-            .frame(width: theme.spacing.minimumHitTarget, height: theme.spacing.minimumHitTarget)
-            .contentShape(Rectangle())
+        if isVan {
+            // A small drawn disc, pale when there is nowhere further to go.
+            Button(action: action) {
+                Image(systemName: systemImage)
+                    .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                    .foregroundStyle(VanPalette.outline.opacity(enabled ? 1 : 0.3))
+                    .frame(width: 36, height: 36)
+                    .vanInked(.ellipse, fill: VanPalette.cream.opacity(enabled ? 1 : 0.55), lineWidth: enabled ? 2.2 : 1.6)
+                    .frame(width: theme.spacing.minimumHitTarget, height: theme.spacing.minimumHitTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(VanPressStyle())
+            .accessibilityLabel(title)
             .disabled(!enabled)
+        } else {
+            Button(title, systemImage: systemImage, action: action)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(enabled ? theme.colors.textPrimary : theme.colors.textTertiary)
+                .frame(width: theme.spacing.minimumHitTarget, height: theme.spacing.minimumHitTarget)
+                .contentShape(Rectangle())
+                .disabled(!enabled)
+        }
     }
 
     private func totals(_ page: HistoryPage) -> some View {
         VStack(spacing: theme.spacing.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xs) {
-                StatNumber(page.numeral, size: .score, accessibilityText: page.numeralSpoken, rolls: false)
+                if isVan {
+                    Text(page.numeral)
+                        .font(.system(size: 46, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(VanPalette.outline)
+                        .accessibilityLabel(Text(page.numeralSpoken))
+                } else {
+                    StatNumber(page.numeral, size: .score, accessibilityText: page.numeralSpoken, rolls: false)
+                }
                 Text(page.caption)
-                    .font(MapleFont.callout)
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .font(font(MapleFont.callout, van: .callout, .bold))
+                    .foregroundStyle(secondary)
                     .accessibilityHidden(true)
             }
             if let saved = page.savedLine {
                 Text(saved)
-                    .font(MapleFont.footnote)
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .font(font(MapleFont.footnote, van: .footnote, .semibold))
+                    .foregroundStyle(secondary)
             }
         }
         .multilineTextAlignment(.center)
@@ -201,15 +260,23 @@ struct HistoryView: View {
                 let share = page.peakSeconds > 0 ? CGFloat(bar.seconds) / CGFloat(page.peakSeconds) : 0
                 VStack(spacing: theme.spacing.xxs) {
                     Circle()
-                        .fill(bar.hasFinished ? theme.colors.seasonTint(season) : .clear)
-                        .frame(width: isWeek ? 5 : 3, height: isWeek ? 5 : 3)
-                    RoundedRectangle(cornerRadius: isWeek ? 5 : 2, style: .continuous)
-                        .fill(bar.seconds > 0 ? theme.colors.textPrimary.opacity(0.7) : theme.colors.track)
-                        .frame(maxWidth: isWeek ? 24 : .infinity)
-                        .frame(height: bar.seconds > 0 ? max(4, share * height) : 2)
+                        .fill(bar.hasFinished ? (isVan ? VanPalette.syrup : theme.colors.seasonTint(season)) : .clear)
+                        .frame(width: isWeek ? (isVan ? 7 : 5) : (isVan ? 4 : 3), height: isWeek ? (isVan ? 7 : 5) : (isVan ? 4 : 3))
+                    if isVan {
+                        // Every day's drawn track, the whole height, with its time poured in as syrup. A month's are
+                        // all one width, so a day with a date under it isn't drawn wider.
+                        VanHistoryBar(share: share, hasTime: bar.seconds > 0, isThin: !isWeek)
+                            .frame(maxWidth: isWeek ? 26 : 8)
+                            .frame(height: height)
+                    } else {
+                        RoundedRectangle(cornerRadius: isWeek ? 5 : 2, style: .continuous)
+                            .fill(bar.seconds > 0 ? theme.colors.textPrimary.opacity(0.7) : theme.colors.track)
+                            .frame(maxWidth: isWeek ? 24 : .infinity)
+                            .frame(height: bar.seconds > 0 ? max(4, share * height) : 2)
+                    }
                     Text(barLabel(bar, isWeek: isWeek))
-                        .font(MapleFont.micro)
-                        .foregroundStyle(theme.colors.textSecondary)
+                        .font(isVan ? .system(size: 11, weight: .bold, design: .rounded) : MapleFont.micro)
+                        .foregroundStyle(secondary)
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .lineLimit(1)
                         .fixedSize()
@@ -222,7 +289,7 @@ struct HistoryView: View {
                 .accessibilityLabel(bar.spoken)
             }
         }
-        .frame(height: height + 14 + 5 + theme.spacing.xxs * 2)
+        .frame(height: height + 14 + (isVan ? 7 : 5) + theme.spacing.xxs * 2)
         .accessibilityElement(children: .contain)
     }
 
@@ -236,34 +303,45 @@ struct HistoryView: View {
     private func bySubject(_ page: HistoryPage) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             sectionTitle(HistoryPage.bySubjectTitle)
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                subjectRows(page)
+            }
+            .modifier(VanCardIf(isVan: isVan))
+        }
+    }
+
+    @ViewBuilder
+    private func subjectRows(_ page: HistoryPage) -> some View {
             ForEach(page.subjects) { row in
                 Button { filter = row.isSelected ? nil : row.key } label: {
                     VStack(spacing: 6) {
                         HStack(spacing: theme.spacing.sm) {
                             Text(row.name)
-                                .font(MapleFont.callout)
-                                .foregroundStyle(row.isPast ? theme.colors.textSecondary : theme.colors.textPrimary)
+                                .font(font(MapleFont.callout, van: .callout, .bold))
+                                .foregroundStyle(row.isPast ? secondary : primary)
                                 .lineLimit(1)
                             Spacer(minLength: theme.spacing.sm)
                             if row.isSelected {
                                 Image(systemName: "line.3.horizontal.decrease")
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(theme.colors.textSecondary)
+                                    .foregroundStyle(secondary)
                                     .accessibilityHidden(true)
                             }
                             Text(row.time)
-                                .font(MapleFont.callout.monospacedDigit())
-                                .foregroundStyle(theme.colors.textSecondary)
+                                .font(font(MapleFont.callout, van: .callout, .bold).monospacedDigit())
+                                .foregroundStyle(secondary)
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(theme.colors.track)
+                                Capsule().fill(isVan ? VanPalette.outline.opacity(0.12) : theme.colors.track)
                                 Capsule()
-                                    .fill(theme.colors.textPrimary.opacity(row.isPast ? 0.35 : 0.7))
+                                    .fill(isVan
+                                        ? VanPalette.syrupLight.opacity(row.isPast ? 0.5 : 1)
+                                        : theme.colors.textPrimary.opacity(row.isPast ? 0.35 : 0.7))
                                     .frame(width: max(3, proxy.size.width * row.share))
                             }
                         }
-                        .frame(height: 3)
+                        .frame(height: isVan ? 6 : 3)
                     }
                     .frame(minHeight: theme.spacing.minimumHitTarget)
                     .contentShape(Rectangle())
@@ -275,7 +353,6 @@ struct HistoryView: View {
                 .accessibilityAddTraits(row.isSelected ? .isSelected : [])
                 .accessibilityHint(row.isSelected ? "Shows every session again" : "Shows only these sessions")
             }
-        }
     }
 
     // MARK: Sessions
@@ -284,43 +361,52 @@ struct HistoryView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle(group.title)
                 .padding(.bottom, theme.spacing.xxs)
-            ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 {
-                    Rectangle()
-                        .fill(theme.colors.divider)
-                        .frame(height: theme.elevation.hairlineWidth)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(isVan ? VanPalette.outline.opacity(0.18) : theme.colors.divider)
+                            .frame(height: isVan ? 1.5 : theme.elevation.hairlineWidth)
+                    }
+                    Button { detail = SessionID(id: row.id) } label: { sessionRow(row) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(row.spoken)
                 }
-                Button { detail = SessionID(id: row.id) } label: { sessionRow(row) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(row.spoken)
             }
+            .modifier(VanCardIf(isVan: isVan))
         }
     }
 
     private func sessionRow(_ row: HistoryPage.SessionRow) -> some View {
         HStack(alignment: .top, spacing: theme.spacing.sm) {
-            SessionRing(isFull: row.ranToEnd)
-                .frame(width: min(ringSize, 28), height: min(ringSize, 28))
-                .padding(.top, 2)
+            Group {
+                if isVan {
+                    VanSessionRing(isFull: row.ranToEnd)
+                } else {
+                    SessionRing(isFull: row.ranToEnd)
+                }
+            }
+            .frame(width: min(ringSize, 28), height: min(ringSize, 28))
+            .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
-                    .font(MapleFont.callout)
-                    .foregroundStyle(theme.colors.textPrimary)
+                    .font(font(MapleFont.callout, van: .callout, .heavy))
+                    .foregroundStyle(primary)
                 Text([row.time, row.note].compactMap { $0 }.joined(separator: " · "))
-                    .font(MapleFont.footnote)
-                    .foregroundStyle(theme.colors.textSecondary)
+                    .font(font(MapleFont.footnote, van: .footnote, .semibold))
+                    .foregroundStyle(secondary)
                 if let intention = row.intention {
                     Text(intention)
-                        .font(MapleFont.footnote)
-                        .foregroundStyle(theme.colors.textSecondary)
+                        .font(font(MapleFont.footnote, van: .footnote, .semibold))
+                        .foregroundStyle(secondary)
                         .lineLimit(2)
                 }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: theme.spacing.sm)
             Text(row.focused)
-                .font(MapleFont.callout.monospacedDigit())
-                .foregroundStyle(theme.colors.textPrimary)
+                .font(font(MapleFont.callout, van: .callout, .heavy).monospacedDigit())
+                .foregroundStyle(primary)
         }
         .padding(.vertical, theme.spacing.sm)
         .frame(maxWidth: .infinity, minHeight: theme.spacing.minimumHitTarget, alignment: .leading)
@@ -329,20 +415,35 @@ struct HistoryView: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(MapleFont.tileName)
-            .foregroundStyle(theme.colors.textSecondary)
+            .font(font(MapleFont.tileName, van: .subheadline, .heavy))
+            .foregroundStyle(secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
 
     private func emptyState(_ line: String, isFirstRun: Bool) -> some View {
-        VStack(spacing: theme.spacing.sm) {
+        VStack(spacing: isVan ? 16 : theme.spacing.sm) {
             Text(line)
-                .font(MapleFont.callout)
-                .foregroundStyle(theme.colors.textSecondary)
+                .font(font(MapleFont.callout, van: .callout, .bold))
+                .foregroundStyle(secondary)
                 .multilineTextAlignment(.center)
             if isFirstRun {
-                TextLink("Start a session") { dismiss() }
+                if isVan {
+                    // Straight to the clock.
+                    Button {
+                        dismiss()
+                        router.selectedTab = .focus
+                    } label: {
+                        Text("Start a session")
+                            .font(.system(.headline, design: .rounded).weight(.heavy))
+                            .foregroundStyle(VanPalette.outline)
+                            .lineLimit(1)
+                            .modifier(VanPlate(fill: VanPalette.goldLight, horizontal: 22))
+                    }
+                    .buttonStyle(VanPressStyle())
+                } else {
+                    TextLink("Start a session") { dismiss() }
+                }
             }
         }
         .frame(maxWidth: .infinity)
