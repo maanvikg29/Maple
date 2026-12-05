@@ -33,9 +33,9 @@ public enum PipHome {
 
 /// How Pip stands on home's picture at one moment. Pure.
 ///
-/// He is one picture: an act can move him, lift him, turn him, squash and stretch him, flip him and make him
-/// smaller, and can swing his tail and one ear and step his two feet, which are cut apart from him. Nothing here bends
-/// him.
+/// An act can move him, lift him, turn him, squash and stretch him, flip him and make him smaller, step his two feet,
+/// which are cut apart from him, and bend him (`body`: his head, chest, ears, arms and tail, where his eyes look, and
+/// his face).
 public struct PipHomePose: Sendable, Equatable {
     /// Where his feet are on the ground, in the picture's pixels.
     public var x: Double
@@ -51,12 +51,8 @@ public struct PipHomePose: Sendable, Equatable {
     public var size = 1.0
     /// The picture has him facing right.
     public var facesLeft = false
-    /// His tail swung about its root, in radians, clockwise: negative is away from his back.
-    public var tail = 0.0
-    /// His ear turned about its root.
-    public var ear = 0.0
-    /// His eyes are closed.
-    public var asleep = false
+    /// His bending parts, where his eyes look, and his face (`PipBody`).
+    public var body = PipBody.rest
     /// How much of his shadow shows: 1 on the ground, 0 when he is far off it or out of sight.
     public var shadow = 1.0
     /// His feet, which are cut apart from him so they can step (`PipFeet`).
@@ -177,18 +173,21 @@ public enum PipIdle {
         let breath = sin(2 * .pi * t / 3.4)
         pose.stretchY = 1 + 0.012 * breath
         pose.stretchX = 1 - 0.006 * breath
-        pose.tail = tail(t)
-        pose.ear = ear(t)
-        pose.asleep = blinking(t)
+        pose.body.tail = tail(t)
+        pose.body.farEar = ear(t)
+        pose.body.face = .still(blinking(t) ? .content : .asDrawn)
         return pose
     }
 
     /// His tail and ear go on while he does something else, and he blinks.
     public static func liven(_ pose: inout PipHomePose, at time: Double) {
         let t = clock(time)
-        pose.tail += tail(t) * (pose.asleep ? 0.4 : 1)
-        pose.ear += pose.asleep ? 0 : ear(t)
-        pose.asleep = pose.asleep || blinking(t)
+        let shut = pose.body.face.main.eyesClosed
+        pose.body.tail += tail(t) * (shut ? 0.4 : 1)
+        pose.body.farEar += shut ? 0 : ear(t)
+        if blinking(t), pose.body.face.main.eyesOpen {
+            pose.body.face = .still(pose.body.face.main.blinking)
+        }
     }
 
     /// A blink of 0.12 seconds every 3 to 5 seconds, its moment in each stretch set by the stretch alone.

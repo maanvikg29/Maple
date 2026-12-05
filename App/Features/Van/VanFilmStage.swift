@@ -174,7 +174,7 @@ struct VanFilmStage: View {
                 .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: size))
         } else {
             let square = VanTreePip.width / PipSquare.width
-            VanTreePipFigure(feet: pose.feet, heap: heap, blinking: idle.asleep, unit: square * scale)
+            VanTreePipFigure(feet: pose.feet, heap: heap, blinking: idle.body.face.main.eyesClosed, unit: square * scale)
                 .scaleEffect(
                     x: (pose.facesLeft ? -1 : 1) * (1 + (1 - pose.squash) * 0.5), y: pose.squash * idle.stretchY, anchor: VanTreePip.feet
                 )

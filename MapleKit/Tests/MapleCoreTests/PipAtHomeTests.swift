@@ -27,8 +27,8 @@ struct PipAtHomeTests {
         #expect(scene.pose.x == PipHome.standX && scene.pose.y == PipHome.standY)
         #expect(scene.pose.lift == 0 && scene.pose.turn == 0 && scene.pose.size == 1)
         #expect(scene.pose.stretchX == 1 && scene.pose.stretchY == 1)
-        #expect(scene.pose.tail == 0 && scene.pose.ear == 0)
-        #expect(!scene.pose.asleep && !scene.pose.facesLeft && scene.pose.shadow == 1)
+        #expect(scene.pose.body == .rest)
+        #expect(!scene.pose.body.face.main.eyesClosed && !scene.pose.facesLeft && scene.pose.shadow == 1)
         #expect(scene.props.isEmpty && scene.ladleTurn == nil && !scene.inBasket)
     }
 
@@ -40,8 +40,8 @@ struct PipAtHomeTests {
         for step in 0 ..< 1200 {
             let pose = PipIdle.pose(at: Double(step) / 60)
             #expect(pose.x == PipHome.standX && pose.y == PipHome.standY && pose.lift == 0 && pose.turn == 0)
-            tails.append(pose.tail)
-            ears.append(pose.ear)
+            tails.append(pose.body.tail)
+            ears.append(pose.body.farEar)
             breaths.append(pose.stretchY)
         }
         // The tail goes both ways, never far: its hidden edge must stay behind him.
@@ -286,14 +286,14 @@ struct PipAtHomeTests {
     func nap() {
         let act = PipAct.nap
         let frames = frames(of: act)
-        let asleep = frames.filter(\.scene.pose.asleep)
+        let asleep = frames.filter(\.scene.pose.body.face.main.eyesClosed)
         #expect(Double(asleep.count) / Double(frames.count) > 0.7)
         // On his side for all the middle of it.
         let middle = frames.filter { $0.time > 2 && $0.time < act.wakesAt! }
-        #expect(middle.allSatisfy { abs($0.scene.pose.turn) > 1.2 && $0.scene.pose.asleep })
+        #expect(middle.allSatisfy { abs($0.scene.pose.turn) > 1.2 && $0.scene.pose.body.face.main.eyesClosed })
         #expect(middle.contains { !shown($0.scene, .zed).isEmpty })
         // The z's are only while he sleeps.
-        #expect(frames.filter { !$0.scene.pose.asleep }.allSatisfy { shown($0.scene, .zed).isEmpty })
+        #expect(frames.filter { !$0.scene.pose.body.face.main.eyesClosed }.allSatisfy { shown($0.scene, .zed).isEmpty })
         // It is the long one, and waking is the end of it.
         #expect(act.seconds >= 12)
         #expect(act.wakesAt! > act.seconds - 2 && act.wakesAt! < act.seconds)
@@ -433,24 +433,24 @@ struct PipAtHomeTests {
     @Test("Standing about, he blinks every few seconds, quickly, and is otherwise wide awake")
     func blinks() {
         let frames = stride(from: 0.0, through: 30, by: 1.0 / 60).map { PipIdle.pose(at: $0) }
-        let shut = frames.filter(\.asleep).count
+        let shut = frames.filter(\.body.face.main.eyesClosed).count
         #expect(shut > 0)
         #expect(Double(shut) / Double(frames.count) < 0.08)
         // Every closing is short.
         var run = 0
         var longest = 0
         for frame in frames {
-            run = frame.asleep ? run + 1 : 0
+            run = frame.body.face.main.eyesClosed ? run + 1 : 0
             longest = max(longest, run)
         }
         #expect(longest <= 12)
         // At least four blinks in half a minute.
-        let openings = zip(frames, frames.dropFirst()).filter { $0.asleep && !$1.asleep }.count
+        let openings = zip(frames, frames.dropFirst()).filter { $0.body.face.main.eyesClosed && !$1.body.face.main.eyesClosed }.count
         #expect(openings >= 4)
         // He blinks in the middle of an act too, but never wakes from a nap by blinking.
         var stage = PipStage()
         stage.play(.nap, at: 0)
-        #expect(stride(from: 3.0, through: 10, by: 0.05).allSatisfy { stage.scene(at: $0).pose.asleep })
+        #expect(stride(from: 3.0, through: 10, by: 0.05).allSatisfy { stage.scene(at: $0).pose.body.face.main.eyesClosed })
     }
 
     @Test("Stilled, he stands exactly as the picture has him whatever is asked of him")

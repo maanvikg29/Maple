@@ -63,7 +63,7 @@ struct VanPipLayer: View {
             sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
             piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
             VanTreePipFigure(
-                feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: scene.pose.asleep, unit: length(unit)
+                feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: scene.pose.body.face.main.eyesClosed, unit: length(unit)
             )
             .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
             .position(at(middle.x, middle.y))
@@ -116,8 +116,8 @@ struct VanPipLayer: View {
             PipHome.standX + PipHome.middleX * pose.size * facing, PipHome.standY + PipHome.middleY * pose.size * pose.stretchY
         )
         return ZStack {
-            piece("VanHomePipTail").rotationEffect(.radians(pose.tail), anchor: unit(1097, 1604))
-            piece("VanHomePipEar").rotationEffect(.radians(pose.ear), anchor: unit(1205.4, 1419))
+            piece("VanHomePipTail").rotationEffect(.radians(pose.body.tail), anchor: unit(1097, 1604))
+            piece("VanHomePipEar").rotationEffect(.radians(pose.body.farEar), anchor: unit(1205.4, 1419))
             if case let .carried(heap, tip) = scene.basket {
                 // From his paw, as he holds it in the maple: it hangs, and tips forward from where he grips it.
                 VanPipBasket(heap: heap, unit: length(Self.square.unit))
@@ -137,7 +137,7 @@ struct VanPipLayer: View {
             // The near foot tips its toes up about its heel.
             piece("VanHomePipFootNear")
                 .rotationEffect(.radians(-pose.feet.near.tilt), anchor: unit(Self.nearHeel.x, Self.nearHeel.y))
-            if pose.asleep { piece("VanHomePipLids") }
+            if pose.body.face.main.eyesClosed { piece("VanHomePipLids") }
         }
         .scaleEffect(
             x: pose.size * pose.stretchX * facing, y: pose.size * pose.stretchY, anchor: unit(PipHome.standX, PipHome.standY)

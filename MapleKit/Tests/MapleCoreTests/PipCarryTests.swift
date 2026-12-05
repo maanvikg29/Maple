@@ -87,9 +87,9 @@ struct PipCarryTests {
         }
         let stretches = frames.map(\.stretchY)
         #expect(stretches.max()! - stretches.min()! > 0.03)
-        let tails = frames.map(\.tail)
+        let tails = frames.map(\.body.tail)
         #expect(tails.max()! - tails.min()! > 0.06)
-        #expect(frames.contains { $0.ear > 0.05 })
+        #expect(frames.contains { $0.body.farEar > 0.05 })
     }
 
     // MARK: Let go

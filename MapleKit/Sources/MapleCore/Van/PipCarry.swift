@@ -18,9 +18,9 @@ public enum PipCarry {
         let wriggle = sin(2 * .pi * t / (2 * PipFeet.kickPeriod))
         pose.stretchY = 1.04 + 0.022 * wriggle
         pose.stretchX = 0.98 - 0.012 * wriggle
-        pose.tail = 0.04 * sin(2 * .pi * t / 0.8)
+        pose.body.tail = 0.04 * sin(2 * .pi * t / 0.8)
         let flick = (t / 1.3 - (t / 1.3).rounded(.down)) / 0.15
-        pose.ear = flick < 1 ? 0.12 * sin(.pi * flick) : 0
+        pose.body.farEar = flick < 1 ? 0.12 * sin(.pi * flick) : 0
         pose.feet = PipFeet.kicking(at: t)
         pose.shadow = 0.6 * max(0.3, 1 - pose.lift / 1500)
         let from = size.isFinite && size > 0 ? size : 1
@@ -199,7 +199,7 @@ struct PipLeg: Sendable, Equatable {
                     // A shake of himself, dying away.
                     let w = (t - 0.2) / max(0.01, seconds - 0.2)
                     pose.turn = 0.07 * sin(2 * .pi * 3 * w) * (1 - w)
-                    pose.ear = 0.1 * sin(2 * .pi * 3 * w) * (1 - w)
+                    pose.body.farEar = 0.1 * sin(2 * .pi * 3 * w) * (1 - w)
                 }
             } else {
                 pose.stretchY = 1 - 0.06 * sin(.pi * u)

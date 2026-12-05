@@ -160,7 +160,7 @@ extension PipAct {
         pose.turn = 0.16 * swing * sin(beat)
         pose.x = stand.x + 20 * swing * sin(beat)
         pose.lift = 16 * swing * abs(sin(beat))
-        pose.tail = -0.02 * swing * sin(2 * beat)
+        pose.body.tail = -0.02 * swing * sin(2 * beat)
         var props: [PipProp] = []
         let places: [Spot] = [(108, -230), (-150, -250), (92, -290)]
         for (index, place) in places.enumerated() {
@@ -334,7 +334,7 @@ extension PipAct {
         // A yawn of a stretch, then over he goes.
         if t < 0.7 { pose.stretchY = 1 + 0.06 * bump(part(t, 0, 0.7)) }
         let down = t < wakes ? ease(part(t, 0.7, 1.5)) : 1 - ease(part(t, wakes + 0.15, wakes + 0.85))
-        pose.asleep = t >= 0.5 && t < wakes + 0.2
+        pose.body.face = .still(t >= 0.5 && t < wakes + 0.2 ? .content : .asDrawn)
         pose.turn = -1.36 * down
         pose.x = stand.x - 28 * down
         pose.y = stand.y + 40 * down

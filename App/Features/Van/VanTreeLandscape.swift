@@ -61,7 +61,7 @@ struct VanTreePipCollecting: View {
         let unit = VanTreePip.width * scale / PipSquare.width
         let now = still ? PipBasket.Catch.still : PipBasket.catching(at: time)
         VanTreePipFigure(
-            feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: idle.asleep, unit: unit, dip: now.dip,
+            feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: idle.body.face.main.eyesClosed, unit: unit, dip: now.dip,
             falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
         )
         .scaleEffect(x: idle.stretchX, y: idle.stretchY, anchor: VanTreePip.feet)
