@@ -983,6 +983,9 @@ def main():
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import pip_rig
     pip_rig.build(pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+    # His faces, at both sizes, checked (`pip_faces.py`).
+    import pip_faces
+    pip_faces.build(pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None)
 
 
 if __name__ == "__main__":
