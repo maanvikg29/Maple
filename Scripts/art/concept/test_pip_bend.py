@@ -122,6 +122,23 @@ class FillTests(unittest.TestCase):
         out = pip_rig.continued(rgb, known, region, 1.0)
         np.testing.assert_allclose(out[region], np.broadcast_to((200.0, 100.0, 50.0), (40, 3)))
 
+    def test_the_convex_hull_bridges_a_bite_and_keeps_the_corners_out(self):
+        yy, xx = np.mgrid[0:40, 0:40]
+        crescent = (np.hypot(xx - 20, yy - 20) < 15) & ~(np.hypot(xx - 32, yy - 20) < 8)
+        hull = pip_rig.convex_hull(crescent)
+        self.assertTrue(hull[crescent].all())
+        self.assertTrue(hull[20, 30])
+        self.assertFalse(hull[3, 3])
+        square = np.zeros((10, 10), bool)
+        square[2:6, 3:8] = True
+        np.testing.assert_array_equal(pip_rig.convex_hull(square), square)
+
+    def test_his_belly_under_his_near_paw_is_one_convex_oval(self):
+        # Where his paw hides it, the patch is the smallest convex shape round all of it that shows, inside him.
+        pale = [pale for _, _, pale, _ in pip_rig.fill_regions()["body"] if pale is not None][0]
+        hull = pip_rig.convex_hull(pip_rig.belly_seen()) & pip_rig.layer_masks()["pip"]
+        self.assertEqual(int((pale ^ hull).sum()), 0)
+
     def test_a_crack_is_a_see_through_pixel_deep_inside_him(self):
         yy, xx = np.mgrid[0:60, 0:60]
         alpha = np.clip(25.5 - np.hypot(xx - 30, yy - 30), 0, 1)

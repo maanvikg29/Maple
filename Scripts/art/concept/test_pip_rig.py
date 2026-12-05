@@ -6,6 +6,7 @@
 import unittest
 
 import numpy as np
+from PIL import Image
 
 import pip_rig
 
@@ -61,6 +62,7 @@ class LayerMaskTests(unittest.TestCase):
     def setUpClass(cls):
         cls.masks = pip_rig.layer_masks()
         cls.him = cls.masks["pip"] | cls.masks["homePip"]
+        cls.luma = np.asarray(Image.open(art.CONCEPTS / "pip-from-van.jpg").convert("L"))
 
     def test_no_two_parts_overlap(self):
         for i, first in enumerate(pip_rig.CUT):
@@ -88,6 +90,15 @@ class LayerMaskTests(unittest.TestCase):
     def test_each_part_has_its_own_patch_of_fur(self):
         for name, (x, y) in pip_rig.SEEDS.items():
             self.assertTrue(self.masks[name][y, x], name)
+
+    def test_lines_meeting_at_a_root_go_with_their_own_part(self):
+        # His tail's top line and his head's top outline at his near ear's roots, and his far arm's top outline at his
+        # cheek: the part in front keeps none of them, so none moves with it.
+        for what, (points, owner, giver) in pip_rig.HANDED_ON.items():
+            # Their lines' own pixels, that is: a pale pixel of soft edge may go back as a scrap (`one_piece`).
+            zone = art.polygon(points) & self.him & (self.luma < 72)
+            self.assertFalse((self.masks[giver] & zone).any(), what)
+            self.assertTrue(self.masks[owner][zone].sum() > 0, what)
 
 
 class SizeTests(unittest.TestCase):

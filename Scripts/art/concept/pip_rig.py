@@ -45,6 +45,14 @@ CUT = ["tail", "farEar", "body", "farArm", "nearArm", "head", "nearEar"]
 # Every layer, back to front as the app draws them: "farArmRest" is his far arm hanging at his side, drawn
 # (`draw_home_far_arm`, `session_scene.draw_tree_far_arm`); the feet are the pieces they have been.
 ORDER = ["tail", "farEar", "footFar", "body", "farArmRest", "farArm", "footNear", "nearArm", "head", "nearEar"]
+# Where two lines meet at a part's root, the part in front takes both; these go back to the part whose line they are,
+# so nothing of another part's line moves with it: {what: (polygon, owner, from)}. The end of his tail's top line where
+# it runs into his near ear; the start of his head's top outline where it leaves his near ear's root; and the start of
+# his far arm's top outline where it leaves his cheek, which would stay on his cheek as a spike when the arm hangs.
+HANDED_ON = {"tailLineAtEar": ([(384, 176), (403, 176), (396.5, 193), (384, 193)], "tail", "nearEar"),
+             "headLineAtEar": ([(456, 203), (470, 203), (470, 219), (457.5, 219), (453.5, 211)], "head", "nearEar"),
+             "armLineAtCheek": ([(593, 378), (604, 378), (604, 396), (578, 396), (578, 393), (581.5, 390.5),
+                                 (584.5, 387.5), (589, 383)], "farArm", "head")}
 # Each layer's asset, after `VanHomePip` or `VanTreePip`.
 NAMES = {"tail": "Tail", "farEar": "EarFar", "footFar": "FootFar", "body": "Body", "farArmRest": "ArmFar",
          "farArm": "ArmFarOut", "footNear": "FootNear", "nearArm": "ArmNear", "head": "Head", "nearEar": "EarNear"}
@@ -148,6 +156,11 @@ def layer_masks():
     parts["farEar"] = closed("farEar") & him & ~taken
     taken |= parts["farEar"]
     parts["tail"] = him & ~taken
+    # Lines that meet at a root go with the part whose line they are, not the part in front that took them.
+    for name, (points, owner, giver) in HANDED_ON.items():
+        moved = parts[giver] & art.polygon(points)
+        parts[giver] &= ~moved
+        parts[owner] |= moved
     parts = one_piece(parts, him)
     out = {name: parts[name] for name in CUT}
     out["footNear"] = home_pip & art.grow(near_foot, 2)
@@ -256,6 +269,11 @@ NECK_SIDES = [[(388, 386), (389, 360), (394, 332)], [(570, 398), (577, 372), (58
 # His body's side, carried on along the line his far arm shares with it (measured: the middle of that line).
 FAR_ARM_SIDE = [(572, 396), (573, 400), (576, 410), (579.5, 420), (583.5, 430), (586.5, 440), (590.5, 450), (594.5, 461),
                 (596.5, 468)]
+# His far arm hanging: its inner line, measured where it starts (maple x 571-575 from y 416, home x 567-571 from y 422),
+# carried up to where his cheek's outline meets his far side (y 391), and its width; the two sizes' arms are drawn
+# apart, so each has its own.
+FAR_ARM_REST_LINE = {"maple": ([(574.5, 389), (574, 404), (573, 416), (573, 426)], 4.5),
+                     "home": ([(570, 387), (569.5, 404), (569.5, 416), (569.5, 428)], 5.0)}
 # The width of each carried line, close-up px.
 CARRIED = {"tail": 9, "neck": 9, "head": 9, "farArm": 6.5}
 # Fills go only where he is solid as one piece, so they never show at rest.
@@ -282,10 +300,47 @@ def grown(mask, r):
     return box_blur(mask.astype(np.float64), r) > 0
 
 
+def convex_hull(mask):
+    """The smallest convex shape holding every pixel of the mask, as a mask (monotone chain over pixel corners)."""
+    ys, xs = np.nonzero(mask)
+    corners = set()
+    for dx in (0, 1):
+        for dy in (0, 1):
+            corners |= set(zip((xs + dx).tolist(), (ys + dy).tolist()))
+    points = sorted(corners)
+
+    def half(points):
+        chain = []
+        for p in points:
+            while len(chain) >= 2 and ((chain[-1][0] - chain[-2][0]) * (p[1] - chain[-2][1])
+                                       - (chain[-1][1] - chain[-2][1]) * (p[0] - chain[-2][0])) <= 0:
+                chain.pop()
+            chain.append(p)
+        return chain
+
+    hull = half(points)[:-1] + half(points[::-1])[:-1]
+    # Pixel (x, y) covers the square from corner (x, y) to (x + 1, y + 1): a pixel is in the hull if its centre is.
+    image = Image.new("L", (mask.shape[1] * 2, mask.shape[0] * 2), 0)
+    ImageDraw.Draw(image).polygon([(2 * x, 2 * y) for x, y in hull], fill=255)
+    return np.asarray(image)[1::2, 1::2] > 0
+
+
+@functools.lru_cache(maxsize=1)
+def belly_seen():
+    """His belly's pale patch where it shows in the close-up, as a mask."""
+    yy, xx = np.mgrid[0:880, 0:880]
+    src = np.asarray(Image.open(art.CONCEPTS / "pip-from-van.jpg").convert("RGB")).astype(np.int32)
+    luma = (src[..., 0] * 299 + src[..., 1] * 587 + src[..., 2] * 114) // 1000
+    return (luma > 175) & (yy > 420) & (yy < 600) & (xx > 440) & (xx < 600) & layer_masks()["pip"]
+
+
+@functools.lru_cache(maxsize=1)
 def fill_regions():
     """Where each layer is painted on under the layers in front of it, in the close-up (spec §3.3): {layer: [(region,
-    lines, pale)]}, where `lines` are the lines carried through it ((points, width)) and `pale`, if not None, is the
-    part painted in his belly's pale fur instead of the layer's own."""
+    lines, pale, shape)]}, where `lines` are the lines carried through it ((points, width)), `pale`, if not None, is the
+    part painted in his belly's pale fur instead of the layer's own, and `shape`, if not None, is the shape the lines
+    are the edge of: the region is that shape under the layers in front, and past the lines' middle the layer is
+    nothing but the lines. Made once; callers don't change them."""
     masks = layer_masks()
     yy, xx = np.mgrid[0:880, 0:880]
     head, body, near_ear = masks["head"], masks["body"], masks["nearEar"]
@@ -293,25 +348,26 @@ def fill_regions():
     # His neck under his head, between his neck's sides carried up.
     left = 388 + (386 - yy) * (6 / 54)
     right = 570 + (398 - yy) * (10 / 52)
-    neck = head & (yy > 330) & (xx > left) & (xx < right)
-    # Under his near arm: his body, with his belly's pale patch carried on under his paw.
-    src = np.asarray(Image.open(art.CONCEPTS / "pip-from-van.jpg").convert("RGB")).astype(np.int32)
-    luma = (src[..., 0] * 299 + src[..., 1] * 587 + src[..., 2] * 114) // 1000
-    belly_seen = (luma > 175) & (yy > 420) & (yy < 600) & (xx > 440) & (xx < 600) & masks["pip"]
-    belly = ~grown(~grown(belly_seen, 22), 22)
+    neck_shape = (yy > 330) & (xx > left) & (xx < right)
+    # Under his near arm: his body, with his belly's pale patch carried on under his paw. The patch is an oval, so
+    # where his paw hides it, it is the smallest convex shape round all of it that shows.
+    belly = convex_hull(belly_seen()) & masks["pip"]
     # Under his far arm: his body's side carried on along the line the arm shares with it, and the fur at its armpit.
+    # Its fur goes on past the line's middle: his hanging arm swings off it, and the gap that opens between them is
+    # backed by it (`check_cracks`).
     side = art.polygon([(560, 386), (576, 386)] + [(x + 2.5, y) for x, y in FAR_ARM_SIDE[1:]] + [(560, 468)])
     # Behind his head, near ear and body: his tail carried on, up to its top outline.
     tail_shape = art.polygon(art.curve(TAIL_EDGE, 8) + TAIL_BEHIND)
     # Under his near ear: his head, up to its outline carried on.
-    head_shape = art.polygon(art.curve(HEAD_UNDER_EAR, 8) + [(464, 300), (397, 300)])
+    head_shape = art.polygon(art.curve(HEAD_UNDER_EAR, 8) + [(HEAD_UNDER_EAR[-1][0], 300), (397, 300)])
     return {
-        "body": [(neck, [(points, CARRIED["neck"]) for points in NECK_SIDES], None),
-                 (near_arm, [], belly),
-                 (far_arm & side, [(art.curve(FAR_ARM_SIDE, 6), CARRIED["farArm"])], None)],
-        "tail": [((head | near_ear | body) & tail_shape, [(art.curve(TAIL_EDGE, 8), CARRIED["tail"])], None)],
-        "head": [(near_ear & head_shape, [(art.curve(HEAD_UNDER_EAR, 8), CARRIED["head"])], None)],
-        "farEar": [(head & grown(far_ear, 22), [], None)],
+        "body": [(head & neck_shape, [(points, CARRIED["neck"]) for points in NECK_SIDES], None, neck_shape),
+                 (near_arm, [], belly, None),
+                 (far_arm & side, [(art.curve(FAR_ARM_SIDE, 6), CARRIED["farArm"])], None, None)],
+        "tail": [((head | near_ear | body) & tail_shape, [(art.curve(TAIL_EDGE, 8), CARRIED["tail"])], None,
+                  tail_shape)],
+        "head": [(near_ear & head_shape, [(art.curve(HEAD_UNDER_EAR, 8), CARRIED["head"])], None, head_shape)],
+        "farEar": [(head & grown(far_ear, 22), [], None, None)],
     }
 
 
@@ -357,23 +413,64 @@ def settled(rgb, known, region, rounds):
     return out
 
 
+def in_front(size, name):
+    """The pixels at `size` owned by the cut layers drawn in front of `name`."""
+    front = np.zeros(size.shape, bool)
+    for other in ORDER[ORDER.index(name) + 1:]:
+        if other in CUT:
+            front |= size.own[other]
+    return front
+
+
+def ink(size, lines):
+    """`lines` ((points, width) in the close-up) drawn at `size` in his lines' colour: RGBA, 0 to 255, as floats."""
+    pen = art.Ink((size.shape[1], size.shape[0]))
+    for points, width in lines:
+        pen.line(size.at(points), art.LINE, width * size.scale)
+    drawn = Image.new("RGBA", (size.shape[1], size.shape[0]), (0, 0, 0, 0))
+    pen.onto(drawn)
+    return np.asarray(drawn).astype(np.float64)
+
+
+def carried(size, name):
+    """Each region of `name`'s fills that carries lines, at `size`: (here, past, line), where `here` is the region
+    painted, `past` (None if the region has no `shape`) the pixels beyond the lines' middle where the layer may be
+    nothing but the lines (not its own pixels, nor its other fills and their strips) and `line` the lines' ink
+    (`ink`)."""
+    front, inside = in_front(size, name), size.whole >= FILL_INSIDE
+    heres = [((size.small(region) >= 0.5) & front & inside, lines, shape)
+             for region, lines, _, shape in fill_regions().get(name, [])]
+    out = []
+    for i, (here, lines, shape) in enumerate(heres):
+        if not lines:
+            continue
+        others = np.zeros(size.shape, bool)
+        for j, (there, _, _) in enumerate(heres):
+            if j != i:
+                others |= there
+        line = ink(size, lines)
+        past = None if shape is None else (~(size.small(shape) >= 0.5) & ~size.own[name]
+                                           & grown(line[..., 3] > 0, BACKING + 1) & ~grown(others, BACKING))
+        out.append((here, past, line))
+    return out
+
+
 @functools.lru_cache(maxsize=2)
 def layer_images(size):
     """Every cut layer at `size`, as RGBA images: his own pixels under each layer's exact alpha, and its fills, solid,
     under the layers in front of it (`fill_regions` and a strip `BACKING` pixels wide along where they meet), with
-    their carried lines."""
+    their carried lines. Past a carried line's middle the layer is nothing but the line, as opaque as its ink."""
     regions = fill_regions()
     luma = (size.picture[..., 0] * 299 + size.picture[..., 1] * 587 + size.picture[..., 2] * 114) / 1000
     inside = size.whole >= FILL_INSIDE
     # Fills are carried in from fur clear of his lines, whose colour bleeds a few pixels into the fur round them.
     clear = ~grown(luma < 72, max(1, round(LINE_BLEED * size.scale)))
+    # The pale patch's edge is blended over this many pixels each way.
+    feather = 1
     out = {}
     for name in CUT:
         own = size.own[name]
-        front = np.zeros(size.shape, bool)
-        for other in ORDER[ORDER.index(name) + 1:]:
-            if other in CUT:
-                front |= size.own[other]
+        front = in_front(size, name)
         rgb = size.picture.copy()
         solid = np.zeros(size.shape, bool)
         # Only his plain fur close by is carried in: pale stripes and patches further off would lighten it.
@@ -381,36 +478,40 @@ def layer_images(size):
         # Its own pixels a fill is evened out against: everything clear of its lines.
         edge = own & (luma > 104) & clear
         rounds = round(300 * size.scale)
-        paint = []
-        for region, lines, pale in regions.get(name, []):
+        for region, lines, pale, shape in regions.get(name, []):
             here = (size.small(region) >= 0.5) & front & inside
-            parts = [here]
+            near = fur & grown(here, max(1, round(30 * size.scale)))
+            furred = settled(np.where(here[..., None], continued(rgb, near, here, size.scale), rgb), edge, here, rounds)
             if pale is not None:
-                patch = here & (size.small(pale) >= 0.5)
-                rgb[patch] = np.median(size.picture[(size.small(pale) >= 0.5) & own & (luma > 175)], axis=0)
-                parts = [here & ~patch, patch]
-            for part in parts:
-                if part is parts[0]:
-                    near = fur & grown(part, max(1, round(30 * size.scale)))
-                    rgb = np.where(part[..., None], continued(rgb, near, part, size.scale), rgb)
-                rgb = settled(rgb, edge, part, rounds)
-                solid |= part
-            paint.append((here, lines))
+                # His belly's pale fur, evened out against his own, blended into the fur round it over a few pixels.
+                in_pale = size.small(pale) >= 0.5
+                patch = here & in_pale
+                start = rgb.copy()
+                start[patch] = np.median(size.picture[in_pale & own & (luma > 175)], axis=0)
+                pale_rgb = settled(start, edge, patch, rounds)
+                reach = grown(patch, feather + 1) & here
+                pale_rgb = np.where(reach[..., None], continued(pale_rgb, patch, reach, size.scale), pale_rgb)
+                weight = np.clip(box_blur(patch.astype(np.float64), feather), 0, 1)[..., None] * here[..., None]
+                furred = furred * (1 - weight) + pale_rgb * weight
+            rgb = np.where(here[..., None], furred, rgb)
+            solid |= here
         strip = grown(own | solid, BACKING) & front & inside & ~solid
         if strip.any():
             near = fur & grown(strip, max(1, round(30 * size.scale)))
             rgb = np.where(strip[..., None], continued(rgb, near, strip, size.scale), rgb)
             solid |= strip
-        for here, lines in paint:
-            for points, width in lines:
-                ink = art.Ink((size.shape[1], size.shape[0]))
-                ink.line(size.at(points), art.LINE, width * size.scale)
-                drawn = Image.new("RGBA", (size.shape[1], size.shape[0]), (0, 0, 0, 0))
-                ink.onto(drawn)
-                line = np.asarray(drawn).astype(np.float64)
-                cover = line[..., 3:] / 255 * here[..., None]
-                rgb = rgb * (1 - cover) + line[..., :3] * cover
         alpha = np.where(solid, 1.0, exact_alpha(own.astype(np.float64), size.whole, size.fixed))
+        for here, past, line in carried(size, name):
+            cover = line[..., 3] / 255
+            # The line is drawn whole over the fill and its strip. Past its middle there is only the line: wherever it
+            # lies under the layers in front, as opaque as its ink, and in his lines' colour over the strip, which
+            # backs where his outlines meet (`check_cracks`); nothing else of the fill beyond it.
+            beyond = np.zeros(size.shape, bool) if past is None else past & (cover > 0) & front & inside
+            mix = (cover * (here | strip | beyond))[..., None]
+            rgb = rgb * (1 - mix) + line[..., :3] * mix
+            if past is not None:
+                rgb[past] = art.LINE
+                alpha[past] = np.where(strip[past], 1.0, np.where(beyond[past], np.minimum(cover[past], 1.0), 0.0))
         out[name] = Image.fromarray(np.dstack([rgb.clip(0, 255).round().astype(np.uint8),
                                                np.round(alpha * 255).astype(np.uint8)]), "RGBA")
     return out
@@ -418,11 +519,19 @@ def layer_images(size):
 
 def far_arm_rest(size):
     """His far arm hanging at his side, drawn alone at `size`: the maple's as `session_scene` draws it, home's in the
-    fur of the reaching arm's own patch (`home_arm_patch`)."""
+    fur of the reaching arm's own patch (`home_arm_patch`); with its inner line carried up to his armpit
+    (`FAR_ARM_REST_LINE`), so his far side is one line from his cheek down."""
     if size.scale == 1.0:
         import session_scene
-        return session_scene.tree_far_arm(art.pip_alone())
-    return art.home_far_arm(art.home_arm_patch(layer_images(size)["farArm"])[2])
+        arm = session_scene.tree_far_arm(art.pip_alone())
+    else:
+        arm = art.home_far_arm(art.home_arm_patch(layer_images(size)["farArm"])[2])
+    arm = arm.convert("RGBA")  # a copy: the drawers may keep theirs
+    points, width = FAR_ARM_REST_LINE[where_of(size)]
+    pen = art.Ink(arm.size)
+    pen.line(size.at(points), art.LINE, width * size.scale)
+    pen.onto(arm)
+    return arm
 
 
 def every_layer(size):
@@ -804,6 +913,76 @@ def check_cracks(bender, layer_sets, poses):
     return failures
 
 
+# How much more opaque than a carried line's ink a layer may be past the line's middle (rounding to 8 bits).
+INK_SLACK = 2 / 255
+# Where his far side is checked at rest with his far arm hanging, in the close-up: the box, the rows of his cheek's
+# outline at the armpit (the line starts there) and the row of the hanging arm's inner line (it must reach it).
+FAR_SIDE_BOX = (556, 380, 600, 440)
+FAR_SIDE_TOP = (380, 394)
+FAR_SIDE_BOTTOM = 432
+
+
+def where_of(size):
+    return "maple" if size.scale == 1.0 else "home"
+
+
+def check_carried_lines(layers, size):
+    """Past each carried line's middle (where its region has a shape) a filled layer is nothing but the line, so no
+    fur shows past his outline when what was over it moves off: every pixel there other than the layer's own is in
+    his lines' colour, and beyond the strip that backs the fill it is no more opaque than the line's ink."""
+    fur, over = 0, 0
+    for name in CUT:
+        image = np.asarray(layers[name]).astype(np.float64)
+        alpha = image[..., 3] / 255
+        for here, past, line in carried(size, name):
+            if past is None:
+                continue
+            shows = past & (alpha > INK_SLACK)
+            fur += int((shows & (np.abs(image[..., :3] - art.LINE).max(axis=2) > 3)).sum())
+            backed = grown(size.own[name] | here, BACKING)
+            over += int((past & ~backed & (alpha > line[..., 3] / 255 + INK_SLACK)).sum())
+    print(f"{where_of(size)}: past a carried line's middle, {fur} pixels are not his lines' colour and {over} are more "
+          f"than its ink")
+    return [f"{where_of(size)}: {fur + over} pixels of fill past a carried line's middle"] if fur + over else []
+
+
+def at_size(size, x, y):
+    """A close-up point as a pixel index at `size`."""
+    return int((x - size.box[0]) * size.scale), int((y - size.box[1]) * size.scale)
+
+
+def check_far_side(layers, size):
+    """At rest with his far arm hanging, the line down his far side is one piece from his cheek's outline at the armpit
+    to the hanging arm's own inner line: no break, no loose spike."""
+    luma = stacked(layers, size, hand_out=False).mean(axis=2)
+    x0, y0 = at_size(size, *FAR_SIDE_BOX[:2])
+    x1, y1 = at_size(size, *FAR_SIDE_BOX[2:])
+    # A line and its soft edge (as `layer_masks` has it): darker than his fur.
+    pieces = art.label(luma[y0:y1, x0:x1] < 104)
+    top = pieces[at_size(size, 0, FAR_SIDE_TOP[0])[1] - y0:at_size(size, 0, FAR_SIDE_TOP[1])[1] - y0]
+    bottom = pieces[at_size(size, 0, FAR_SIDE_BOTTOM)[1] - y0]
+    joined = (set(top[top > 0].tolist()) & set(bottom[bottom > 0].tolist()))
+    print(f"{where_of(size)}: the line down his far side, his arm hanging, is "
+          f"{'one piece' if joined else 'broken'} from the armpit to the arm's inner line")
+    return [] if joined else [f"{where_of(size)}: the line down his far side is broken with his arm hanging"]
+
+
+def check_cheek(layers, size):
+    """At rest with his far arm hanging, nothing of the arm's top outline is left on his cheek: no dark pixel where
+    that outline left his cheek (`HANDED_ON["armLineAtCheek"]`) other than the hanging arm's own."""
+    zone = size.small(art.polygon(HANDED_ON["armLineAtCheek"][0])) >= 0.5
+    hanging = np.asarray(layers["farArmRest"].getchannel("A")) >= 128
+    luma = stacked(layers, size, hand_out=False).mean(axis=2)
+    spike = int((zone & ~hanging & (luma < 72)).sum())
+    print(f"{where_of(size)}: {spike} dark pixels of his far arm's top outline left on his cheek with the arm hanging")
+    return [f"{where_of(size)}: {spike} dark pixels of the arm's outline left on his cheek"] if spike else []
+
+
+def check_fills(layers, size):
+    """The checks on his fills and cut at one size (`check_carried_lines`, `check_far_side`, `check_cheek`)."""
+    return check_carried_lines(layers, size) + check_far_side(layers, size) + check_cheek(layers, size)
+
+
 # ---------- the generated files ----------
 
 GENERATED = "// Generated by Scripts/art/concept/pip_rig.py; do not edit."
@@ -954,8 +1133,8 @@ def render_limit_poses(bender, layers, size, folder):
 # ---------- the build ----------
 
 def build(preview=None):
-    """Makes his layers at both sizes and checks them (at rest, folds, the inverse, reach and cracks); if a check
-    fails, stops the build before writing anything. Then writes the layers' imagesets and the generated files. With
+    """Makes his layers at both sizes and checks them (at rest, his fills and cut, folds, the inverse, reach and
+    cracks); if a check fails, stops the build before writing anything. Then writes the layers' imagesets and the generated files. With
     `preview` (a folder), also saves there each size laid back together at rest, both ways his far arm can be, and the
     limit poses (`render_limit_poses`)."""
     sizes = [(tree_size(), "VanTreePip"), (home_size(), "VanHomePip")]
@@ -963,6 +1142,7 @@ def build(preview=None):
     failures = []
     for size, layers in layer_sets:
         failures += check_at_rest(layers, size)
+        failures += check_fills(layers, size)
     drawn = drawn_masks(layer_sets)
     failures += check_bend(drawn)
     bender = Bender(drawn)
