@@ -38,8 +38,10 @@ enum PipCurve {
         ease(part(t, from, from + edge)) * (1 - ease(part(t, to - edge, to)))
     }
 
+    /// The part of `value` after the point, from 0 up to but not including 1. A value that isn't a number is 0.
     static func frac(_ value: Double) -> Double {
-        value - value.rounded(.down)
+        let part = value - value.rounded(.down)
+        return part.isFinite && part < 1 ? part : 0
     }
 
     /// `value` itself up to 70% of `limit`, then eased so it never quite reaches `limit`, with no corner where it starts

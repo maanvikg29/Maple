@@ -154,4 +154,71 @@ struct PipFollowTests {
         // Before its last 0.3 s it is as without an end.
         #expect(PipFollow.through(at: 0.85, since: 0, until: 1.2, run) == PipFollow.through(at: 0.85, since: 0, run))
     }
+
+    @Test("A frame that lands just after `since` costs a few dozen samples, never more, and starts as the move has it")
+    func justAfterSince() {
+        // Each case: where the move starts, and the gap after it.
+        let cases: [(Double, Double)] = [(3, 1e-3), (3, 1e-5), (3, 1e-9), (3, 1e-12), (0, Double.leastNonzeroMagnitude)]
+        for (start, gap) in cases {
+            var calls = 0
+            let move: (Double) -> PipFollow.Motion = { t in
+                calls += 1
+                var body = PipBody()
+                body.head = 5 * (t - start)
+                return PipFollow.Motion(body: body, x: 300 * (t - start), lift: 50 * (t - start))
+            }
+            let time = start + gap
+            let out = PipFollow.through(at: time, since: start, move)
+            let counted = calls
+            #expect(counted <= 300, "gap \(gap): \(counted) calls")
+            let values = [out.body.head, out.body.chest, out.body.nearEar, out.body.farEar, out.body.nearArm, out.body.farArm,
+                          out.body.tail, out.body.gaze.x, out.body.gaze.y, out.x, out.lift, out.stretchX, out.stretchY]
+            #expect(values.allSatisfy { $0.isFinite }, "gap \(gap)")
+            if gap < PipSpring.step / 2 { #expect(out == move(time), "gap \(gap)") }
+            print("justAfterSince gap \(gap): \(counted) calls")
+        }
+    }
+
+    @Test("Just under and just over the first half spring step the pose is the same, near enough")
+    func continuousAcrossTheGuard() {
+        let move: (Double) -> PipFollow.Motion = { t in
+            let u = PipCurve.ease(PipCurve.part(t, 3, 5))
+            var body = PipBody()
+            body.head = 6 * Double.pi / 180 * u
+            body.chest = 3 * Double.pi / 180 * u
+            return PipFollow.Motion(body: body, x: 20 * u, lift: 10 * u)
+        }
+        let edge = 3 + PipSpring.step / 2
+        let under = PipFollow.through(at: edge - 1e-7, since: 3, move)
+        let over = PipFollow.through(at: edge + 1e-7, since: 3, move)
+        let angles: [(Double, Double)] = [
+            (under.body.nearEar, over.body.nearEar), (under.body.farEar, over.body.farEar),
+            (under.body.nearArm, over.body.nearArm), (under.body.farArm, over.body.farArm),
+            (under.body.tail, over.body.tail), (under.body.gaze.x, over.body.gaze.x), (under.body.gaze.y, over.body.gaze.y),
+        ]
+        for (a, b) in angles { #expect(abs(a - b) < 0.2 * degree) }
+        #expect(abs(under.stretchX - over.stretchX) < 0.002 && abs(under.stretchY - over.stretchY) < 0.002)
+    }
+
+    @Test("The squash and stretch limits are the spec's numbers")
+    func pinnedLimits() {
+        #expect(PipFollow.squashLimit == 0.14)
+        #expect(PipFollow.stretchLimit == 0.08)
+    }
+
+    @Test("On a home pose, which way he faces decides which way his tail swings")
+    func poseReadsFacing() {
+        func tail(facesLeft: Bool) -> Double {
+            PipFollow.pose(at: 1.05, since: 0) { t in
+                var pose = PipHomePose.rest
+                pose.facesLeft = facesLeft
+                pose.x = 520 * min(t, 1)
+                return pose
+            }.body.tail
+        }
+        let right = tail(facesLeft: false)
+        let left = tail(facesLeft: true)
+        #expect(abs(right) > 1 * degree && abs(left) > 1 * degree)
+        #expect(right * left < 0)
+    }
 }

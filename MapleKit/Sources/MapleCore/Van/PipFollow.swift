@@ -57,7 +57,9 @@ public enum PipFollow {
         guard time.isFinite else { return now }
         let start = since.isFinite ? since : -Double.infinity
         let begin = max(time - PipSpring.window, start)
-        guard begin < time else { return now }
+        // Under half a spring step since the start no spring has moved yet: he is the move itself. (It also keeps
+        // the samples either side of each moment to a few dozen however close to `since` a frame lands.)
+        guard time - begin >= PipSpring.step / 2 else { return now }
         let count = max(1, Int(((time - begin) / PipSpring.step).rounded(.up)))
         let h = (time - begin) / Double(count)
         let pad = max(1, Int((reach / h).rounded()))
