@@ -6,6 +6,7 @@
 import unittest
 
 import numpy as np
+from PIL import Image
 
 import pip_faces
 
@@ -39,6 +40,17 @@ class StackTests(unittest.TestCase):
             ("CoverNear", NONE, None), ("HappyNear", NONE, "PatchNear"), ("TongueOut", NONE, None)])
         self.assertEqual(pip_faces.stack(FACES["oops"]), [
             ("CoverMouth", NONE, None), ("Wobble", NONE, None), ("BrowsWorried", NONE, None), ("Sweat", NONE, None)])
+
+    def test_wide_eyes_move_with_his_gaze_inside_their_patches_over_an_oh(self):
+        self.assertEqual(pip_faces.stack(FACES["surprised"], (0.5, -0.5)), [
+            ("CoverNear", NONE, None), ("CoverFar", NONE, None),
+            ("WideNear", (3.5, -3.5), "PatchNear"), ("WideFar", (1.25, -3.5), "PatchFar"),
+            ("CoverMouth", NONE, None), ("Oh", NONE, None)])
+
+    def test_soft_eyes_are_their_covers_then_their_shapes(self):
+        self.assertEqual(pip_faces.stack(FACES["content"]), [
+            ("CoverNear", NONE, None), ("CoverFar", NONE, None),
+            ("SoftNear", NONE, "PatchNear"), ("SoftFar", NONE, "PatchFar")])
 
     def test_every_face_uses_only_overlays_that_are_made(self):
         for name, face in FACES.items():
@@ -92,6 +104,35 @@ class FaceArtTests(unittest.TestCase):
             self.assertTrue((alpha[art_.eyes["near"]] == 1).all())
             self.assertFalse((alpha[~art_.clips["near"]] > 0).any())
             self.assertGreater(len(np.unique(alpha)), 2)
+
+    def test_a_moved_overlay_never_shows_past_its_patch(self):
+        fa = self.maple
+        w, h = fa.window[2:]
+        black = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+        layers = {"EyeFar": black, "PatchFar": pip_faces.overlays(1.0)["PatchFar"]}
+        out = pip_faces.composite(fa, layers, [("EyeFar", (2.5, 0.0), "PatchFar")])
+        mask = np.asarray(layers["PatchFar"].getchannel("A"))
+        picture = fa.crop(fa.picture)
+        np.testing.assert_array_equal(out[mask == 0], picture[mask == 0])
+        self.assertTrue((out[mask == 255] < 1).all())
+
+    def test_the_gaze_check_finds_an_eye_shape_cut_by_its_patch(self):
+        fa = self.maple
+        cx, cy = pip_faces.CENTRES["far"]
+        ink = fa.ink()
+        ink.ellipse(*fa.in_window([(cx, cy)])[0], 14.0, 18.0, pip_faces.EYE_INK)
+        layers = dict(pip_faces.overlays(1.0), WideFar=fa.drawn(ink))
+        cuts = pip_faces.gaze_cuts(fa, layers)
+        self.assertGreater(max(cut for _, _, cut, _ in cuts["WideFar"]), 0)
+
+    def test_nothing_that_moves_with_his_gaze_is_cut_by_its_patch(self):
+        for art_ in (self.maple, self.home):
+            cuts = pip_faces.gaze_cuts(art_, pip_faces.overlays(art_.scale))
+            for name, rows in cuts.items():
+                if name.startswith("Eye"):
+                    self.assertEqual(max(core for _, _, _, core in rows), 0, (art_.scale, name))
+                else:
+                    self.assertEqual(max(ink for _, _, ink, _ in rows), 0, (art_.scale, name))
 
 
 if __name__ == "__main__":

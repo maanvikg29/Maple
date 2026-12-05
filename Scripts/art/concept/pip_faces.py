@@ -44,6 +44,10 @@ CENTRES = {"near": (489.4, 316.9), "far": (571.1, 300.9)}
 GAZE_REACH = {"near": (7.0, 7.0), "far": (2.5, 7.0)}
 # The directions his eyes are checked at, at the edge of where they can look, degrees.
 GAZE_CHECKS = range(0, 360, 15)
+# … and the directions checked half-way there, degrees.
+GAZE_HALFWAY_CHECKS = range(0, 360, 45)
+# How far the masks everything that moves with his gaze is drawn through soften their edge, close-up px.
+PATCH_SOFTEN = 0.6
 
 # Appendix A's colours.
 EYE_INK = (48, 19, 12)
@@ -152,8 +156,14 @@ class FaceArt:
         start[holes] = self.picture[known].mean(axis=0)
         # Each hole carried in from its clean fur alone: a harmonic fill, 1500 rounds.
         self.covered = pip_rig.settled(start, known, holes, 1500)
-        # His moved eyes are drawn through their patch, 1 px in.
+        # His real eyes carry only the patch 1 px in from its rim (the rim's last pixels are part red fur).
         self.clips = {name: art.shrink(self.patches[name], 1) for name in ("near", "far")}
+        # Everything that moves with his gaze is drawn through its eye's whole patch, its edge softened by 0.6 close-up
+        # px as the covers' are (`PATCH_SOFTEN`): an eye's rim tucks under the patch's rim instead of being cut in
+        # steps. 0 to 1, the size of `picture`.
+        self.masks = {name: np.asarray(art.as_image(self.patches[name])
+                                       .filter(ImageFilter.GaussianBlur(PATCH_SOFTEN * scale))).astype(np.float64) / 255
+                      for name in ("near", "far")}
 
     def colour_bleed(self):
         """How far his lines' colour bleeds into the pale fur round them, in this size's pixels: the first ring (steps
@@ -227,9 +237,9 @@ class FaceArt:
         return self.own(self.picture, self.sticker(name))
 
     def patch(self, name):
-        """The mask everything that moves with his gaze is drawn through: its eye's patch, 1 px in (white, its alpha
-        the mask)."""
-        return self.own(np.full(self.picture.shape, 255.0), self.clips[name].astype(np.float64))
+        """The mask everything that moves with his gaze is drawn through: its eye's patch, its edge softened (`masks`;
+        white, its alpha the mask)."""
+        return self.own(np.full(self.picture.shape, 255.0), self.masks[name])
 
     def wide(self, name):
         cx, cy = CENTRES[name]
@@ -237,13 +247,15 @@ class FaceArt:
         if name == "near":
             ink.ellipse(*self.in_window([(cx, cy - 1.2)])[0], 12.4 * self.scale, 15.6 * self.scale, EYE_INK)
         else:
-            ink.ellipse(*self.in_window([(cx - 0.4, cy - 1.2)])[0], 11.0 * self.scale, 14.6 * self.scale, EYE_INK)
+            # Raised 0.5 px more than the near one, so looking fully down it stays inside his far patch's narrow foot.
+            ink.ellipse(*self.in_window([(cx - 0.4, cy - 1.7)])[0], 11.0 * self.scale, 14.6 * self.scale, EYE_INK)
         return self.drawn(ink)
 
     def closed(self, name, happy):
         """An eye squeezed shut: `^` (happy) or `∪` (soft)."""
         cx, cy = CENTRES[name]
-        w = 10.5 if name == "near" else 8.6
+        # The far `^` is a touch narrower than the far `∪`, so it stays inside his far patch wherever he looks.
+        w = 10.5 if name == "near" else 8.3 if happy else 8.6
         if happy:
             points = art.curve([(cx - w, cy + 4), (cx - w * 0.55, cy - 2.6), (cx, cy - 4.6), (cx + w * 0.55, cy - 2.6),
                                 (cx + w, cy + 4)], 12)
@@ -259,7 +271,8 @@ class FaceArt:
         if name == "near":
             line, rx, ry, width = [(cx - 12.5, cy - 1.5), (cx, cy + 2.2), (cx + 12.5, cy - 1.5)], 13.5, 17.5, 5.2
         else:
-            line, rx, ry, width = [(cx - 11.5, cy - 1.5), (cx, cy + 2.0), (cx + 11.5, cy - 1.5)], 12.0, 16.5, 4.8
+            # The far lid line is short enough to stay inside his narrow far patch wherever he looks.
+            line, rx, ry, width = [(cx - 9.5, cy - 1.5), (cx, cy + 2.0), (cx + 9.5, cy - 1.5)], 12.0, 16.5, 4.8
         line = art.curve(line, 12)
         top = [(cx + rx * np.cos(t), cy - ry * np.sin(t)) for t in np.linspace(0, np.pi, 24)]
         shape = [line[-1]] + top + [line[0]] + list(line)
@@ -269,7 +282,8 @@ class FaceArt:
         ImageDraw.Draw(mask).polygon([(x * k, y * k) for x, y in self.in_window(shape)], fill=255)
         under = np.zeros(self.dark.shape)
         under[y0:y0 + h, x0:x0 + w] = np.asarray(mask.resize((w, h), Image.LANCZOS)).astype(np.float64) / 255
-        out = self.own(self.covered, under)
+        # Only his patch: the fur round it never moves with his gaze.
+        out = self.own(self.covered, under * self.masks[name])
         ink = self.ink()
         ink.line(self.in_window(line), art.LINE, width * self.scale)
         ink.onto(out)
@@ -491,16 +505,51 @@ def check_faces(fa, layers):
         out = int(((alpha > 0.05) & ~region).sum())
         if out:
             failures.append(f"{where}: {name} reaches {out} px past its patch or his muzzle")
-    # His eyes stay inside their patches wherever he looks.
-    for eye in ("near", "far"):
-        across, updown = GAZE_REACH[eye]
-        for degrees in GAZE_CHECKS:
-            t = np.radians(degrees)
-            dx, dy = across * np.cos(t) * fa.scale, updown * np.sin(t) * fa.scale
-            out = int(((shifted(fa.eyes[eye], dx, dy) > 0.5) & ~fa.patches[eye]).sum())
-            if out:
-                failures.append(f"{where}: his {eye} eye looking {degrees}° goes {out} px past its patch")
+    # Nothing that moves with his gaze is cut by the patch it is drawn through, wherever he looks.
+    for name, rows in gaze_cuts(fa, layers).items():
+        real = name.startswith("Eye")
+        worst = max(row[3] if real else row[2] for row in rows)
+        print(f"faces, {where}: looking anywhere, {name} loses at most {worst} "
+              f"{'pixels of his eye' if real else 'ink pixels'} to its patch's edge")
+        for degrees, reach, ink, core in rows:
+            if (core if real else ink) > 0:
+                failures.append(f"{where}: {name} looking {degrees}° at {reach:g} of his reach loses "
+                                f"{core if real else ink} {'pixels of his eye' if real else 'ink pixels'} to its patch's edge")
     return failures
+
+
+# What `gaze_cuts` counts: ink is a pixel over half opaque and darker than this luma; it is cut where its mask is
+# under half. His real eye's own pixels (`FaceArt.eyes`) are cut where they are drawn at under `EYE_SHOWN`.
+INK_LUMA = 110
+EYE_SHOWN = 0.9
+
+
+def gaze_cuts(fa, layers):
+    """How much of each overlay that moves with his gaze (`Eye`, `Wide`, `Lid`, `Happy` and `Soft`, each side) its
+    patch's mask cuts as `stack` draws it, at every `GAZE_CHECKS` direction at the edge of his reach and every
+    `GAZE_HALFWAY_CHECKS` direction half-way there: {name: [(degrees, reach, ink cut, eye pixels cut or 0)]}."""
+    out = {}
+    for side in ("near", "far"):
+        side_name = side.capitalize()
+        mask = np.asarray(layers["Patch" + side_name].getchannel("A")).astype(np.float64) / 255
+        across, updown = GAZE_REACH[side]
+        gazes = ([(degrees, 1.0) for degrees in GAZE_CHECKS] + [(degrees, 0.5) for degrees in GAZE_HALFWAY_CHECKS])
+        for shape in ("Eye", "Wide", "Lid", "Happy", "Soft"):
+            name = shape + side_name
+            pixels = np.asarray(layers[name]).astype(np.float64)
+            rows = []
+            for degrees, reach in gazes:
+                t = np.radians(degrees)
+                dx, dy = across * np.cos(t) * reach * fa.scale, updown * np.sin(t) * reach * fa.scale
+                moved_ = moved(pixels, dx, dy)
+                ink = (moved_[..., 3] > 127.5) & (luma(moved_[..., :3]) < INK_LUMA)
+                cut = int((ink & (mask < 0.5)).sum())
+                core = 0
+                if shape == "Eye":
+                    core = int(((fa.crop(shifted(fa.eyes[side], dx, dy)) > 0.5) & (mask < EYE_SHOWN)).sum())
+                rows.append((degrees, reach, cut, core))
+            out[name] = rows
+    return out
 
 
 def sheet(fa, layers):
