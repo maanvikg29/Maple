@@ -107,8 +107,8 @@ struct VanHomePipFigure: View {
     var body: some View {
         let bent = shown
         ZStack {
-            layer("VanHomePipTail", .tail, bent)
-            layer("VanHomePipEarFar", .farEar, bent)
+            layer("VanHomePipTail", .tail, PipLayerBoxes.tail, bent)
+            layer("VanHomePipEarFar", .farEar, PipLayerBoxes.farEar, bent)
             if let basket {
                 // From his paw, as he holds it in the maple: it hangs, tips forward from where he grips it, and goes
                 // where his paw goes.
@@ -122,21 +122,21 @@ struct VanHomePipFigure: View {
             }
             // The far foot lifts up behind his belly.
             picture("VanHomePipFootFar").offset(y: -feet.far.lift * unit)
-            layer("VanHomePipBody", .none, bent)
+            layer("VanHomePipBody", .none, PipLayerBoxes.body, bent)
             // His far paw: out gripping the ladle or the basket, or hanging at his side. The reaching arm fades in over
             // the resting one, so the paw comes out as he gets back to his spot.
-            if handOut < 1 { layer("VanHomePipArmFar", .farArmRest, bent) }
-            if handOut > 0 { layer("VanHomePipArmFarOut", .farArm, bent).opacity(handOut) }
+            if handOut < 1 { layer("VanHomePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent) }
+            if handOut > 0 { layer("VanHomePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(handOut) }
             // The near foot tips its toes up about its heel.
             picture("VanHomePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: Self.nearHeel)
-            layer("VanHomePipArmNear", .nearArm, bent)
-            VanPipBent(.none, body: bent, unit: unit, corner: .zero, detail: Self.detail) {
+            layer("VanHomePipArmNear", .nearArm, PipLayerBoxes.nearArm, bent)
+            VanPipBent(.none, body: bent, unit: unit, corner: .zero, box: PipLayerBoxes.head, detail: Self.detail) {
                 ZStack(alignment: .topLeading) {
                     picture("VanHomePipHead")
                     VanPipFace(prefix: "VanHomePipFace", mix: bent.face, gaze: bent.gaze, unit: unit, corner: .zero)
                 }
             }
-            layer("VanHomePipEarNear", .nearEar, bent)
+            layer("VanHomePipEarNear", .nearEar, PipLayerBoxes.nearEar, bent)
         }
         .frame(width: Self.side * unit, height: Self.side * unit)
     }
@@ -156,8 +156,8 @@ struct VanHomePipFigure: View {
             .frame(width: Self.side * unit, height: Self.side * unit)
     }
 
-    private func layer(_ name: String, _ limb: PipLimb, _ bent: PipBody) -> some View {
-        VanPipBent(limb, body: bent, unit: unit, corner: .zero, detail: Self.detail) {
+    private func layer(_ name: String, _ limb: PipLimb, _ box: PipLayerBox, _ bent: PipBody) -> some View {
+        VanPipBent(limb, body: bent, unit: unit, corner: .zero, box: box, detail: Self.detail) {
             picture(name)
         }
     }
@@ -198,9 +198,9 @@ struct VanTreePipFigure: View {
     var body: some View {
         let bent = shown
         ZStack {
-            // His tail can swing out past the square's left edge: it is given room.
-            layer("VanTreePipTail", .tail, bent, reach: 90)
-            layer("VanTreePipEarFar", .farEar, bent)
+            // His tail can swing out past the square's left edge: its box reaches past it.
+            layer("VanTreePipTail", .tail, PipLayerBoxes.tail, bent)
+            layer("VanTreePipEarFar", .farEar, PipLayerBoxes.farEar, bent)
             if let heap {
                 // In his paw: it goes where his paw goes.
                 let paw = VanPipPaw.shift(of: VanPipPaw.grip, bent)
@@ -209,13 +209,13 @@ struct VanTreePipFigure: View {
             }
             // The far foot is mostly under his belly: it lifts up behind him.
             picture("VanTreePipFootFar").offset(y: -feet.far.lift * unit)
-            layer("VanTreePipBody", .none, bent)
-            if handOut < 1 { layer("VanTreePipArmFar", .farArmRest, bent) }
-            if handOut > 0 { layer("VanTreePipArmFarOut", .farArm, bent).opacity(handOut) }
+            layer("VanTreePipBody", .none, PipLayerBoxes.body, bent)
+            if handOut < 1 { layer("VanTreePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent) }
+            if handOut > 0 { layer("VanTreePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(handOut) }
             // The near foot tips its toes up about its heel.
             picture("VanTreePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: PipSquare.nearHeel)
-            layer("VanTreePipArmNear", .nearArm, bent)
-            VanPipBent(.none, body: bent, unit: unit, corner: PipSquare.corner) {
+            layer("VanTreePipArmNear", .nearArm, PipLayerBoxes.nearArm, bent)
+            VanPipBent(.none, body: bent, unit: unit, corner: PipSquare.corner, box: PipLayerBoxes.head) {
                 ZStack(alignment: .topLeading) {
                     picture("VanTreePipHead")
                     VanPipFace(
@@ -223,7 +223,7 @@ struct VanTreePipFigure: View {
                     )
                 }
             }
-            layer("VanTreePipEarNear", .nearEar, bent)
+            layer("VanTreePipEarNear", .nearEar, PipLayerBoxes.nearEar, bent)
         }
         .frame(width: PipSquare.width * unit, height: PipSquare.height * unit)
     }
@@ -243,8 +243,8 @@ struct VanTreePipFigure: View {
             .frame(width: PipSquare.width * unit, height: PipSquare.height * unit)
     }
 
-    private func layer(_ name: String, _ limb: PipLimb, _ bent: PipBody, reach: Double = 0) -> some View {
-        VanPipBent(limb, body: bent, unit: unit, corner: PipSquare.corner, reach: reach) {
+    private func layer(_ name: String, _ limb: PipLimb, _ box: PipLayerBox, _ bent: PipBody) -> some View {
+        VanPipBent(limb, body: bent, unit: unit, corner: PipSquare.corner, box: box) {
             picture(name)
         }
     }

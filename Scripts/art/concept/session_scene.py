@@ -26,7 +26,7 @@ import random
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("build_concept_art", HERE / "build_concept_art.py")
@@ -461,12 +461,6 @@ def heap_onto(sprite, leaves, count=len(HEAP)):
         small = leaf.resize((round(leaf.width * k), round(leaf.height * k)), Image.LANCZOS)
         small = small.rotate(-turn, resample=Image.BICUBIC, expand=True)
         sprite.alpha_composite(small, (round(x - x0 - small.width / 2), round(y - y0 - small.height / 2)))
-
-
-def grow(mask, px):
-    """A mask grown by about `px` pixels each way."""
-    image = Image.fromarray(mask.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(2 * px + 1))
-    return np.asarray(image) > 0
 
 
 def tree_arm_fur(alone):

@@ -7,31 +7,32 @@ import SwiftUI
 /// come apart. Whatever `layer` draws bends with it: his face, drawn into the head layer, tilts and nods with his head.
 ///
 /// The layer is a square of his close-up (`pip-from-van.jpg`) whose top-left is `corner` in the close-up's pixels,
-/// drawn at `unit` points to a pixel. A layer that can bend out past its square's edge (the tail, in the maple's
-/// square) is given `reach` pixels of room on every side, so it is never cut off; the room takes no space in a layout.
-/// At rest the shader is off, and the layer is drawn exactly as it is.
+/// drawn at `unit` points to a pixel, and it takes exactly that square's space in a layout, bent or at rest. At rest
+/// the shader is off, and the layer is drawn exactly as it is.
 ///
-/// Bent, the layer is drawn offscreen first and the shader samples that drawing. So that a bent layer stays as crisp
-/// as one at rest, which is drawn straight from its picture, the offscreen drawing holds a little more than the
-/// picture's own detail: it is made larger by `supersampling`, bent, and shrunk back. `detail` is the layer's
-/// picture's pixels to one of the close-up's: 1 for the maple's layers, ½ for home's.
+/// Bent, the shader runs only over `box`, the part of the close-up the layer can ever cover within his limits
+/// (`PipLayerBoxes`), which may reach past the square's edge (the tail, in the maple's square): the layer is drawn
+/// offscreen over that box alone, the shader samples that drawing, and the result is laid back where the box lies. So
+/// that a bent layer stays as crisp as one at rest, which is drawn straight from its picture, the offscreen drawing
+/// holds a little more than the picture's own detail: it is made larger by `supersampling`, bent, and shrunk back.
+/// `detail` is the layer's picture's pixels to one of the close-up's: 1 for the maple's layers, ½ for home's.
 struct VanPipBent<Layer: View>: View {
     private let bend: PipBend
     private let unit: Double
     private let corner: CGPoint
-    private let reach: Double
+    private let box: PipLayerBox
     private let detail: Double
     private let layer: Layer
     @Environment(\.displayScale) private var displayScale
 
     init(
-        _ limb: PipLimb, body: PipBody, unit: Double, corner: CGPoint, reach: Double = 0, detail: Double = 1,
+        _ limb: PipLimb, body: PipBody, unit: Double, corner: CGPoint, box: PipLayerBox, detail: Double = 1,
         @ViewBuilder layer: () -> Layer
     ) {
         bend = PipBend(body: body, limb: limb)
         self.unit = unit
         self.corner = corner
-        self.reach = reach
+        self.box = box
         self.detail = detail
         self.layer = layer()
     }
@@ -65,24 +66,36 @@ struct VanPipBent<Layer: View>: View {
 
     private var bent: some View {
         let k = Self.supersampling(unit: unit, detail: detail, displayScale: displayScale)
-        let room = reach * unit
+        // The offscreen drawing's points to a close-up pixel, and its pixels to one. The box is grown onto the grid
+        // the whole square's drawing had, so every offscreen pixel lies where it did then.
+        let scale = unit * k
+        let crop = box.snapped(from: PipBendPoint(corner.x, corner.y), grid: scale * displayScale)
         // The farthest any point is drawn from where it comes from, in close-up pixels: the tail's tip, with his chest
         // leant 4° and the tail swung 10°, moves 104 (measured over his tail).
-        let farthest = 110 * unit * k
+        let farthest = 110 * scale
         let shader = ShaderLibrary.pipBend(
-            .float(unit * k), .float2(Double(corner.x) - reach, Double(corner.y) - reach),
+            .float(scale), .float2(crop.x0, crop.y0),
             .float(bend.chest), .float(bend.head), .float(Double(bend.limb.rawValue)), .float(bend.limbAngle)
         )
-        return VanPipResized(by: 1 / k) {
-            VanPipResized(by: k) {
-                layer
-                    .padding(room)
-                    .scaleEffect(k, anchor: .topLeading)
+        // The layer itself, hidden, takes its space; the bent box is drawn over it from where the box lies.
+        return layer.hidden().overlay(alignment: .topLeading) {
+            VanPipResized(by: 1 / k) {
+                Color.clear
+                    .frame(width: crop.width * scale, height: crop.height * scale)
+                    .overlay(alignment: .topLeading) {
+                        VanPipResized(by: k) {
+                            layer.scaleEffect(k, anchor: .topLeading)
+                        }
+                        .offset(x: (corner.x - crop.x0) * scale, y: (corner.y - crop.y0) * scale)
+                    }
+                    .clipped()
+                    .distortionEffect(shader, maxSampleOffset: CGSize(width: farthest, height: farthest))
+                    // Moved to where the box lies while still larger, by a whole number of its pixels: moved after
+                    // it is shrunk back, by a fraction of a screen pixel, it lands on the screen's pixels differently.
+                    .offset(x: (crop.x0 - corner.x) * scale, y: (crop.y0 - corner.y) * scale)
+                    .scaleEffect(1 / k, anchor: .topLeading)
             }
-            .distortionEffect(shader, maxSampleOffset: CGSize(width: farthest, height: farthest))
-            .scaleEffect(1 / k, anchor: .topLeading)
         }
-        .padding(-room)
     }
 }
 

@@ -994,12 +994,156 @@ def check_fills(layers, size):
     return check_carried_lines(layers, size) + check_far_side(layers, size) + check_cheek(layers, size)
 
 
+# ---------- each layer's box ----------
+
+# The layers that bend, back to front, each drawn by the app through the shader inside its own box (`VanPipBent`).
+BOXED = ["tail", "farEar", "body", "farArmRest", "farArm", "nearArm", "head", "nearEar"]
+# How far each box reaches past the farthest any of its layer's pixel centres is moved, close-up px: the shader's
+# bilinear footprint, the soft edge, and what a pose between the grid's values can add.
+BOX_MARGIN = 4
+# The grid of poses the boxes are worked out over: his chest and head, and how many turns of the layer's own limb.
+BOX_CHEST = np.linspace(-4.0, 4.0, 5)
+BOX_HEAD = np.linspace(-9.0, 9.0, 5)
+BOX_LIMB_TURNS = 9
+# The gate: how many random poses inside his limits, the seed they come from, and how far inside its box every moved
+# pixel centre must stay, close-up px.
+BOX_GATE_POSES = 300
+BOX_GATE_SEED = 13
+BOX_GATE_INSIDE = 2
+# Where the face overlays' edges are moved from, close-up px apart.
+FACE_EDGE_STEP = 4
+# What the boxes are measured against: eight whole squares at home, and the maple's layers as they were drawn before
+# they had boxes (seven of `PIP_BOX`, and the tail's with 90 px of room on every side).
+HOME_SQUARES = 8 * 880 * 880
+MAPLE_SQUARES = 7 * 610 * 580 + 790 * 760
+
+
+def edge_pixels(mask):
+    """The pixels of a mask with a 4-neighbour outside it."""
+    padded = np.pad(mask, 1)
+    inner = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+    return mask & ~inner
+
+
+def box_turns(layer):
+    """The turns of a layer's own limb the boxes are worked out at, degrees."""
+    limb = LAYER_LIMB[layer]
+    if limb == "none":
+        return np.zeros(1)
+    reach = LIMITS[LIMB_ANGLE[limb]]
+    return np.linspace(-reach, reach, BOX_LIMB_TURNS)
+
+
+def moved_extent(x, y, layer):
+    """The least and most x and y the points reach, moved by the layer's bend through the grid of poses."""
+    limb = LAYER_LIMB[layer]
+    lo, hi = np.array([np.inf, np.inf]), np.array([-np.inf, -np.inf])
+    for chest in BOX_CHEST:
+        for head in BOX_HEAD:
+            for turn in box_turns(layer):
+                qx, qy = forward(x, y, np.radians(chest), np.radians(head), limb, np.radians(turn))
+                lo = np.minimum(lo, (qx.min(), qy.min()))
+                hi = np.maximum(hi, (qx.max(), qy.max()))
+    return lo, hi
+
+
+def whole_box(lo, hi):
+    """The smallest whole-pixel box holding everything from `lo` to `hi`, grown by `BOX_MARGIN`."""
+    return (int(np.floor(lo[0])) - BOX_MARGIN, int(np.floor(lo[1])) - BOX_MARGIN,
+            int(np.ceil(hi[0])) + BOX_MARGIN, int(np.ceil(hi[1])) + BOX_MARGIN)
+
+
+def mask_box(mask, layer, edges_only=True):
+    """The box a layer's drawn pixels (`mask`) stay inside through the grid of poses: their centres, every one or only
+    those on the mask's edge (the bend is continuous and never folds, so the edge bounds what is inside it)."""
+    ys, xs = np.nonzero(edge_pixels(mask) if edges_only else mask)
+    return whole_box(*moved_extent(xs + 0.5, ys + 0.5, layer))
+
+
+def face_extents():
+    """Each face overlay's extent in the close-up, at both sizes ((x0, y0, x1, y1), x1 and y1 just past it), grown by
+    the farthest a gaze moves an eye each way."""
+    import pip_faces  # It imports this module.
+
+    across = max(reach[0] for reach in pip_faces.GAZE_REACH.values())
+    updown = max(reach[1] for reach in pip_faces.GAZE_REACH.values())
+    wx, wy = pip_faces.WINDOW[:2]
+    out = {}
+    for scale in (1.0, 0.5):
+        for name, image in pip_faces.overlays(scale).items():
+            ys, xs = np.nonzero(np.asarray(image.getchannel("A")) > 0)
+            if len(xs) == 0:
+                continue
+            out[(name, scale)] = (wx + xs.min() / scale - across, wy + ys.min() / scale - updown,
+                                  wx + (xs.max() + 1) / scale + across, wy + (ys.max() + 1) / scale + updown)
+    return out
+
+
+def rectangle_edge(box, step=FACE_EDGE_STEP):
+    """Points round a rectangle's edge, its corners and every `step` px between them."""
+    x0, y0, x1, y1 = box
+    xs = np.append(np.arange(x0, x1, step), x1)
+    ys = np.append(np.arange(y0, y1, step), y1)
+    return (np.concatenate([xs, xs, np.full(len(ys), x0), np.full(len(ys), x1)]),
+            np.concatenate([np.full(len(xs), y0), np.full(len(xs), y1), ys, ys]))
+
+
+def joined(a, b):
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
+def layer_boxes(drawn, faces=None):
+    """The box each bent layer (`BOXED`) stays inside however he bends within his limits, in the close-up's whole
+    pixels: {layer: (x0, y0, x1, y1)}, x1 and y1 just past it, not clamped to the square. Its drawn pixels (`drawn`)
+    moved through a grid of poses, grown by `BOX_MARGIN`; the head's box also holds every face overlay
+    (`face_extents`, or `faces` if given) moved through the head's poses."""
+    boxes = {layer: mask_box(drawn[layer], layer) for layer in BOXED}
+    for extent in (face_extents() if faces is None else faces).values():
+        boxes["head"] = joined(boxes["head"], whole_box(*moved_extent(*rectangle_edge(extent), "head")))
+    return boxes
+
+
+def gate_poses(count=BOX_GATE_POSES, seed=BOX_GATE_SEED):
+    """`count` random poses inside his limits, every angle uniform between its limits: {part: degrees}."""
+    rng = np.random.default_rng(seed)
+    return [{part: float(rng.uniform(-reach, reach)) for part, reach in LIMITS.items()} for _ in range(count)]
+
+
+def check_boxes(drawn, boxes, poses):
+    """Box gate: in every pose, every drawn pixel centre of every bent layer, moved by the bend, lies inside its
+    layer's box shrunk by `BOX_GATE_INSIDE`. Returns the failures."""
+    failures = []
+    for layer in BOXED:
+        limb = LAYER_LIMB[layer]
+        ys, xs = np.nonzero(drawn[layer])
+        x, y = xs + 0.5, ys + 0.5
+        x0, y0, x1, y1 = boxes[layer]
+        x0, y0, x1, y1 = x0 + BOX_GATE_INSIDE, y0 + BOX_GATE_INSIDE, x1 - BOX_GATE_INSIDE, y1 - BOX_GATE_INSIDE
+        for pose in poses:
+            turn = pose[LIMB_ANGLE[limb]] if limb != "none" else 0.0
+            qx, qy = forward(x, y, np.radians(pose["chest"]), np.radians(pose["head"]), limb, np.radians(turn))
+            out = max(x0 - qx.min(), y0 - qy.min(), qx.max() - x1, qy.max() - y1)
+            if out > 0:
+                failures.append(f"{layer} leaves its box by {out:.2f} px at {pose}")
+                break
+    return failures
+
+
+def box_line(boxes):
+    """The build's line about the boxes: each box, and their area against the squares they replace."""
+    area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in boxes.values())
+    each = ", ".join(f"{layer} {box}" for layer, box in boxes.items())
+    return (f"boxes: {each}; {area} px in all, {area / HOME_SQUARES:.3f} of eight whole squares at home "
+            f"({HOME_SQUARES}) and {area / MAPLE_SQUARES:.3f} of the maple's layers before ({MAPLE_SQUARES})")
+
+
 # ---------- the generated files ----------
 
 GENERATED = "// Generated by Scripts/art/concept/pip_rig.py; do not edit."
 GEOMETRY_SWIFT = art.ROOT / "MapleKit/Sources/MapleCore/Van/PipBendGeometry.swift"
 GEOMETRY_METAL = art.ROOT / "App/Features/Van/PipBendGeometry.h"
 SAMPLES_SWIFT = art.ROOT / "MapleKit/Tests/MapleCoreTests/PipBendSamples.swift"
+BOXES_SWIFT = art.ROOT / "MapleKit/Sources/MapleCore/Van/PipLayerBoxes.swift"
 # How many points `PipBendSamples` takes in each layer, about.
 SAMPLES_PER_LIMB = 300
 
@@ -1122,11 +1266,28 @@ def bend_samples_swift(drawn):
     return "\n".join(lines) + "\n"
 
 
-def write_generated(drawn):
-    """Writes the bend's geometry for MapleCore and the shader, and the points the Swift tests check it at."""
+def layer_boxes_swift(boxes):
+    """`PipLayerBoxes.swift`: each bent layer's box (`layer_boxes`) for MapleCore."""
+    lines = [GENERATED, "",
+             "/// The box each of Pip's layers stays inside however he bends within his limits (`PipLimits`), in his "
+             "close-up's",
+             "/// pixels: his drawing runs the bend only there (`VanPipBent`). The head's box holds every face drawn "
+             "into it.",
+             "public enum PipLayerBoxes {"]
+    for layer in BOXED:
+        x0, y0, x1, y1 = boxes[layer]
+        lines.append(f"    public static let {layer} = PipLayerBox(x0: {x0}, y0: {y0}, x1: {x1}, y1: {y1})")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def write_generated(drawn, boxes=None):
+    """Writes the bend's geometry for MapleCore and the shader, the points the Swift tests check it at, and each bent
+    layer's box (`layer_boxes`, worked out from `drawn` unless given)."""
     GEOMETRY_SWIFT.write_text(geometry_swift(), encoding="utf-8")
     GEOMETRY_METAL.write_text(geometry_metal(), encoding="utf-8")
     SAMPLES_SWIFT.write_text(bend_samples_swift(drawn), encoding="utf-8")
+    BOXES_SWIFT.write_text(layer_boxes_swift(layer_boxes(drawn) if boxes is None else boxes), encoding="utf-8")
 
 
 def render_limit_poses(bender, layers, size, folder):
@@ -1144,8 +1305,8 @@ def render_limit_poses(bender, layers, size, folder):
 # ---------- the build ----------
 
 def build(preview=None):
-    """Makes his layers at both sizes and checks them (at rest, his fills and cut, folds, the inverse, reach and
-    cracks); if a check fails, stops the build before writing anything. Then writes the layers' imagesets and the generated files. With
+    """Makes his layers at both sizes and checks them (at rest, his fills and cut, folds, the inverse, reach, cracks
+    and each layer's box); if a check fails, stops the build before writing anything. Then writes the layers' imagesets and the generated files. With
     `preview` (a folder), also saves there each size laid back together at rest, both ways his far arm can be, and the
     limit poses (`render_limit_poses`)."""
     sizes = [(tree_size(), "VanTreePip"), (home_size(), "VanHomePip")]
@@ -1158,6 +1319,9 @@ def build(preview=None):
     failures += check_bend(drawn)
     bender = Bender(drawn)
     failures += check_cracks(bender, layer_sets, crack_poses())
+    boxes = layer_boxes(drawn)
+    failures += check_boxes(drawn, boxes, gate_poses())
+    print(box_line(boxes))
     if failures:
         raise SystemExit("Pip's layers failed their checks:\n  " + "\n  ".join(failures))
     for (size, prefix), (_, layers) in zip(sizes, layer_sets):
@@ -1165,7 +1329,7 @@ def build(preview=None):
             # His feet are written as they have been, by `build_concept_art.main`.
             if name not in ("footNear", "footFar"):
                 art.imageset(prefix + NAMES[name], f"{(prefix + NAMES[name]).lower()}.png", layers[name])
-    write_generated(drawn)
+    write_generated(drawn, boxes)
     if preview is not None:
         for size, layers in layer_sets:
             where = "maple" if size.scale == 1.0 else "home"

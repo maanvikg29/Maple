@@ -119,5 +119,72 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(pip_rig.home_size().shape, (440, 440))
 
 
+class LayerBoxTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.drawn = pip_rig.drawn_masks([(size, pip_rig.every_layer(size))
+                                         for size in (pip_rig.tree_size(), pip_rig.home_size())])
+        cls.faces = pip_rig.face_extents()
+        cls.boxes = pip_rig.layer_boxes(cls.drawn, cls.faces)
+
+    def moved(self, layer, pose):
+        """The layer's drawn pixel centres moved by `pose` ({part: degrees})."""
+        limb = pip_rig.LAYER_LIMB[layer]
+        ys, xs = np.nonzero(self.drawn[layer])
+        turn = pose.get(pip_rig.LIMB_ANGLE[limb], 0.0) if limb != "none" else 0.0
+        return pip_rig.forward(xs + 0.5, ys + 0.5, np.radians(pose.get("chest", 0.0)), np.radians(pose.get("head", 0.0)),
+                               limb, np.radians(turn))
+
+    def assertInside(self, x, y, box, margin, what):
+        x0, y0, x1, y1 = box
+        self.assertGreaterEqual(float(np.min(x)) - x0, margin, what)
+        self.assertGreaterEqual(float(np.min(y)) - y0, margin, what)
+        self.assertGreaterEqual(x1 - float(np.max(x)), margin, what)
+        self.assertGreaterEqual(y1 - float(np.max(y)), margin, what)
+
+    def test_the_eight_bent_layers_have_whole_pixel_boxes(self):
+        self.assertEqual(list(self.boxes), ["tail", "farEar", "body", "farArmRest", "farArm", "nearArm", "head", "nearEar"])
+        for layer, box in self.boxes.items():
+            self.assertTrue(all(isinstance(v, int) for v in box), layer)
+            self.assertLess(box[0], box[2], layer)
+            self.assertLess(box[1], box[3], layer)
+
+    def test_each_box_holds_its_layer_at_rest_with_the_margin_to_spare(self):
+        for layer, box in self.boxes.items():
+            self.assertInside(*self.moved(layer, {}), box, pip_rig.BOX_MARGIN, layer)
+
+    def test_every_limit_at_once_keeps_every_pixel_inside_its_box(self):
+        for sign in (1, -1):
+            pose = {part: sign * reach for part, reach in pip_rig.LIMITS.items()}
+            for layer, box in self.boxes.items():
+                self.assertInside(*self.moved(layer, pose), box, 0, f"{layer} {pose}")
+
+    def test_the_heads_box_holds_the_sweat_drop(self):
+        for scale in (1.0, 0.5):
+            x0, y0, x1, y1 = self.faces[("Sweat", scale)]
+            bx0, by0, bx1, by1 = self.boxes["head"]
+            self.assertTrue(bx0 <= x0 and by0 <= y0 and x1 <= bx1 and y1 <= by1, scale)
+
+    def test_edge_pixels_alone_give_the_same_box_as_all_of_them(self):
+        self.assertEqual(pip_rig.mask_box(self.drawn["tail"], "tail", edges_only=True),
+                         pip_rig.mask_box(self.drawn["tail"], "tail", edges_only=False))
+
+    def test_the_gate_passes_the_boxes_and_stops_one_too_small(self):
+        poses = pip_rig.gate_poses(20)
+        self.assertEqual(pip_rig.check_boxes(self.drawn, self.boxes, poses), [])
+        x0, y0, x1, y1 = self.boxes["tail"]
+        small = dict(self.boxes, tail=(x0, y0, x1, (y0 + y1) // 2))
+        failures = pip_rig.check_boxes(self.drawn, small, poses)
+        self.assertEqual(len(failures), 1)
+        self.assertTrue(failures[0].startswith("tail leaves its box by "), failures[0])
+
+    def test_the_swift_boxes_say_where_they_come_from_and_name_all_eight(self):
+        text = pip_rig.layer_boxes_swift(self.boxes)
+        self.assertTrue(text.startswith(pip_rig.GENERATED))
+        for layer, (x0, y0, x1, y1) in self.boxes.items():
+            self.assertIn(f"    public static let {layer} = PipLayerBox(x0: {x0}, y0: {y0}, x1: {x1}, y1: {y1})\n", text)
+        self.assertIn("public enum PipLayerBoxes {", text)
+
+
 if __name__ == "__main__":
     unittest.main()

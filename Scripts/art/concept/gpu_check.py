@@ -11,7 +11,8 @@ For each pose this finds where the render lies in the bench's square on the scre
 the best match within the square and 24 pixels round it), then passes the pose when:
 - the mean absolute difference over the render, every channel, is at most 2 levels; and
 - with both images blurred by 1 pixel (Gaussian), no pixel's worst channel differs by more than 40 levels, except within
-  2 pixels of his outline (the edge of the render's non-white shape).
+  2 pixels of his outline (the edge of the render's non-white shape); and
+- it is found where the bench puts it, the square's own (0, 0), to within 0.5 close-up pixels along either axis.
 The blur takes out the difference between the phone's image filtering and Python's (at most about 20 levels once
 blurred, measured), while any part bent even a pixel out of place still shows as 50 levels or more along its lines.
 
@@ -33,6 +34,8 @@ ORIGIN = (75, 600)
 SIDE = 1056
 # How far outside the square the render may be found.
 MARGIN = 24
+# How far from the square's own (0, 0) the render may be found, in close-up pixels along either axis.
+PLACED = 0.5
 
 
 def rgb_on_white(path):
@@ -96,12 +99,13 @@ def main():
         mean = np.abs(drawn - render).mean()
         apart = np.abs(blurred(drawn) - blurred(render)).max(axis=2)
         bad = (apart > 40) & ~outline_band(render)
-        passed = mean <= 2 and not bad.any()
-        failed |= not passed
         at = ((x0 + dx - ORIGIN[0]) / 1.2, (y0 + dy - ORIGIN[1]) / 1.2)
+        placed = abs(at[0]) <= PLACED and abs(at[1]) <= PLACED
+        passed = mean <= 2 and not bad.any() and placed
+        failed |= not passed
         print(f"pose {n} {found[0].stem[len(f'pose-{n}-'):]}: found at close-up ({at[0]:.1f}, {at[1]:.1f}) of the square; "
               f"mean {mean:.2f}; blurred worst {apart.max():.0f}; off by more than 40 away from his outline: "
-              f"{int(bad.sum())} -> {'pass' if passed else 'FAIL'}")
+              f"{int(bad.sum())}{'' if placed else '; not where the bench puts it'} -> {'pass' if passed else 'FAIL'}")
         picture = np.clip(apart * 4, 0, 255)
         picture = np.dstack([picture] * 3)
         picture[bad] = (255, 0, 0)
