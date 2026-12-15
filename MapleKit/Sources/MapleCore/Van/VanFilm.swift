@@ -161,7 +161,7 @@ public enum VanFilm: Sendable, Equatable {
     private static let startRun: [PipLeg] = {
         var facing = true
         let path = [HomeGround.doormat] + HomeGround.frontPath.filter { $0.x > 480 && $0.x < HomeGround.doormat.x }.reversed()
-            + [HomePoint(480, 2050)]
+            + [HomePoint(480, 2003)]
         let length = zip(path, path.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
         return PipLeg.along(path, pace: length / 2.2, stride: 110, kind: .run, facing: &facing)
     }()

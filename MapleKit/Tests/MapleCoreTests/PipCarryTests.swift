@@ -31,6 +31,91 @@ struct PipCarryTests {
         #expect(HomeGround.clamp(x: .nan, y: .nan) == HomeGround.clamp(x: PipHome.standX, y: PipHome.standY))
     }
 
+    @Test("He stands on the lawn's top, never on the dark side-face under its lip")
+    func lawnTop() {
+        for x in stride(from: 140.0, through: 1760, by: 5) {
+            let y = HomeGround.landing(x: x)
+            #expect(HomeGround.onLawn(x: x, y: y), "landing at \(x)")
+            #expect(y <= HomeGround.grassFront(x: x) - HomeGround.rim - 4 + 1e-9, "landing at \(x)")
+            // A held Pip dragged below the lawn stops at its lip, not at the foot of the side-face.
+            #expect(HomeGround.clamp(x: x, y: 5000).y <= HomeGround.lawnFront(x: x) - 4 + 1e-9, "clamp at \(x)")
+        }
+        #expect(HomeGround.onLawn(x: PipHome.grassX, y: PipHome.grassY, margin: 20))
+        #expect(HomeGround.onLawn(x: HomeGround.leapTo.x, y: HomeGround.leapTo.y, margin: 20))
+        // The old landing line and the old path's low points were on the side-face.
+        #expect(!HomeGround.onLawn(x: 640, y: 2125) && !HomeGround.onLawn(x: 960, y: 2150))
+        #expect(!HomeGround.onLawn(x: 30, y: 1700) && !HomeGround.onLawn(x: .nan, y: 1800))
+    }
+
+    @Test("The way along the lawn is on its top all the way, from every landing to the doormat")
+    func routesOnLawn() {
+        #expect(HomeGround.frontPath.contains(HomeGround.leapTo) && HomeGround.frontPath.contains(HomeGround.doormat))
+        var starts = stride(from: 140.0, through: 1760, by: 20).map { HomePoint($0, HomeGround.landing(x: $0)) }
+        starts += [HomeGround.leapTo, HomePoint(PipHome.grassX, PipHome.grassY)]
+        // And from anywhere else on the lawn he can be set down.
+        for x in stride(from: 140.0, through: 1760, by: 10) {
+            for y in stride(from: 1400.0, through: 2200, by: 6) where HomeGround.onLawn(x: x, y: y) && y <= HomeGround.lawnFront(x: x) - 4 {
+                starts.append(HomePoint(x, y))
+            }
+        }
+        #expect(starts.count > 3000)
+        for start in starts {
+            let route = HomeGround.routeHome(from: start)
+            for (a, b) in zip(route, route.dropFirst()) {
+                let steps = max(1, Int(hypot(b.x - a.x, b.y - a.y) / 4))
+                for step in 0 ... steps {
+                    let u = Double(step) / Double(steps)
+                    let (x, y) = (a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
+                    #expect(HomeGround.onLawn(x: x, y: y, margin: -0.5), "from \(start): (\(x), \(y))")
+                }
+            }
+        }
+    }
+
+    @Test("The van's floor has room for him only beside the cat: between x 1070 and 1270")
+    func floorBesideTheCat() {
+        #expect(HomeGround.floorLanding(x: 900, y: 1000) == HomePoint(1070, 1600))
+        #expect(HomeGround.floorLanding(x: 720, y: 1690).x == 1070)
+        #expect(HomeGround.floorLanding(x: 1320, y: 1500) == HomePoint(1270, 1600))
+        #expect(HomeGround.floorLanding(x: 1185, y: 1650) == HomePoint(1185, 1650))
+        #expect(HomeGround.floorLanding(x: 1185, y: 5000).y == HomeGround.floor(x: 1185))
+        // Never nearer the viewer than his spot, even where the sill is: the run to his spot stays on the floor.
+        #expect(HomeGround.floorLanding(x: 1070, y: 1700) == HomePoint(1070, PipHome.standY))
+        #expect(HomeGround.floorLanding(x: .nan, y: .nan) == HomePoint(PipHome.standX, HomeGround.floorBack))
+    }
+
+    @Test("The bench, the worktop and the crates on the roof are solid: let go on one or above it, he comes down on it")
+    func perches() {
+        #expect(HomeGround.perch(x: 1265, y: 1740)?.perch.name == .bench)
+        #expect(HomeGround.perch(x: 1265, y: 1740)?.spot == HomePoint(1265, 1748))
+        // Past its end he comes down on its nearest free part: clear of his basket at the bench's left end.
+        #expect(HomeGround.perch(x: 1160, y: 1700)?.spot == HomePoint(1235, 1765))
+        #expect(HomeGround.perch(x: 480, y: 1450)?.perch.name == .worktop)
+        #expect(HomeGround.perch(x: 480, y: 1450)?.spot == HomePoint(525, 1428))
+        #expect(HomeGround.perch(x: 1100, y: 700)?.perch.name == .roofBlanket)
+        #expect(HomeGround.perch(x: 1100, y: 580)?.perch.name == .roofBlanket)
+        #expect(HomeGround.perch(x: 1300, y: 600)?.perch.name == .roofCushion)
+        // Below a perch's reach, over the lawn, in the maple or inside the van there is none.
+        #expect(HomeGround.perch(x: 1100, y: 760) == nil)
+        #expect(HomeGround.perch(x: 1600, y: 400) == nil)
+        #expect(HomeGround.perch(x: 300, y: 1000) == nil)
+        #expect(HomeGround.perch(x: 1200, y: 1500) == nil)
+        #expect(HomeGround.perch(x: .nan, y: 0) == nil)
+    }
+
+    @Test("What his feet are on: the lawn, the van's floor, a perch, or nothing")
+    func surfaces() {
+        #expect(HomeGround.surface(x: PipHome.standX, y: PipHome.standY) == .vanFloor)
+        #expect(HomeGround.surface(x: 1092, y: 1636) == .vanFloor)
+        #expect(HomeGround.surface(x: PipHome.benchX, y: PipHome.benchY) == .perch(.bench))
+        #expect(HomeGround.surface(x: PipHome.grassX, y: PipHome.grassY) == .lawn)
+        #expect(HomeGround.surface(x: 525, y: 1428) == .perch(.worktop))
+        // The stroll's old stops, the rake's old spot's leaves, and on the cat.
+        #expect(HomeGround.surface(x: 1715, y: 1780) == nil && HomeGround.surface(x: 1610, y: 1872) == nil)
+        #expect(HomeGround.surface(x: 1650, y: 1810) == nil)
+        #expect(HomeGround.surface(x: 900, y: 1600) == nil)
+    }
+
     @Test("What's under a place: the maple's canopy and trunk, the van's floor inside, or open ground and sky")
     func regions() {
         #expect(HomeGround.region(x: 600, y: 300) == .maple)
@@ -132,8 +217,8 @@ struct PipCarryTests {
 
     @Test("Let go on the grass, he's down at once")
     func onTheGrass() {
-        let plan = PipCarry.Return(x: 900, y: 2140, facesLeft: false)
-        #expect(abs(plan.feet(at: 0.1).y - 2140) < 2)
+        let plan = PipCarry.Return(x: 900, y: 2120, facesLeft: false)
+        #expect(abs(plan.feet(at: 0.1).y - 2120) < 2)
     }
 
     @Test("Let go in the maple, he climbs down the trunk to above the van's back door and leaps down in front of it")

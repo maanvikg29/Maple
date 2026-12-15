@@ -63,9 +63,21 @@ public enum PipFollow {
         let count = max(1, Int(((time - begin) / PipSpring.step).rounded(.up)))
         let h = (time - begin) / Double(count)
         let pad = max(1, Int((reach / h).rounded()))
-        // Sampled a little either side of the window, to measure speeding up; never before `since`.
-        let samples = (-pad ... count + pad).map { k in motion(max(start, begin + Double(k) * h)) }
         let span = Double(pad) * h
+        // Sampled a little either side of the window, to measure speeding up; never before `since`. A move already
+        // under way at `since` is carried back before it in a straight line at its starting speed, so its start is
+        // not read as a sudden shove (which flung his tail, ears and belly in its first frame).
+        let first = start.isFinite ? motion(start) : now
+        let lead = start.isFinite ? motion(start + span) : now
+        func sample(_ at: Double) -> Motion {
+            guard start.isFinite, at < start else { return motion(at) }
+            var before = first
+            let back = (at - start) / span
+            before.x = first.x + (lead.x - first.x) * back
+            before.lift = first.lift + (lead.lift - first.lift) * back
+            return before
+        }
+        let samples = (-pad ... count + pad).map { k in sample(begin + Double(k) * h) }
         func speedingUp(_ k: Int, _ value: (Motion) -> Double) -> Double {
             let change = value(samples[k + 2 * pad]) - 2 * value(samples[k + pad]) + value(samples[k])
             return change.isFinite ? change / (span * span) : 0

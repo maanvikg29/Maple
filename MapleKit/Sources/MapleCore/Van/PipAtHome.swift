@@ -336,3 +336,12 @@ public struct PipStage: Sendable, Equatable {
         return scene
     }
 }
+
+extension PipScene {
+    /// How much of each of his two far-arm drawings shows for a `handOut`: they cross-fade, so the hanging arm is
+    /// gone exactly as the reaching one arrives (drawn solid until then, he had three arms for a moment).
+    public static func farArms(handOut: Double) -> (resting: Double, reaching: Double) {
+        let out = handOut.isFinite ? min(1, max(0, handOut)) : 0
+        return (1 - out, out)
+    }
+}

@@ -180,6 +180,19 @@ struct PipAtHomeTests {
         #expect(hearts.allSatisfy { $0.x > 820 && $0.x < 1000 && $0.y < 1560 })
     }
 
+    // MARK: His far arms
+
+    @Test("His two far-arm drawings cross-fade: there is never a second solid arm")
+    func farArmsCrossFade() {
+        for out in [0.0, 0.25, 0.5, 0.93, 1.0] {
+            let arms = PipScene.farArms(handOut: out)
+            #expect(abs(arms.resting + arms.reaching - 1) < 1e-12)
+            #expect(arms.reaching == out)
+        }
+        #expect(PipScene.farArms(handOut: .nan).resting == 1 && PipScene.farArms(handOut: 7).reaching == 1)
+        #expect(PipScene.farArms(handOut: -2).reaching == 0)
+    }
+
     // MARK: Each act
 
     @Test("Tapped, he hops on the spot and three hearts pop up and fade")

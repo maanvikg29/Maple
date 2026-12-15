@@ -123,10 +123,11 @@ struct VanHomePipFigure: View {
             // The far foot lifts up behind his belly.
             picture("VanHomePipFootFar").offset(y: -feet.far.lift * unit)
             layer("VanHomePipBody", .none, PipLayerBoxes.body, bent)
-            // His far paw: out gripping the ladle or the basket, or hanging at his side. The reaching arm fades in over
-            // the resting one, so the paw comes out as he gets back to his spot.
-            if handOut < 1 { layer("VanHomePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent) }
-            if handOut > 0 { layer("VanHomePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(handOut) }
+            // His far paw: out gripping the ladle or the basket, or hanging at his side. The two arms cross-fade, the
+            // hanging one going as the reaching one comes, so the paw comes out as he gets back to his spot.
+            let arms = PipScene.farArms(handOut: handOut)
+            if arms.resting > 0 { layer("VanHomePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent).opacity(arms.resting) }
+            if arms.reaching > 0 { layer("VanHomePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(arms.reaching) }
             // The near foot tips its toes up about its heel.
             picture("VanHomePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: Self.nearHeel)
             layer("VanHomePipArmNear", .nearArm, PipLayerBoxes.nearArm, bent)
@@ -210,8 +211,9 @@ struct VanTreePipFigure: View {
             // The far foot is mostly under his belly: it lifts up behind him.
             picture("VanTreePipFootFar").offset(y: -feet.far.lift * unit)
             layer("VanTreePipBody", .none, PipLayerBoxes.body, bent)
-            if handOut < 1 { layer("VanTreePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent) }
-            if handOut > 0 { layer("VanTreePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(handOut) }
+            let arms = PipScene.farArms(handOut: handOut)
+            if arms.resting > 0 { layer("VanTreePipArmFar", .farArmRest, PipLayerBoxes.farArmRest, bent).opacity(arms.resting) }
+            if arms.reaching > 0 { layer("VanTreePipArmFarOut", .farArm, PipLayerBoxes.farArm, bent).opacity(arms.reaching) }
             // The near foot tips its toes up about its heel.
             picture("VanTreePipFootNear").rotationEffect(.radians(-feet.near.tilt), anchor: PipSquare.nearHeel)
             layer("VanTreePipArmNear", .nearArm, PipLayerBoxes.nearArm, bent)

@@ -221,4 +221,30 @@ struct PipFollowTests {
         #expect(abs(right) > 1 * degree && abs(left) > 1 * degree)
         #expect(right * left < 0)
     }
+
+    @Test("A move already under way when it begins doesn't jolt him: its first frames are as smooth as the move")
+    func startsInStep() {
+        // Running up a slope at a steady 400 px/s across and 300 px/s up, from its very first moment.
+        func motion(_ t: Double) -> PipFollow.Motion {
+            PipFollow.Motion(x: 400 * (t - 10), lift: 300 * (t - 10))
+        }
+        let frames = (0 ... 60).map { PipFollow.through(at: 10 + Double($0) / 120, since: 10, motion) }
+        for (a, b) in zip(frames, frames.dropFirst()) {
+            #expect(abs(a.body.nearEar - b.body.nearEar) < 0.5 * degree && abs(a.body.farEar - b.body.farEar) < 0.5 * degree)
+            #expect(abs(a.body.nearArm - b.body.nearArm) < 0.5 * degree && abs(a.body.farArm - b.body.farArm) < 0.5 * degree)
+            #expect(abs(a.body.tail - b.body.tail) < 0.5 * degree)
+            #expect(abs(a.stretchY - b.stretchY) < 0.005)
+        }
+        // At a steady speed nothing is flung at all.
+        for frame in frames {
+            #expect(abs(frame.body.tail) < 0.5 * degree && abs(frame.body.nearEar) < 0.5 * degree)
+            #expect(abs(frame.stretchY - 1) < 0.005)
+        }
+        // A move that begins at rest and then sets off is still flung: his tail swings back as he speeds up.
+        func settingOff(_ t: Double) -> PipFollow.Motion {
+            PipFollow.Motion(x: 2000 * max(0, t - 10.1) * max(0, t - 10.1))
+        }
+        let swung = (0 ... 60).map { PipFollow.through(at: 10 + Double($0) / 120, since: 10, settingOff).body.tail }
+        #expect(swung.min()! < -2 * degree)
+    }
 }
