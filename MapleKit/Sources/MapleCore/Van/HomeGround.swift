@@ -141,7 +141,7 @@ public enum HomeGround {
     public static let floorLeft = 1070.0
     public static let floorRight = 1270.0
     /// The sleeping cat on the van's floor, all of her: the left, top, right and bottom of her box.
-    public static let cat = (left: 782.0, top: 1572.0, right: 992.0, bottom: 1700.0)
+    static let cat = (left: 782.0, top: 1572.0, right: 992.0, bottom: 1700.0)
     /// The front of the van's floor, 8 px or so above where the open door's cream edge begins below it: along the
     /// rug's sill up to the door frame's corner (x 1104), then level with his spot, then along the step's front edge
     /// to the van's wall.

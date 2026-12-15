@@ -108,7 +108,11 @@ public enum PipFollow {
                 s.body.gaze.y,
             ]
         }
-        let value = PipSpring.run(springs, targets: targets, step: h)
+        // From the move's start the springs begin in step with the move itself, unflung, as the first moment (before
+        // any spring has moved) shows him; otherwise his ears and arms would jump by the fling from it to the next.
+        let opening = samples[pad].body
+        let unflung = begin <= start ? [opening.head, opening.head, opening.chest, opening.chest, 0, 1, opening.gaze.x, opening.gaze.y] : nil
+        let value = PipSpring.run(springs, targets: targets, step: h, start: unflung)
         var out = now
         out.body.nearEar = PipCurve.soft(now.body.nearEar + value[0] - now.body.head, limit: PipLimits.ear)
         out.body.farEar = PipCurve.soft(now.body.farEar + value[1] - now.body.head, limit: PipLimits.ear)

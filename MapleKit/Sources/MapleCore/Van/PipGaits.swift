@@ -25,8 +25,9 @@ enum PipGaits {
     }
 
     /// Running, `phase` strides along (a stride is two steps), `ramp` easing it in and out (0 to 1). He leans into it
-    /// from the waist (3°) with his head up to look ahead, and bobs with each step. His ears stream back and flutter,
-    /// his near arm pumps 20° each way, and his tail streams out behind. His far arm rests, or holds the basket.
+    /// from the waist (3°) with his head up to look ahead, and bobs with each step. His ears stream back and flutter
+    /// twice a stride, his near arm pumps 20° each way, and his tail streams out behind. His far arm rests, or holds
+    /// the basket.
     static func run(_ pose: inout PipHomePose, phase: Double, ramp: Double) {
         guard phase.isFinite, ramp.isFinite else { return }
         let degree = PipCurve.degree
@@ -35,8 +36,8 @@ enum PipGaits {
         pose.stretchY = 1 + 0.02 * abs(sin(beat))
         pose.body.chest += 3 * degree * ramp
         pose.body.head -= 3 * degree * ramp
-        pose.body.nearEar -= ramp * (10 * degree - 2 * degree * sin(3 * beat))
-        pose.body.farEar -= ramp * (10 * degree - 2 * degree * sin(3 * beat + 1.3))
+        pose.body.nearEar -= ramp * (10 * degree - 2 * degree * sin(2 * beat))
+        pose.body.farEar -= ramp * (10 * degree - 2 * degree * sin(2 * beat + 1.3))
         pose.body.nearArm += 20 * degree * ramp * sin(beat)
         pose.body.tail -= ramp * (7 * degree - 2 * degree * sin(2 * beat))
         pose.body.gaze = PipGaze(x: 0.8 * ramp, y: 0)

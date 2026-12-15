@@ -40,13 +40,27 @@ public struct PipSpring: Sendable, Equatable {
     }
 
     /// Where each spring is at the last of `targets`, which are sampled `step` seconds apart (`targets[k][i]` is spring
-    /// `i`'s target at sample `k`). Each starts in step with its first two samples, its value and its speed. A value
-    /// that isn't a number counts as 0.
-    public static func run(_ springs: [PipSpring], targets: [[Double]], step: Double) -> [Double] {
+    /// `i`'s target at sample `k`). Each starts in step with its first samples, its value and its speed. Its speed is
+    /// the middle one of the first three steps' speeds, so a target that jumps right where it starts (a turn, say) is
+    /// not read as one moving hundreds of degrees a second, which the spring would still show a frame later. Given
+    /// `start`, each starts there instead of at its first target (still at its target's speed). A value that isn't a
+    /// number counts as 0.
+    public static func run(_ springs: [PipSpring], targets: [[Double]], step: Double, start: [Double]? = nil) -> [Double] {
         guard let first = targets.first else { return [] }
         var x = first.map(sane)
+        if let start {
+            for i in x.indices where i < start.count { x[i] = sane(start[i]) }
+        }
         guard targets.count > 1, step.isFinite, step > 0 else { return x }
-        var v = zip(targets[1].map(sane), x).map { ($0 - $1) / step }
+        var v = zip(targets[1].map(sane), first.map(sane)).map { ($0 - $1) / step }
+        if targets.count > 3 {
+            v = v.indices.map { i in
+                let speeds = (0 ..< 3).map { k in
+                    i < targets[k].count && i < targets[k + 1].count ? (sane(targets[k + 1][i]) - sane(targets[k][i])) / step : 0
+                }
+                return speeds.sorted()[1]
+            }
+        }
         for goal in targets.dropFirst() {
             for i in springs.indices where i < x.count && i < goal.count {
                 let w = 2 * Double.pi * springs[i].frequency

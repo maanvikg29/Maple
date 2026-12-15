@@ -73,6 +73,27 @@ struct PipSpringTests {
         #expect(PipSpring.run([.ear], targets: [[0.25]], step: h) == [0.25])
     }
 
+    @Test("A target that jumps right where it starts isn't read as racing: the spring starts at its steady speed")
+    func jumpAtTheStart() {
+        let h = PipSpring.step
+        // Jumps 1 between its first two samples, then holds still.
+        // Read as racing at 1/step a second, it would be past the target already; it is only just pulled towards it.
+        let jumped = PipSpring.run([.ear], targets: [[0]] + Array(repeating: [1], count: 6), step: h)[0]
+        #expect(jumped > 0 && jumped < 0.2)
+        // Moving steadily, it starts at that speed and keeps up near enough.
+        let steady = PipSpring.run([.ear], targets: (0 ... 6).map { [Double($0) * h] }, step: h)[0]
+        #expect(abs(steady - 6 * h) < 0.01)
+    }
+
+    @Test("Given a start, a spring begins there and is pulled to its target from it")
+    func startsWhereTold() {
+        let h = PipSpring.step
+        let targets = Array(repeating: [1.0], count: 3)
+        let moved = PipSpring.run([.ear], targets: targets, step: h, start: [0])[0]
+        #expect(moved > 0 && moved < 0.1)
+        #expect(PipSpring.run([.ear], targets: targets, step: h, start: nil) == [1])
+    }
+
     @Test("His eyes settle on a new spot in about a tenth of a second, without overshooting")
     func eyes() {
         let soon = PipSpring.follow([.eyes], at: 1.12, target: step)[0]

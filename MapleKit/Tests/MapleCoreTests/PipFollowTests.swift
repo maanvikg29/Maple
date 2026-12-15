@@ -256,15 +256,22 @@ struct PipFollowTests {
             return PipFollow.Motion(lift: 600 - 1500 * falling * falling)
         }
         // At rest when he is let go, it is not carried back as if already falling: from the first frame his ears and
-        // arms are flung at least as far as the speeding up read at that first moment (half the fall's, as Task 14
-        // had it), and further as it goes on.
+        // arms are flung the fall's way, further each frame, and within 1/24 s at least as far as the speeding up read
+        // at that first moment (half the fall's, as Task 14 had it). They start where he was, not already flung, so
+        // they don't step in the first frame (Task 16, fix round 2: `PipCarryTests.noSnaps`).
         let ears = PipFollow.earFling * 1500
         let arms = PipFollow.armFling * 1500
+        var last = (ear: 0.0, arm: 0.0)
         for k in 1 ... 6 {
             let time = 10 + Double(k) / 120
             let out = PipFollow.through(at: time, since: 10, fall)
-            #expect(out.body.nearEar > ears && out.body.farEar < -ears, "at \(time): \(out.body.nearEar / degree)°")
-            #expect(out.body.nearArm < -arms && out.body.farArm < -arms, "at \(time): \(out.body.nearArm / degree)°")
+            #expect(out.body.nearEar > last.ear && out.body.farEar < -last.ear, "at \(time): \(out.body.nearEar / degree)°")
+            #expect(out.body.nearArm < last.arm && out.body.farArm < last.arm, "at \(time): \(out.body.nearArm / degree)°")
+            last = (out.body.nearEar, out.body.nearArm)
+            if k >= 5 {
+                #expect(out.body.nearEar > ears && out.body.farEar < -ears, "at \(time): \(out.body.nearEar / degree)°")
+                #expect(out.body.nearArm < -arms && out.body.farArm < -arms, "at \(time): \(out.body.nearArm / degree)°")
+            }
         }
     }
 }

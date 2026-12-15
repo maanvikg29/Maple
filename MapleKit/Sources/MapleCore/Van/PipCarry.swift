@@ -428,7 +428,8 @@ struct PipLeg: Sendable, Equatable {
             pose.y = to.y
             pose.feet = PipFeet.tucked
             pose.shadow = u
-            let out = PipCurve.bump(u)
+            // Out and back smoothly, so his arms and ears leave and rejoin the moves either side without a jolt.
+            let out = PipCurve.bump(u) * PipCurve.bump(u)
             pose.body.nearArm = -18 * degree * out
             pose.body.farArm = -18 * degree * out
             pose.body.nearEar = 10 * degree * out
@@ -446,7 +447,8 @@ struct PipLeg: Sendable, Equatable {
                 let down = way.count > 1 ? Self.downward(way, at: distance) : length > 0 ? (to.y - from.y) / length : 0
                 PipGaits.climb(&pose, phase: phase, down: down, ramp: Self.ramp(distance, total, over: 50))
             case .run:
-                PipGaits.run(&pose, phase: phase, ramp: Self.ramp(distance, total, over: 50))
+                // Over most of a stride, so his pumping arm swings up into it rather than jerking.
+                PipGaits.run(&pose, phase: phase, ramp: Self.ramp(distance, total, over: 70))
             case .walk:
                 // Upright and unhurried, a small bob with each step.
                 let pace = length / max(seconds, 0.001)
@@ -460,8 +462,9 @@ struct PipLeg: Sendable, Equatable {
             pose.stretchY = 1 + 0.05 * arc
             pose.stretchX = 1 - 0.03 * arc
             pose.feet = PipFeet.scaled(PipFeet.tucked, by: 1.6 * arc)
-            pose.body.nearArm = -8 * degree * arc
-            pose.body.farArm = -8 * degree * arc
+            // His paws come up and go down again smoothly, so one hop hands to the next without a jolt.
+            pose.body.nearArm = -8 * degree * arc * arc
+            pose.body.farArm = -8 * degree * arc * arc
         case .settle:
             pose = .rest
             pose.stretchY = 1 - 0.06 * sin(.pi * u)
