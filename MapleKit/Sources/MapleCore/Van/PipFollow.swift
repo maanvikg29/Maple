@@ -64,17 +64,27 @@ public enum PipFollow {
         let h = (time - begin) / Double(count)
         let pad = max(1, Int((reach / h).rounded()))
         let span = Double(pad) * h
-        // Sampled a little either side of the window, to measure speeding up; never before `since`. A move already
-        // under way at `since` is carried back before it in a straight line at its starting speed, so its start is
-        // not read as a sudden shove (which flung his tail, ears and belly in its first frame).
+        // Sampled a little either side of the window, to measure speeding up; the move itself is never asked for a
+        // moment before `since`. Before it, the move is carried back in a straight line at the speed it has at `since`
+        // (read from the move at `since`, `span` and `2 span` after it, which is exact for a steady speed or a steady
+        // speeding up). A move already under way is then not read as a sudden shove at its start (which flung his tail,
+        // ears and belly in its first frame), and one at rest there, such as a fall from the moment he is let go, is
+        // carried back standing still, so its speeding up is flung from its first frame.
         let first = start.isFinite ? motion(start) : now
-        let lead = start.isFinite ? motion(start + span) : now
+        var speed = (x: 0.0, lift: 0.0)
+        if start.isFinite {
+            let one = motion(start + span)
+            let two = motion(start + 2 * span)
+            func atStart(_ value: (Motion) -> Double) -> Double {
+                (4 * (value(one) - value(first)) - (value(two) - value(first))) / (2 * span)
+            }
+            speed = (atStart { $0.x }, atStart { $0.lift })
+        }
         func sample(_ at: Double) -> Motion {
             guard start.isFinite, at < start else { return motion(at) }
             var before = first
-            let back = (at - start) / span
-            before.x = first.x + (lead.x - first.x) * back
-            before.lift = first.lift + (lead.lift - first.lift) * back
+            before.x = first.x + speed.x * (at - start)
+            before.lift = first.lift + speed.lift * (at - start)
             return before
         }
         let samples = (-pad ... count + pad).map { k in sample(begin + Double(k) * h) }

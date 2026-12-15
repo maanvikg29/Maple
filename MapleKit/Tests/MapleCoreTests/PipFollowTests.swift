@@ -247,4 +247,24 @@ struct PipFollowTests {
         let swung = (0 ... 60).map { PipFollow.through(at: 10 + Double($0) / 120, since: 10, settingOff).body.tail }
         #expect(swung.min()! < -2 * degree)
     }
+
+    @Test("A fall from the moment he is let go is flung from its first frame, not carried back as if already falling")
+    func fallFromRestFlung() {
+        // Let go at 10 s: at rest then, and falling faster and faster (3000 px/s², as `PipCarry` drops him).
+        func fall(_ t: Double) -> PipFollow.Motion {
+            let falling = max(0, t - 10)
+            return PipFollow.Motion(lift: 600 - 1500 * falling * falling)
+        }
+        // At rest when he is let go, it is not carried back as if already falling: from the first frame his ears and
+        // arms are flung at least as far as the speeding up read at that first moment (half the fall's, as Task 14
+        // had it), and further as it goes on.
+        let ears = PipFollow.earFling * 1500
+        let arms = PipFollow.armFling * 1500
+        for k in 1 ... 6 {
+            let time = 10 + Double(k) / 120
+            let out = PipFollow.through(at: time, since: 10, fall)
+            #expect(out.body.nearEar > ears && out.body.farEar < -ears, "at \(time): \(out.body.nearEar / degree)°")
+            #expect(out.body.nearArm < -arms && out.body.farArm < -arms, "at \(time): \(out.body.nearArm / degree)°")
+        }
+    }
 }

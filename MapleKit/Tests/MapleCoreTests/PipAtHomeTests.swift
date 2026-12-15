@@ -158,8 +158,8 @@ struct PipAtHomeTests {
         // He stops to look round: a while out there without moving.
         let still = zip(out, out.dropFirst()).filter { hypot($0.1.scene.pose.x - $0.0.scene.pose.x, $0.1.scene.pose.y - $0.0.scene.pose.y) < 0.05 }
         #expect(still.count > 40)
-        // Always on the grass: right of the bench and doormat, inside the green.
-        #expect(out.allSatisfy { $0.scene.pose.x < 1780 && $0.scene.pose.y > 1740 && $0.scene.pose.y < 1900 })
+        // Always on the lawn's top: the picture's own grass, not a box round it.
+        #expect(out.allSatisfy { HomeGround.onLawn(x: $0.scene.pose.x, y: $0.scene.pose.y, margin: 8) })
     }
 
     @Test("Pottering: he walks along the van's floor to the cat, a heart pops up over it, and he walks back")
@@ -178,6 +178,167 @@ struct PipAtHomeTests {
         let hearts = frames.flatMap { shown($0.scene, .heart) }
         #expect(!hearts.isEmpty)
         #expect(hearts.allSatisfy { $0.x > 820 && $0.x < 1000 && $0.y < 1560 })
+    }
+
+    // MARK: The walk
+
+    private let degree = Double.pi / 180
+
+    /// When he comes to a stop on a walk and then stands there at least half a second: the first still frame after
+    /// walking (not hopping: a hop covers more than 0.6 px a frame).
+    private func stops(of act: PipAct) -> [Double] {
+        let step = 1.0 / 240
+        let frames = stride(from: 0.0, through: act.seconds, by: step).map { (time: $0, pose: act.rawPose(at: $0)) }
+        var found: [Double] = []
+        for index in 2 ..< frames.count - 1 {
+            let p = frames[index - 2].pose
+            let a = frames[index - 1].pose
+            let b = frames[index].pose
+            let c = frames[index + 1].pose
+            let walking = hypot(a.x - p.x, a.y - p.y)
+            guard walking > 0.2, walking < 0.6, a.lift < 1.5, hypot(b.x - a.x, b.y - a.y) < 0.6,
+                  hypot(c.x - b.x, c.y - b.y) < 1e-9 else { continue }
+            let later = act.rawPose(at: frames[index].time + 0.5)
+            if hypot(later.x - b.x, later.y - b.y) < 1e-9 { found.append(frames[index].time) }
+        }
+        return found
+    }
+
+    @Test("Walking, he no longer rocks: no whole-body turn on a stroll or pottering")
+    func walkNoRock() {
+        for act in [PipAct.stroll, .potter] {
+            #expect(stride(from: 0.0, through: act.seconds, by: 1.0 / 60).allSatisfy { act.pose(at: $0).turn == 0 }, "\(act)")
+        }
+    }
+
+    @Test("Walking, his body dips as each foot lands, and his head bobs a moment after it")
+    func walkHeadBobsAfterBody() {
+        // The stroll's first leg begins at 1.15 s with a step every 0.42 s; at 1.57 s a foot lands.
+        let landing = 1.57
+        let lifts = [landing - 0.05, landing, landing + 0.05].map { PipAct.stroll.rawPose(at: $0).lift }
+        #expect(lifts[1] < lifts[0] && lifts[1] < lifts[2])
+        // Two steps apart his head's tilt toward each foot cancels, leaving the bob.
+        func bob(_ t: Double) -> Double {
+            (PipAct.stroll.rawPose(at: t).body.head + PipAct.stroll.rawPose(at: t + 0.42).body.head) / 2
+        }
+        #expect(bob(landing + 0.06) > bob(landing) && bob(landing + 0.06) > bob(landing + 0.12))
+        #expect(abs(bob(landing + 0.06) - 1.5 * degree) < 0.2 * degree)
+    }
+
+    @Test("Walking, his near arm swings about 12° each way and his tail sways about 5°; his far paw rests")
+    func walkArmsAndTail() {
+        let leg = stride(from: 1.35, through: 2.31, by: 1.0 / 240).map { PipAct.stroll.pose(at: $0).body }
+        let arms = leg.map(\.nearArm)
+        #expect(arms.max()! - arms.min()! > 18 * degree && arms.allSatisfy { abs($0) < 14 * degree })
+        let tails = leg.map(\.tail)
+        #expect(tails.max()! - tails.min()! > 7 * degree && tails.allSatisfy { abs($0) < 8 * degree })
+        #expect(leg.allSatisfy { abs($0.farArm) < 1.5 * degree })
+        // He looks ahead where he's going.
+        #expect(leg.allSatisfy { $0.gaze.x > 0.5 })
+    }
+
+    @Test("Half a second after each stop, his ears, tail and arms are within 0.5° of the walk's, his squash within 0.3%")
+    func walkSettlesAtStops() {
+        for act in [PipAct.stroll, .potter] {
+            let found = stops(of: act)
+            #expect(!found.isEmpty, "\(act)")
+            for stop in found {
+                let t = stop + 0.5
+                let followed = act.pose(at: t)
+                let designed = act.rawPose(at: t)
+                for (a, b) in [
+                    (followed.body.nearEar, designed.body.nearEar), (followed.body.farEar, designed.body.farEar),
+                    (followed.body.nearArm, designed.body.nearArm), (followed.body.farArm, designed.body.farArm),
+                    (followed.body.tail, designed.body.tail),
+                ] {
+                    #expect(abs(a - b) < 0.5 * degree, "\(act) at \(t)")
+                }
+                #expect(abs(followed.stretchY - designed.stretchY) < 0.003, "\(act) at \(t)")
+            }
+        }
+    }
+
+    @Test("At a stop he looks round, eyes first and then his head, and looks ahead again as he sets off")
+    func walkLooksRound() throws {
+        // The stroll's first stop: under the van's side, where he looks up at the maple, for 1.3 s.
+        let stop = try #require(stops(of: .stroll).first)
+        let before = PipAct.stroll.pose(at: stop + 0.3).body
+        #expect(before.gaze.y > -0.1 && abs(before.head) < 0.5 * degree)
+        let eyesFirst = PipAct.stroll.pose(at: stop + 0.5).body
+        #expect(eyesFirst.gaze.y < -0.5 && abs(eyesFirst.head) < 0.5 * degree)
+        let looking = PipAct.stroll.pose(at: stop + 1.0).body
+        #expect(looking.gaze.y < -0.6 && looking.head < -4 * degree && looking.nearEar > 1 * degree)
+        let off = PipAct.stroll.pose(at: stop + 1.3 + 0.4).body
+        #expect(off.gaze.y > -0.1 && off.gaze.x > 0.5)
+    }
+
+    @Test("Strolling and pottering faces: content mid-way along a longer leg and by the cat, eyes open to look round")
+    func walkFaces() throws {
+        #expect(PipAct.stroll.pose(at: 1.8).body.face.main == .content)
+        let stop = try #require(stops(of: .stroll).first)
+        #expect(PipAct.stroll.pose(at: stop + 1.0).body.face.main == .asDrawn)
+        let cat = try #require(stops(of: .potter).first)
+        #expect(PipAct.potter.pose(at: cat + 1.4).body.face.main == .content)
+        #expect(PipAct.potter.pose(at: cat + 0.6).body.face.main == .asDrawn)
+        #expect(PipAct.potter.pose(at: cat + 0.6).body.gaze.y > 0.4)
+    }
+
+    @Test("An act's pose is its scene's, and its moves can be asked for without its props")
+    func poseWithoutProps() {
+        for act in PipAct.allCases {
+            for t in stride(from: 0.1, to: act.seconds, by: 0.7) {
+                #expect(act.pose(at: t) == act.scene(at: t).pose, "\(act) at \(t)")
+                let raw = act.rawPose(at: t)
+                let pose = act.pose(at: t)
+                #expect(raw.x == pose.x && raw.y == pose.y && raw.lift == pose.lift && raw.facesLeft == pose.facesLeft, "\(act) at \(t)")
+            }
+            #expect(act.rawPose(at: 0) == .rest && act.rawPose(at: act.seconds) == .rest && act.rawPose(at: .nan) == .rest)
+        }
+    }
+
+    // MARK: The ground under him
+
+    @Test("In every act, whenever his feet are down they are on something: the lawn, the van's floor or the bench",
+          arguments: PipAct.allCases)
+    func feetOnGround(act: PipAct) {
+        for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 60) {
+            let scene = act.scene(at: t)
+            let pose = scene.pose
+            // In the air, in the leaf basket (smaller), or lying down for today's nap (Task 19 stands him up, and
+            // Task 23 removes this last exception with `turn`).
+            guard pose.lift < 0.5, pose.size == 1, !scene.inBasket, pose.turn == 0 else { continue }
+            #expect(HomeGround.surface(x: pose.x, y: pose.y) != nil, "\(act) at \(t): (\(pose.x), \(pose.y))")
+        }
+    }
+
+    @Test("On a stroll every step is on the lawn, and so is each place he stops")
+    func strollOnLawn() {
+        let found = stops(of: .stroll)
+        #expect(found.count >= 2)
+        for stop in found {
+            let pose = PipAct.stroll.rawPose(at: stop)
+            #expect(HomeGround.onLawn(x: pose.x, y: pose.y, margin: 20), "stop at \(stop): (\(pose.x), \(pose.y))")
+        }
+        for t in stride(from: 1.2, through: PipAct.stroll.seconds - 1.2, by: 1.0 / 60) {
+            let pose = PipAct.stroll.rawPose(at: t)
+            #expect(HomeGround.onLawn(x: pose.x, y: pose.y, margin: 8), "at \(t)")
+        }
+    }
+
+    @Test("Raking, he stands on the lawn and every leaf lies on it, scattered and in the pile")
+    func rakeOnLawn() {
+        for t in stride(from: 1.0, through: 6.5, by: 0.1) {
+            let scene = PipAct.rake.scene(at: t)
+            #expect(HomeGround.onLawn(x: scene.pose.x, y: scene.pose.y, margin: 20), "at \(t)")
+            let lying = leaves(scene)
+            #expect(lying.count == 6, "at \(t)")
+            for leaf in lying {
+                #expect(HomeGround.onLawn(x: leaf.x, y: leaf.y, margin: 20), "leaf at \(t): (\(leaf.x), \(leaf.y))")
+            }
+        }
+        // He faces the leaves: they are on his left, and he turns to them as he lands.
+        #expect(PipAct.rake.scene(at: 3).pose.facesLeft)
+        #expect(leaves(PipAct.rake.scene(at: 3)).allSatisfy { $0.x < PipAct.rake.scene(at: 3).pose.x })
     }
 
     // MARK: His far arms
@@ -280,7 +441,8 @@ struct PipAtHomeTests {
         #expect(swing.max()! - swing.min()! > 0.25)
         for frame in raking {
             let rake = shown(frame.scene, .rake)[0]
-            #expect(abs(rake.x - (frame.scene.pose.x + PipHome.pawX)) < 16)
+            let side = frame.scene.pose.facesLeft ? -1.0 : 1.0
+            #expect(abs(rake.x - (frame.scene.pose.x + side * PipHome.pawX)) < 16)
         }
         func spread(_ scene: PipScene) -> Double {
             let all = leaves(scene)
