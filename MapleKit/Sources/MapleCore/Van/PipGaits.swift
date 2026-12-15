@@ -23,4 +23,36 @@ enum PipGaits {
         pose.body.nearArm += 12 * degree * steady * sin(.pi * steps)
         pose.body.tail += 5 * degree * steady * sin(.pi * (steps - 0.25))
     }
+
+    /// Running, `phase` strides along (a stride is two steps), `ramp` easing it in and out (0 to 1). He leans into it
+    /// from the waist (3°) with his head up to look ahead, and bobs with each step. His ears stream back and flutter,
+    /// his near arm pumps 20° each way, and his tail streams out behind. His far arm rests, or holds the basket.
+    static func run(_ pose: inout PipHomePose, phase: Double, ramp: Double) {
+        guard phase.isFinite, ramp.isFinite else { return }
+        let degree = PipCurve.degree
+        let beat = 2 * Double.pi * phase
+        pose.lift = 6 * abs(sin(beat))
+        pose.stretchY = 1 + 0.02 * abs(sin(beat))
+        pose.body.chest += 3 * degree * ramp
+        pose.body.head -= 3 * degree * ramp
+        pose.body.nearEar -= ramp * (10 * degree - 2 * degree * sin(3 * beat))
+        pose.body.farEar -= ramp * (10 * degree - 2 * degree * sin(3 * beat + 1.3))
+        pose.body.nearArm += 20 * degree * ramp * sin(beat)
+        pose.body.tail -= ramp * (7 * degree - 2 * degree * sin(2 * beat))
+        pose.body.gaze = PipGaze(x: 0.8 * ramp, y: 0)
+    }
+
+    /// Climbing, `phase` strides along, `down` how much of the way is downward (-1 straight up, 1 straight down),
+    /// `ramp` easing it in and out. Both his paws stay up on the bark and reach up in turn with his steps, and his head
+    /// and eyes look the way he goes (his head up to 6°).
+    static func climb(_ pose: inout PipHomePose, phase: Double, down: Double, ramp: Double) {
+        guard phase.isFinite, down.isFinite, ramp.isFinite else { return }
+        let degree = PipCurve.degree
+        let beat = 2 * Double.pi * phase
+        // Both paws stay up on the bark (4° at the least), and reach right up in turn (24°).
+        pose.body.nearArm -= ramp * (14 * degree + 10 * degree * sin(beat))
+        pose.body.farArm -= ramp * (14 * degree - 10 * degree * sin(beat))
+        pose.body.head += 6 * degree * ramp * down
+        pose.body.gaze = PipGaze(x: 0.2 * ramp, y: 0.8 * ramp * down)
+    }
 }

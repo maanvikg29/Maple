@@ -278,9 +278,11 @@ public struct PipStage: Sendable, Equatable {
         returning = (PipCarry.Return(x: feetX, y: feetY, facesLeft: facesLeft), now)
     }
 
+    /// On his way home. A frame drawn for a moment a little before he was let go (the screen's clock and the finger's
+    /// are not quite the same) shows him where he was let go, not back at his spot for a frame.
     private func homeward(at now: Double) -> Bool {
         guard let returning else { return false }
-        return now.isFinite && now >= returning.began && now - returning.began < returning.way.seconds
+        return now.isFinite && now - returning.began < returning.way.seconds
     }
 
     /// The act he is in the middle of.

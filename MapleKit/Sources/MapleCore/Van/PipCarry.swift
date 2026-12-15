@@ -32,18 +32,28 @@ public enum PipCarry {
     static func groundBelow(_ feet: HomePoint) -> Double {
         switch HomeGround.region(x: feet.x, y: feet.y) {
         case .vanFloor:
-            return min(HomeGround.floor(x: feet.x), max(feet.y, HomeGround.floorBack))
+            return HomeGround.floorLanding(x: feet.x, y: feet.y).y
         case .maple, .open:
+            if let found = HomeGround.perch(x: feet.x, y: feet.y) { return found.spot.y }
             return feet.y >= HomeGround.grassBack(x: feet.x) ? feet.y : HomeGround.landing(x: feet.x)
         }
     }
 
     /// Let go: from where he was let go to his spot. In the maple he clings, climbs down to the trunk's foot and leaps
-    /// to the grass; in the air he falls and lands with a bump and a shake; then he runs along the front of the grass,
-    /// hops onto the bench and back to where he stands. Inside the van he drops onto the floor and runs to his spot.
+    /// to the grass; in the air he falls and lands with a bump and a shake of his head; then he runs along the front
+    /// of the grass, hops onto the bench and back to where he stands. Inside the van he drops onto the floor and runs
+    /// to his spot. On the bench, the worktop or a crate on the roof he lands and waits where he was put, then jumps
+    /// down. Inside the van he comes down beside the sleeping cat. His body moves as spec
+    /// `2026-11-30-pip-alive-design.md` §2.4 says, with follow-through.
     public struct Return: Sendable, Equatable {
         fileprivate let legs: [PipLeg]
         public let seconds: Double
+        /// His faces on the way.
+        let faces: PipFaceTrack
+        /// How long he takes to get down to where he sets off home from (on the trunk, a perch, in the air), and that
+        /// place's height in the picture.
+        private let downSeconds: Double
+        private let downTo: Double
 
         public init(x: Double, y: Double, facesLeft: Bool) {
             let drop = HomeGround.clamp(x: x, y: y)
@@ -64,43 +74,162 @@ public enum PipCarry {
                 legs.append(PipLeg(.leap(from: foot, to: HomeGround.leapTo), seconds: 0.62, facesLeft: facing))
                 legs.append(PipLeg(.land(HomeGround.leapTo, hard: true), seconds: 0.5, facesLeft: facing))
                 at = HomeGround.leapTo
-            case .vanFloor, .open:
-                let ground = groundBelow(drop)
-                if ground - drop.y > 1 {
-                    legs.append(PipLeg(.fall(x: drop.x, from: drop.y, to: ground), seconds: Self.fallSeconds(ground - drop.y), facesLeft: facing))
-                    legs.append(PipLeg(.land(HomePoint(drop.x, ground), hard: ground - drop.y > 40), seconds: ground - drop.y > 40 ? 0.5 : 0.18, facesLeft: facing))
+            case .vanFloor:
+                // Beside the sleeping cat, never on her; never on the door's edge or the wall's.
+                let spot = HomeGround.floorLanding(x: drop.x, y: drop.y)
+                Self.comeDown(from: drop, to: spot, facing: &facing, into: &legs)
+                at = spot
+            case .open:
+                if let found = HomeGround.perch(x: drop.x, y: drop.y) {
+                    // Something solid: he comes down on it, waits a moment where he was put, then jumps down.
+                    Self.comeDown(from: drop, to: found.spot, facing: &facing, into: &legs)
+                    legs.append(PipLeg(.stay(found.spot), seconds: 0.5, facesLeft: facing))
+                    let off = found.perch.off
+                    if abs(off.x - found.spot.x) > 2 { facing = off.x < found.spot.x }
+                    if found.perch.leaps {
+                        let seconds = max(0.45, sqrt(max(0, off.y - found.spot.y) / 1800))
+                        legs.append(PipLeg(.leap(from: found.spot, to: off), seconds: seconds, facesLeft: facing))
+                        legs.append(PipLeg(.land(off, hard: true), seconds: 0.5, facesLeft: facing))
+                    } else {
+                        legs.append(PipLeg(.hop(from: found.spot, to: off, height: 50), seconds: 0.42, facesLeft: facing))
+                    }
+                    at = off
                 } else {
-                    legs.append(PipLeg(.land(drop, hard: false), seconds: 0.18, facesLeft: facing))
+                    let spot = HomePoint(drop.x, groundBelow(drop))
+                    Self.comeDown(from: drop, to: spot, facing: &facing, into: &legs)
+                    at = spot
                 }
-                at = HomePoint(drop.x, ground)
             }
-            let route = HomeGround.routeHome(from: at)
-            legs.append(contentsOf: PipLeg.along(route, pace: 520, stride: 110, kind: .run, facing: &facing))
             let stand = HomePoint(PipHome.standX, PipHome.standY)
-            if route.last == HomeGround.doormat {
-                let bench = HomePoint(PipHome.benchX, PipHome.benchY)
-                legs.append(PipLeg(.hop(from: HomeGround.doormat, to: bench, height: 55), seconds: 0.4, facesLeft: facing))
-                legs.append(PipLeg(.hop(from: bench, to: stand, height: 50), seconds: 0.42, facesLeft: true))
+            downSeconds = legs.reduce(0) { $0 + $1.seconds }
+            downTo = at.y
+            // (From the bench he has hopped straight to his spot.)
+            if at != stand {
+                let route = HomeGround.routeHome(from: at)
+                legs.append(contentsOf: PipLeg.along(route, pace: 520, stride: 110, kind: .run, facing: &facing))
+                if route.last == HomeGround.doormat {
+                    let bench = HomePoint(PipHome.benchX, PipHome.benchY)
+                    legs.append(PipLeg(.hop(from: HomeGround.doormat, to: bench, height: 55), seconds: 0.4, facesLeft: facing))
+                    legs.append(PipLeg(.hop(from: bench, to: stand, height: 50), seconds: 0.42, facesLeft: true))
+                }
             }
             legs.append(PipLeg(.settle, seconds: 0.25, facesLeft: false))
             self.legs = legs
             seconds = legs.reduce(0) { $0 + $1.seconds }
+            faces = Self.faces(along: legs)
+        }
+
+        /// Down from where he was let go to `spot`, where he can stand: a fall (across too, when straight below is
+        /// the cat or an edge), or a hop across when he is already at its height or a little under it.
+        private static func comeDown(from drop: HomePoint, to spot: HomePoint, facing: inout Bool, into legs: inout [PipLeg]) {
+            let height = spot.y - drop.y
+            let across = abs(spot.x - drop.x)
+            if across > 2 { facing = spot.x < drop.x }
+            if height > 40 || (height > 1 && across <= 2) {
+                let hard = height > 40
+                if across > 2 {
+                    let seconds = max(fallSeconds(height), across / 900)
+                    legs.append(PipLeg(.drop(from: drop, to: spot), seconds: seconds, facesLeft: facing))
+                } else {
+                    legs.append(PipLeg(.fall(x: drop.x, from: drop.y, to: spot.y), seconds: fallSeconds(height), facesLeft: facing))
+                }
+                legs.append(PipLeg(.land(spot, hard: hard), seconds: hard ? 0.5 : 0.18, facesLeft: facing))
+            } else if across > 2 || abs(height) > 1 {
+                legs.append(PipLeg(.hop(from: drop, to: spot, height: 45), seconds: 0.36, facesLeft: facing))
+                legs.append(PipLeg(.land(spot, hard: false), seconds: 0.18, facesLeft: facing))
+            } else {
+                legs.append(PipLeg(.land(spot, hard: false), seconds: 0.18, facesLeft: facing))
+            }
         }
 
         /// Where his feet are: on the ground, or up in the air or the maple.
         public func feet(at time: Double) -> HomePoint {
-            let pose = scene(at: time).pose
+            let pose = rawPose(at: time)
             return HomePoint(pose.x, pose.y - pose.lift)
         }
 
+        /// The raw pose with follow-through. Until he sets off home his follow-through reads how high his feet are
+        /// rather than how far he is off the ground below: on the trunk or a perch his feet are where he stands, and in
+        /// a leap the grass is, so going from one to the other is not a jump of hundreds of px in a frame.
         public func scene(at time: Double) -> PipScene {
             guard time.isFinite, time < seconds else { return .rest }
+            var pose = rawPose(at: max(0, time))
+            let moved = PipFollow.pose(at: max(0, time), since: 0, until: seconds) { t in
+                var raw = rawPose(at: t)
+                if t < downSeconds { raw.lift = downTo - (raw.y - raw.lift) }
+                return raw
+            }
+            pose.body = moved.body
+            pose.stretchX = moved.stretchX
+            pose.stretchY = moved.stretchY
+            return PipScene(pose: pose)
+        }
+
+        /// The way's moves as designed, before follow-through, with his face.
+        func rawPose(at time: Double) -> PipHomePose {
+            guard time.isFinite, time < seconds else { return .rest }
             var t = max(0, time)
+            var pose = PipHomePose.rest
             for leg in legs {
-                if t < leg.seconds { return PipScene(pose: leg.pose(at: t)) }
+                if t < leg.seconds {
+                    pose = leg.pose(at: t)
+                    break
+                }
                 t -= leg.seconds
             }
-            return .rest
+            pose.body.face = faces.mix(at: max(0, time))
+            return pose
+        }
+
+        /// His faces on the way (spec §2.4, §2.7): surprised hanging on in the maple, then oops; focused climbing
+        /// down and running; surprised falling; oops after a hard landing; happy when set down softly; and happy over
+        /// his last hop home. A face that tells what happened (oops, the soft landing's smile) stays on for `linger`
+        /// before he gets on with it. A face that would show for less than `hold` is left out, and each change comes
+        /// at least `hold` after the one before, so set down beside his spot his face never flickers.
+        private static func faces(along legs: [PipLeg]) -> PipFaceTrack {
+            let hold = 0.35
+            let linger = 0.6
+            // What each leg asks for, in time order: asking for a face before one already asked for drops that one.
+            var wanted: [(time: Double, face: PipFace)] = []
+            func want(_ time: Double, _ face: PipFace) {
+                while let last = wanted.last, last.time > time { wanted.removeLast() }
+                wanted.append((time, face))
+            }
+            var earliest = 0.0
+            var clock = 0.0
+            for (index, leg) in legs.enumerated() {
+                switch leg.kind {
+                case .cling:
+                    want(clock, .surprised)
+                    want(clock + leg.seconds, .oops)
+                    earliest = clock + leg.seconds + linger
+                case .fall, .drop:
+                    want(clock, .surprised)
+                case let .land(_, hard):
+                    want(clock, hard ? .oops : .happy)
+                    earliest = clock + linger
+                case let .go(_, _, gait, _, _, _, _):
+                    want(max(clock, earliest), gait == .walk ? .content : .focused)
+                case .hop:
+                    if index == legs.count - 2 { want(clock, .happy) }
+                case .settle:
+                    want(clock, .happy)
+                case .leap, .stay:
+                    break
+                }
+                clock += leg.seconds
+            }
+            var keys: [(time: Double, face: PipFace)] = []
+            for (index, next) in wanted.enumerated() {
+                if keys.last?.face == next.face { continue }
+                let time = keys.last.map { max(next.time, $0.time + hold) } ?? next.time
+                let until = wanted[(index + 1)...].first { $0.face != next.face }?.time
+                if let until, until - time < hold - 1e-9 { continue }
+                keys.append((time, next.face))
+            }
+            // He wears the first face from the moment he is let go.
+            if !keys.isEmpty { keys[0].time = 0 }
+            return PipFaceTrack(keys)
         }
 
         /// The trunk line's x at height `y`.
@@ -125,7 +254,6 @@ public enum PipCarry {
             let speeding = fastest / gravity
             return time <= speeding ? 0.5 * gravity * time * time : 0.5 * gravity * speeding * speeding + fastest * (time - speeding)
         }
-
     }
 }
 
@@ -138,12 +266,17 @@ struct PipLeg: Sendable, Equatable {
         case cling(HomePoint)
         /// Straight down from the air, feet tucked.
         case fall(x: Double, from: Double, to: Double)
-        /// Down: a squash, and for a hard landing a shake of himself.
+        /// Down and across from the air to somewhere he can stand, when what is straight below is no place to.
+        case drop(from: HomePoint, to: HomePoint)
+        /// Standing a moment on something he was put on, looking down at where he will jump.
+        case stay(HomePoint)
+        /// Down: a squash, and for a hard landing a shake of his head.
         case land(HomePoint, hard: Bool)
         /// From the foot of the trunk down to the grass.
         case leap(from: HomePoint, to: HomePoint)
-        /// Climbing or running from one point to the next; `startDistance` keeps his steps going from the leg before.
-        case go(from: HomePoint, to: HomePoint, gait: Gait, stride: Double, startDistance: Double, length: Double)
+        /// Climbing, running or walking from one point to the next. `startDistance` keeps his steps going from the leg
+        /// before, and `total` is the whole way's length, so he eases into and out of the whole way, not each leg.
+        case go(from: HomePoint, to: HomePoint, gait: Gait, stride: Double, startDistance: Double, length: Double, total: Double)
         case hop(from: HomePoint, to: HomePoint, height: Double)
         /// Back at his spot: a little squash as he settles.
         case settle
@@ -161,52 +294,82 @@ struct PipLeg: Sendable, Equatable {
 
     /// One leg per stretch of a way, at a steady pace, facing the way he goes.
     static func along(_ points: [HomePoint], pace: Double, stride: Double, kind: Gait, facing: inout Bool) -> [PipLeg] {
+        let total = zip(points, points.dropFirst()).reduce(0.0) { sum, pair in
+            let length = hypot(pair.1.x - pair.0.x, pair.1.y - pair.0.y)
+            return length > 0.5 ? sum + length : sum
+        }
         var legs: [PipLeg] = []
         var travelled = 0.0
         for (a, b) in zip(points, points.dropFirst()) {
             let length = hypot(b.x - a.x, b.y - a.y)
             guard length > 0.5 else { continue }
             if abs(b.x - a.x) > 2 { facing = b.x < a.x }
-            legs.append(PipLeg(.go(from: a, to: b, gait: kind, stride: stride, startDistance: travelled, length: length), seconds: length / pace, facesLeft: facing))
+            legs.append(PipLeg(
+                .go(from: a, to: b, gait: kind, stride: stride, startDistance: travelled, length: length, total: total),
+                seconds: length / pace, facesLeft: facing
+            ))
             travelled += length
         }
         return legs
     }
 
-    /// Where he is `t` seconds into the leg.
+    /// Where he is `t` seconds into the leg, and how his body goes (spec `2026-11-30-pip-alive-design.md` §2.4, §2.7).
+    /// Every kind of move starts and ends with his arms, ears and squash at rest, so one leg hands to the next without
+    /// a jump; `PipFollow` adds the swing on top. He never tips over as a whole.
     func pose(at t: Double) -> PipHomePose {
         let u = min(1, max(0, t / seconds))
+        let degree = PipCurve.degree
         var pose: PipHomePose
         switch kind {
         case let .cling(spot):
+            // Hanging on with his arms up and his feet kicking, looking down, his head a little wobbly. His arms go
+            // up as he grabs hold and ease down as he sets off, so the climb takes over without a jump.
             pose = PipHomePose(x: spot.x, y: spot.y)
-            pose.turn = 0.08 * sin(2 * .pi * 2 * u) * (1 - u)
             pose.shadow = 0
+            pose.feet = PipFeet.kicking(at: t)
+            let holding = PipCurve.window(t, 0, seconds, edge: 0.1)
+            pose.body.nearArm = -22 * degree * holding
+            pose.body.farArm = -22 * degree * holding
+            pose.body.head = holding * (5 * degree + 3 * degree * sin(2 * .pi * 2 * u) * (1 - u))
+            pose.body.gaze = PipGaze(x: 0.1, y: 0.85)
         case let .fall(x, from, to):
             pose = PipHomePose(x: x, y: to)
             pose.lift = max(0, to - (from + PipCarry.Return.fallen(after: t)))
             pose.feet = PipFeet.tucked
-            pose.stretchY = 1.05
-            pose.stretchX = 0.97
+            Self.falling(&pose, t: t, seconds: seconds)
+        case let .drop(from, to):
+            // Down and across, quicker as he goes.
+            pose = PipHomePose(x: from.x + (to.x - from.x) * u, y: to.y)
+            pose.lift = max(0, (to.y - from.y) * (1 - u * u))
+            pose.feet = PipFeet.tucked
+            Self.falling(&pose, t: t, seconds: seconds)
+        case let .stay(spot):
+            // Where he was put: he looks down at where he will jump, and crouches for it at the end.
+            pose = PipHomePose(x: spot.x, y: spot.y)
+            let looking = PipCurve.window(t, 0, seconds, edge: 0.12)
+            pose.body.gaze = PipGaze(x: 0.3 * looking, y: 0.6 * looking)
+            pose.body.head = 4 * degree * looking
+            let crouch = min(1, max(0, (t - (seconds - 0.15)) / 0.15))
+            pose.stretchY = 1 - 0.06 * sin(.pi * crouch)
+            pose.stretchX = 1 + 0.035 * sin(.pi * crouch)
         case let .land(spot, hard):
             pose = PipHomePose(x: spot.x, y: spot.y)
             if hard {
-                let squash = min(1, t / 0.2)
                 if t < 0.2 {
+                    let squash = t / 0.2
                     pose.stretchY = 1 - 0.14 * sin(.pi * squash)
                     pose.stretchX = 1 + 0.08 * sin(.pi * squash)
                 } else {
-                    // A shake of himself, dying away.
+                    // A quick shake of his head, dying away, his ears flapping behind it.
                     let w = (t - 0.2) / max(0.01, seconds - 0.2)
-                    pose.turn = 0.07 * sin(2 * .pi * 3 * w) * (1 - w)
-                    pose.body.farEar = 0.1 * sin(2 * .pi * 3 * w) * (1 - w)
+                    pose.body.head = 7 * degree * sin(2 * .pi * 6 * (t - 0.2)) * (1 - w)
                 }
             } else {
                 pose.stretchY = 1 - 0.06 * sin(.pi * u)
                 pose.stretchX = 1 + 0.035 * sin(.pi * u)
             }
         case let .leap(from, to):
-            // Off the trunk and down, quicker as he goes: never back up it.
+            // Off the trunk and down, quicker as he goes: never back up it. Upright, with his arms out and ears up.
             pose = PipHomePose(x: to.x, y: to.y)
             let x = from.x + (to.x - from.x) * u
             let y = from.y + (to.y - from.y) * u * u
@@ -214,9 +377,14 @@ struct PipLeg: Sendable, Equatable {
             pose.lift = to.y - y
             pose.y = to.y
             pose.feet = PipFeet.tucked
-            pose.turn = -0.25 * sin(.pi * u)
             pose.shadow = u
-        case let .go(from, to, gait, stride, startDistance, length):
+            let out = PipCurve.bump(u)
+            pose.body.nearArm = -18 * degree * out
+            pose.body.farArm = -18 * degree * out
+            pose.body.nearEar = 10 * degree * out
+            pose.body.farEar = -10 * degree * out
+            pose.body.gaze = PipGaze(x: 0.3, y: 0.6)
+        case let .go(from, to, gait, stride, startDistance, length, total):
             pose = PipHomePose(x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u)
             let distance = startDistance + length * u
             let phase = distance / stride
@@ -224,17 +392,15 @@ struct PipLeg: Sendable, Equatable {
             switch gait {
             case .climb:
                 pose.shadow = 0
-                pose.turn = 0.05 * sin(2 * .pi * phase)
+                let down = length > 0 ? (to.y - from.y) / length : 0
+                PipGaits.climb(&pose, phase: phase, down: down, ramp: Self.ramp(distance, total, over: 50))
             case .run:
-                // Leaning into it once he is off, bobbing with each step.
-                pose.turn = (facesLeft ? -1 : 1) * 0.08 * min(1, distance / 50)
-                pose.lift = 6 * abs(sin(2 * .pi * phase))
-                pose.stretchY = 1 + 0.02 * abs(sin(2 * .pi * phase))
+                PipGaits.run(&pose, phase: phase, ramp: Self.ramp(distance, total, over: 50))
             case .walk:
                 // Upright and unhurried, a small bob with each step.
-                pose.turn = (facesLeft ? -1 : 1) * 0.025 * min(1, distance / 50)
-                pose.lift = 3 * abs(sin(2 * .pi * phase))
-                pose.stretchY = 1 + 0.01 * abs(sin(2 * .pi * phase))
+                let pace = length / max(seconds, 0.001)
+                let stepSeconds = stride / 2 / max(pace, 1)
+                PipGaits.walk(&pose, steps: 2 * phase, stepSeconds: stepSeconds, steady: Self.ramp(distance, total, over: 30), bob: 3)
             }
         case let .hop(from, to, height):
             pose = PipHomePose(x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u)
@@ -243,6 +409,8 @@ struct PipLeg: Sendable, Equatable {
             pose.stretchY = 1 + 0.05 * arc
             pose.stretchX = 1 - 0.03 * arc
             pose.feet = PipFeet.scaled(PipFeet.tucked, by: 1.6 * arc)
+            pose.body.nearArm = -8 * degree * arc
+            pose.body.farArm = -8 * degree * arc
         case .settle:
             pose = .rest
             pose.stretchY = 1 - 0.06 * sin(.pi * u)
@@ -250,5 +418,25 @@ struct PipLeg: Sendable, Equatable {
         }
         pose.facesLeft = facesLeft
         return pose
+    }
+
+    /// 0 at either end of a way `total` long, easing up to 1 over `over` pixels.
+    private static func ramp(_ distance: Double, _ total: Double, over: Double) -> Double {
+        PipCurve.ease(distance / over) * PipCurve.ease((total - distance) / over)
+    }
+
+    /// A falling body, feet first: arms up, ears trailing up, stretched a little, looking down at where he'll land.
+    /// It eases in over the fall's first moment and out over its last (less of it for a short drop), so the legs
+    /// either side meet it at rest.
+    private static func falling(_ pose: inout PipHomePose, t: Double, seconds: Double) {
+        let degree = PipCurve.degree
+        let held = PipCurve.window(t, 0, seconds, edge: min(0.12, seconds / 2)) * min(1, seconds / 0.3)
+        pose.stretchY = 1 + 0.05 * held
+        pose.stretchX = 1 - 0.03 * held
+        pose.body.nearArm = -20 * degree * held
+        pose.body.farArm = -20 * degree * held
+        pose.body.nearEar = 10 * degree * held
+        pose.body.farEar = -10 * degree * held
+        pose.body.gaze = PipGaze(x: 0.2, y: 0.7)
     }
 }
