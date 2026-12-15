@@ -107,7 +107,9 @@ public enum PipPaw: Sendable, Equatable {
 extension PipHomePose {
     /// A point of his drawing (his close-up's pixels, `pip-from-van.jpg`), where it is on home's picture now. It is
     /// bent with his body (`PipBend`, through `limb`'s layer), stretched from his feet, sized, flipped and placed with
-    /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home.
+    /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home. A whole-body `turn` is
+    /// not counted. That is harmless while the acts that place things with it set no turn (the rake's small sway goes
+    /// in Task 18), and Task 23 removes `turn`.
     public func place(_ point: PipBendPoint, limb: PipLimb) -> (x: Double, y: Double) {
         let bent = PipBend(body: body, limb: limb).forward(point)
         let across = (bent.x - 490) / 2 * size * stretchX

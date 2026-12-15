@@ -236,6 +236,8 @@ struct PipAtHomeTests {
         // He looks ahead where he's going while his eyes are open, before he shuts them contentedly at 1.5 s; shut,
         // they look nowhere.
         #expect(stride(from: 1.35, through: 1.4, by: 1.0 / 240).allSatisfy { PipAct.stroll.pose(at: $0).body.gaze.x > 0.5 })
+        // And again once his eyes open, at 2.51 s, for the rest of the leg (it ends at 2.81 s).
+        #expect(stride(from: 2.68, through: 2.8, by: 1.0 / 240).allSatisfy { PipAct.stroll.pose(at: $0).body.gaze.x > 0.5 })
         #expect(leg.filter(\.face.main.eyesClosed).allSatisfy { hypot($0.gaze.x, $0.gaze.y) < 0.3 })
     }
 
@@ -656,13 +658,21 @@ struct PipAtHomeTests {
                 let far = scene.pose.paw(.farRest)
                 let now = (leaf: leaf, near: hypot(leaf.x - near.x, leaf.y - near.y), far: hypot(leaf.x - far.x, leaf.y - far.y))
                 if first == nil { first = (now.near, now.far) }
+                // Whenever it is held, not in flight or being passed back, it is at the paw that holds it: his near
+                // paw before its first toss and from 0.92 of each round, his far paw from its catch (0.6 of a round)
+                // to 0.72, and after its last catch.
+                let tosses = [(first: 1.2, last: 2.4), (first: 0.8, last: 3.2), (first: 1.6, last: 2.8)][index]
+                let phase = (t - tosses.first) / 1.2 - ((t - tosses.first) / 1.2).rounded(.down)
+                if t <= tosses.first || (t < tosses.last + 0.72 && phase >= 0.92 + 1e-6) {
+                    #expect(now.near <= tolerance, "leaf \(index) held in his near paw at \(t): \(now.near) px off")
+                } else if t >= tosses.last + 0.72 + 1e-6 || (phase >= 0.6 + 1e-6 && phase < 0.72 - 1e-6) {
+                    #expect(now.far <= tolerance, "leaf \(index) held in his far paw at \(t): \(now.far) px off")
+                }
                 if let before {
                     // It never jumps: under 10 px a frame (a toss leaves his paw at about 830 px a second).
                     #expect(hypot(leaf.x - before.leaf.x, leaf.y - before.leaf.y) < 10, "leaf \(index) at \(t)")
                     let wasUp = min(before.near, before.far) > tolerance
                     let isUp = min(now.near, now.far) > tolerance
-                    // Whenever it leaves a paw or reaches one, that paw is where it is.
-                    if isUp, !wasUp { #expect(min(before.near, before.far) <= tolerance, "leaf \(index) leaves at \(t)") }
                     // A throw: it leaves his near paw and next comes down in his far one.
                     if isUp, !wasUp, before.near <= tolerance, leaf.y < before.leaf.y - 2 { high = true }
                     if !isUp, wasUp, high {
@@ -726,8 +736,10 @@ struct PipAtHomeTests {
         }
     }
 
-    @Test("Nothing on him jumps or steps between frames in the hop, the juggle, the leaf jump or the basket, his far paw's grip included",
-          arguments: [PipAct.hop, .juggle, .leafJump, .basket])
+    @Test("Nothing on him jumps or steps between frames in any act that leaves his spot or the ground, his far paw's grip included",
+          // The rake and the dance are left to Task 18, which rewrites both: the rake's opening hop still lets go of the
+          // ladle in about 75 ms, and the dance's sideways steps take his paw off and on it each beat.
+          arguments: [PipAct.hop, .juggle, .leafJump, .basket, .stroll, .potter, .ladleTwirl, .nap])
     func actsNoSnaps(act: PipAct) {
         // His bending parts in degrees, where he looks, his stretch, and his far paw: how far it grips, how far he has
         // let go of the ladle, and how far out it is (the cross-fade of its two drawings).
@@ -745,10 +757,10 @@ struct PipAtHomeTests {
         }
         // `PipCarryTests.noSnaps`' limits: how far a part of the middle of three frames 1/120 s apart may be from
         // halfway between the other two. 1.5° for the bending parts, 0.15 for where he looks, 0.02 for his stretch.
-        // His far paw's grip, letting go and cross-fade are dissolves: 0.05, so none is quicker than a face's (a 0.1 s
+        // His far paw's grip, letting go and cross-fade are dissolves: 0.042, so none is quicker than a face's (a 0.1 s
         // fade, whose corners kink by 0.042), where going with his feet alone his paw came off the ladle in 3 frames.
         func kinkLimit(_ name: String) -> Double {
-            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["grip", "let go", "hand out"].contains(name) ? 0.05 : 1.5
+            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["grip", "let go", "hand out"].contains(name) ? 0.042 : 1.5
         }
         // Two frames either side of the act, so beginning and ending are checked too.
         let shown = stride(from: -2.0 / 120, through: act.seconds + 2.0 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(act.scene(at: $0))) }

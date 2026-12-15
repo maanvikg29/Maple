@@ -61,7 +61,7 @@ public enum PipAct: String, CaseIterable, Sendable {
         case .ladleTwirl: return Self.ladleTwirlScene(time, pose)
         case .dance: return Self.danceScene(time, pose)
         case .rake: return Self.rakeScene(time, pose)
-        case .stroll: return PipScene(pose: pose)
+        case .stroll: return Self.strollScene(time, pose)
         case .potter: return Self.potterScene(time, pose)
         }
     }
@@ -143,6 +143,12 @@ private func bump(_ u: Double) -> Double {
 
 private func frac(_ value: Double) -> Double {
     value - value.rounded(.down)
+}
+
+/// How far he has let go of the ladle in the little crouch (0 to 0.12 s) before an act's first hop off his spot: his
+/// paw is off it before his feet leave the floor.
+private func leavingLadle(_ t: Double) -> Double {
+    ease(part(t, 0, 0.12))
 }
 
 extension PipHomePose {
@@ -389,8 +395,11 @@ extension PipAct {
         var pose = PipHomePose.rest
         pose.facesLeft = t >= 3.95 && t <= 5.15
         switch t {
+        case ..<0.12:
+            // A little crouch first, while his paw lets go of the ladle (`leavingLadle`).
+            pose.squash(part(t, 0, 0.12), by: 0.06)
         case ..<0.45:
-            pose.hop(from: stand, to: bench, part(t, 0, 0.45), height: 50)
+            pose.hop(from: stand, to: bench, part(t, 0.12, 0.45), height: 50)
         case ..<0.95:
             pose.hop(from: bench, to: grass, part(t, 0.45, 0.95), height: 60)
         case ..<2.0:
@@ -474,7 +483,9 @@ extension PipAct {
         // His far paw comes out to grip it as he jumps. It stays out until he is back at the ladle, where it is out
         // anyway: letting go on the way dipped it for a few frames.
         let grip = ease(part(t, 2.15, leafCaught)) * (1 - ease(part(t, 5.1, 5.3)))
-        return PipScene(pose: pose, props: props, grip: grip)
+        // He let go of the ladle in his crouch; gripping the leaf, his paw is out again before he is home.
+        let free = leavingLadle(t) * (1 - ease(part(t, 4.9, 5.05)))
+        return PipScene(pose: pose, props: props, grip: grip, letGo: free)
     }
 
     // MARK: Rake
@@ -824,13 +835,23 @@ extension PipAct {
 
     private static let strollFaces = PipFaceTrack(strollWalk.faces)
 
+    private static func strollScene(_ t: Double, _ pose: PipHomePose) -> PipScene {
+        // He lets go of the ladle in his crouch, and takes hold again once he has landed back at his spot.
+        let home = strollWalk.end + 0.9
+        let free = leavingLadle(t) * (1 - ease(part(t, home, home + 0.15)))
+        return PipScene(pose: pose, letGo: free)
+    }
+
     private static func strollPose(_ t: Double) -> PipHomePose {
         let grass: Spot = (PipHome.grassX, PipHome.grassY)
         let walk = strollWalk
         var pose = PipHomePose.rest
         switch t {
+        case ..<0.12:
+            // A little crouch first, while his paw lets go of the ladle (`leavingLadle`).
+            pose.squash(part(t, 0, 0.12), by: 0.06)
         case ..<0.45:
-            pose.hop(from: stand, to: bench, part(t, 0, 0.45), height: 50)
+            pose.hop(from: stand, to: bench, part(t, 0.12, 0.45), height: 50)
         case ..<0.95:
             pose.hop(from: bench, to: grass, part(t, 0.45, 0.95), height: 60)
         case ..<walk.start:
