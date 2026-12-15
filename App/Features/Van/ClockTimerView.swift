@@ -15,6 +15,7 @@ struct ClockTimerView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @Environment(NotificationScheduler.self) private var reminders
+    @Environment(CollectionStore.self) private var collection
     @AppStorage("van.blocksApps") private var wantsBlock = true
     /// The length last set, which the gauge shows too (`VanSceneView`); 0 until the clock has been turned.
     @AppStorage("van.minutes") private var savedMinutes = 0
@@ -74,6 +75,7 @@ struct ClockTimerView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(sessions.isStarting)
+                    nightNote
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -87,6 +89,19 @@ struct ClockTimerView: View {
             isReady = true
         }
         .onChange(of: setting.minutes) { _, minutes in savedMinutes = minutes }
+    }
+
+    /// From wind-down start until morning a session earns nothing (`EveningSession.isNight`), and the clock says so
+    /// before it starts. Looked at again each minute, so a clock left open into the night says it too.
+    private var nightNote: some View {
+        TimelineView(.everyMinute) { _ in
+            if EveningSession.isNight(collection.phase(at: sessions.now)) {
+                Text(EveningSession.clockNote)
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .foregroundStyle(VanPalette.outline)
+                    .multilineTextAlignment(.center)
+            }
+        }
     }
 
     private func options(preset: FocusPreset, blocking: VanBlocking) -> some View {

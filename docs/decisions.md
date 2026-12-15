@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what was decided, why, and what it affects.
 
+## 2026-12-05 — A session started on the clock at night earns nothing
+The owner: "van clock sessions started at night dont earn leafes"; asked what that covers, "Same as the zzz session".
+- **The rule**: a session started from wind-down start until the wake time (the hours the zzz shows, `EveningSession.isNight`) is an evening session of the length picked: no leaves, no time saved, no streak day, no receipt, no History row, and Pip asleep under the maple instead of up it. It runs for the clock's length, not until morning.
+- **Where it is decided**: in `FocusSessionStore`, when the session starts (`FocusPlan.endsAt` is set), so every way of starting one follows it. A session started a minute before wind-down still counts, as far as the night's cut-off lets it.
+- **Said up front**: the clock shows "At night, sessions earn no leaves." under Start during those hours.
+- **Not asked of the owner** (changed easily):
+  - The end notification is "Timer done" · "Your apps are open again." when the session ends while it is still night ("25 minutes" for a plain timer), not "Good morning"; one that ends after the wake time keeps "Good morning".
+  - As for the zzz's session, there is no Live Activity.
+  - The rule is the clock's and every other start's alike (the old start screen, a receipt's "again"), so there is no way round it.
+
 ## 2026-11-29 — The overnight polish sweep: the old look, small phones and safer files
 The owner asked for more of what they had been catching ("find more things like this feedback i gave u fix them"). Seven reviewers looked over the app; the fixes are on `maanvik/polish-sweep`, with each finding and ruling in `.superpowers/sweep/progress.md`.
 - **The old screens take the van's look** (onboarding, Profile, Settings, the Focus sheets, Evenings, Privacy, About, the Live Activity): MapleDesign's components and `MapleFont` draw the van's way when the theme's look is `.van`; the night look is unchanged.
