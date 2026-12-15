@@ -193,13 +193,73 @@ class HomeGroundTests(unittest.TestCase):
 
     def test_the_trunk_line_runs_down_the_middle_of_the_bark(self):
         line = table("trunkLine")
-        for y, left, right in table("trunkBark"):
+        rows = [row for row in table("trunkBark") if line[0][1] <= row[0] <= line[-1][1]]
+        self.assertGreaterEqual(len(rows), 2)
+        for y, left, right in rows:
             self.assertTrue(bark(self.at(left + 4, y)) and bark(self.at(right - 4, y)), f"bark's edges at {y}")
             self.assertFalse(bark(self.at(left - 8, y)) and bark(self.at(right + 8, y)), f"bark's edges at {y}")
             x = lookup([(py, px) for px, py in line], y)
             self.assertLessEqual(abs(x - (left + right) / 2), 12, f"trunk line at {y}")
         for x, y in line[1:]:
             self.assertTrue(bark(self.at(x, y)), f"({x}, {y}) is not bark")
+
+    def test_the_climb_ends_on_bark(self):
+        # Where he leaps from, the trunk's bark shows for at least 40 px each side of his feet: he is on the trunk,
+        # not standing on the van's roof or its open back door.
+        x, y = table("trunkLine")[-1]
+        for side in (-1, 1):
+            run = 0
+            while bark(self.at(x + side * (run + 1), y)) or bark(self.at(x + side * (run + 2), y)):
+                run += 1
+            self.assertGreaterEqual(run, 40, f"bark {'left' if side < 0 else 'right'} of ({x}, {y}): {run} px")
+
+    def floor_front(self, text):
+        return table("floorFront", text)
+
+    def floor_landing(self, x, y, text):
+        """`HomeGround.floorLanding`, for the probes of the runs from it."""
+        left, right, back = number("floorLeft", text), number("floorRight", text), number("floorBack", text)
+        front_table = self.floor_front(text)
+        cx = min(right, max(left, x))
+        front = min(lookup(front_table, cx), STAND[1])
+        for corner_x, corner_y in front_table:
+            if (corner_x - cx) * (corner_x - STAND[0]) < 0:
+                along = (corner_x - cx) / (STAND[0] - cx)
+                front = min(front, (corner_y - STAND[1] * along) / (1 - along))
+        return cx, min(front, max(y, back))
+
+    def off_the_floor(self, x, y):
+        """Whether his feet at (`x`, `y`), or 3 px lower, are on the open door's cream edge, the wall's or the cat."""
+        return any(cream(self.at(x, y + dy)) or cat(self.at(x, y + dy)) for dy in (0, 3))
+
+    def test_the_floors_front_is_on_the_floor(self):
+        # All along it, beside the cat, and from the back of the floor down to it: rug or floor, no cream, no cat.
+        text = swift()
+        left, right, back = number("floorLeft", text), number("floorRight", text), number("floorBack", text)
+        front = self.floor_front(text)
+        # From the door frame's corner it is held level with his spot, in front of which the floor goes on further.
+        level = [i for i, (_, y) in enumerate(front) if y == STAND[1]]
+        held = (front[level[0] - 1][0], front[level[-1]][0])
+        for x in range(int(left), int(right) + 1, 2):
+            y = back
+            while y <= lookup(front, x):
+                self.assertFalse(self.off_the_floor(x, y), f"floor at ({x}, {y:.0f}): {self.at(x, y)}")
+                y += 2
+            # And elsewhere it is the front: the cream edge begins within 14 px below it.
+            if not held[0] <= x <= held[1]:
+                self.assertTrue(any(cream(self.at(x, lookup(front, x) + dy)) for dy in range(15)), f"front at {x}")
+
+    def test_the_runs_from_the_floor_to_his_spot_stay_on_it(self):
+        # From wherever he comes down on the van's floor, front or back, the straight run to his spot.
+        text = swift()
+        left, right, back = number("floorLeft", text), number("floorRight", text), number("floorBack", text)
+        for x in range(int(left), int(right) + 1, 5):
+            for y in (back, 5000):
+                sx, sy = self.floor_landing(x, y, text)
+                for step in range(201):
+                    u = step / 200
+                    at = (sx + (STAND[0] - sx) * u, sy + (STAND[1] - sy) * u)
+                    self.assertFalse(self.off_the_floor(*at), f"run from ({sx:.0f}, {sy:.0f}) at ({at[0]:.0f}, {at[1]:.0f})")
 
     def band(self, x, y, paint, gap=6):
         """The top and bottom of the run of `paint` through (`x`, `y`) in its column, over stripes up to `gap` px."""

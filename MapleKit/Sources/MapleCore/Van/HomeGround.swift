@@ -36,15 +36,15 @@ public enum HomeGround {
 
     /// The doormat in front of the bench: where every way home over the grass ends.
     public static let doormat = HomePoint(1260, 1900)
-    /// Down the middle of the maple's trunk from the fork: the middle of its bark at each height, then the part of it
-    /// that shows beside the van's roof, to above the van's back door (the owner, 15 Dec 2026: "centre him on trunk").
+    /// Down the middle of the maple's trunk from the fork: the middle of its bark at each height (the owner, 15 Dec
+    /// 2026: "centre him on trunk"), to below the string of lights, 90 px above the van's roof, where the roof and the
+    /// open back door start to hide it. He leaps from there, clear of the roof's edge.
     public static let trunkLine = [
-        HomePoint(440, 668), HomePoint(400, 730), HomePoint(358, 800), HomePoint(358, 1000), HomePoint(322, 1050),
-        HomePoint(283, 1105),
+        HomePoint(440, 668), HomePoint(400, 730), HomePoint(358, 800), HomePoint(358, 970),
     ]
     /// The trunk's bark where it shows, at a few heights: its left and right edges.
     static let trunkBark: [(y: Double, left: Double, right: Double)] = [
-        (800, 239, 475), (1000, 247, 473), (1050, 246, 397), (1100, 243, 322),
+        (800, 239, 475), (970, 247, 471), (1000, 247, 473), (1050, 246, 397), (1100, 243, 322),
     ]
     /// Where he leaps down to from the bottom of the trunk: the grass left of the leaf basket.
     public static let leapTo = HomePoint(185, 1790)
@@ -140,6 +140,14 @@ public enum HomeGround {
     /// there is only the open door's edge.
     public static let floorLeft = 1070.0
     public static let floorRight = 1270.0
+    /// The sleeping cat on the van's floor, all of her: the left, top, right and bottom of her box.
+    public static let cat = (left: 782.0, top: 1572.0, right: 992.0, bottom: 1700.0)
+    /// The front of the van's floor, 8 px or so above where the open door's cream edge begins below it: along the
+    /// rug's sill up to the door frame's corner (x 1104), then level with his spot, then along the step's front edge
+    /// to the van's wall.
+    static let floorFront: [(x: Double, y: Double)] = [
+        (1040, 1655), (1104, 1617), (1106, 1650), (1240, 1650), (1295, 1619),
+    ]
 
     public static func region(x: Double, y: Double) -> Region {
         let point = HomePoint(x, y)
@@ -150,14 +158,22 @@ public enum HomeGround {
 
     /// The front of the van's floor at `x`: the doorway's sill on the left, the step by his spot on the right.
     public static func floor(x: Double) -> Double {
-        lookup([(980, 1700), (1100, 1650)], x)
+        lookup(floorFront, x)
     }
 
     /// Where he comes down on the van's floor, let go over it at (`x`, `y`): beside the cat, never on her, and never on
-    /// the door's edge or the wall's. No nearer the viewer than his spot, so the straight run to it stays on the floor.
+    /// the door's edge or the wall's. No nearer the viewer than his spot, and far enough back that the straight run
+    /// from there to his spot stays on the floor past the door frame's corner.
     public static func floorLanding(x: Double, y: Double) -> HomePoint {
         let cx = min(floorRight, max(floorLeft, x.isFinite ? x : PipHome.standX))
-        let front = min(floor(x: cx), PipHome.standY)
+        let stand = HomePoint(PipHome.standX, PipHome.standY)
+        var front = min(floor(x: cx), stand.y)
+        // The run and the floor's front are both straight between its corners, so it is enough that the run is on
+        // the floor at each corner it passes.
+        for corner in floorFront where (corner.x - cx) * (corner.x - stand.x) < 0 {
+            let along = (corner.x - cx) / (stand.x - cx)
+            front = min(front, (corner.y - stand.y * along) / (1 - along))
+        }
         return HomePoint(cx, min(front, max(y.isFinite ? y : floorBack, floorBack)))
     }
 

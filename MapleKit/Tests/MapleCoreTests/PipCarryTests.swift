@@ -79,9 +79,30 @@ struct PipCarryTests {
         #expect(HomeGround.floorLanding(x: 1320, y: 1500) == HomePoint(1270, 1600))
         #expect(HomeGround.floorLanding(x: 1185, y: 1650) == HomePoint(1185, 1650))
         #expect(HomeGround.floorLanding(x: 1185, y: 5000).y == HomeGround.floor(x: 1185))
-        // Never nearer the viewer than his spot, even where the sill is: the run to his spot stays on the floor.
-        #expect(HomeGround.floorLanding(x: 1070, y: 1700) == HomePoint(1070, PipHome.standY))
+        // Low by the door he comes down far enough back that the straight run past the door frame's corner to his spot
+        // stays on the floor, clear of the door's cream edge.
+        let low = HomeGround.floorLanding(x: 1070, y: 1700)
+        #expect(low.x == 1070 && abs(low.y - 1603) < 1, "\(low)")
         #expect(HomeGround.floorLanding(x: .nan, y: .nan) == HomePoint(PipHome.standX, HomeGround.floorBack))
+        // The floor's front follows the picture: the door's cream edge begins 8 px or so below it.
+        #expect(abs(HomeGround.floor(x: 1070) - 1637) < 2 && abs(HomeGround.floor(x: 1100) - 1620) < 2)
+        #expect(HomeGround.floor(x: 1150) == 1650 && abs(HomeGround.floor(x: 1270) - 1633) < 2)
+    }
+
+    @Test("From wherever he comes down on the van's floor, the straight run to his spot stays on it")
+    func floorRunsHome() {
+        let stand = HomePoint(PipHome.standX, PipHome.standY)
+        for x in stride(from: HomeGround.floorLeft, through: HomeGround.floorRight, by: 5) {
+            for y in [HomeGround.floorBack, 1630, 5000] {
+                let spot = HomeGround.floorLanding(x: x, y: y)
+                #expect(spot.y <= HomeGround.floor(x: spot.x) + 1e-9, "\(spot)")
+                for step in 0 ... 100 {
+                    let u = Double(step) / 100
+                    let at = HomePoint(spot.x + (stand.x - spot.x) * u, spot.y + (stand.y - spot.y) * u)
+                    #expect(at.y <= HomeGround.floor(x: at.x) + 0.5, "from \(spot) at \(at)")
+                }
+            }
+        }
     }
 
     @Test("The bench, the worktop and the crates on the roof are solid: let go on one or above it, he comes down on it")
@@ -106,7 +127,9 @@ struct PipCarryTests {
     @Test("What his feet are on: the lawn, the van's floor, a perch, or nothing")
     func surfaces() {
         #expect(HomeGround.surface(x: PipHome.standX, y: PipHome.standY) == .vanFloor)
-        #expect(HomeGround.surface(x: 1092, y: 1636) == .vanFloor)
+        #expect(HomeGround.surface(x: 1092, y: 1615) == .vanFloor)
+        // The open door's cream edge, below the floor's front by the door, is not floor.
+        #expect(HomeGround.surface(x: 1092, y: 1636) == nil && HomeGround.surface(x: 1070, y: 1650) == nil)
         #expect(HomeGround.surface(x: PipHome.benchX, y: PipHome.benchY) == .perch(.bench))
         #expect(HomeGround.surface(x: PipHome.grassX, y: PipHome.grassY) == .lawn)
         #expect(HomeGround.surface(x: 525, y: 1428) == .perch(.worktop))
@@ -450,35 +473,141 @@ struct PipCarryTests {
         }
     }
 
-    @Test("Wherever he is let go, whenever his feet are down on the way home they are on the lawn, the floor or something solid")
+    /// The sleeping cat's box on the van's floor (`test_home_ground.py`'s `CAT`).
+    private let catBox = (left: 782.0, top: 1572.0, right: 992.0, bottom: 1700.0)
+
+    /// Places across the van and the cat, row by row, and on, above and just below the bench, the worktop and both
+    /// crates on the roof.
+    private var vanDrops: [HomePoint] {
+        let grid = stride(from: 700.0, through: 1340, by: 40).flatMap { x in
+            stride(from: 880.0, through: 1710, by: 40).map { HomePoint(x, $0) }
+        }
+        let put = HomeGround.perches.flatMap { perch in
+            stride(from: perch.from, through: perch.to, by: (perch.to - perch.from) / 6).flatMap { x in
+                [-60.0, -10, 20].map { HomePoint(x, perch.spot(x: x).y + $0) }
+            }
+        }
+        return grid + put
+    }
+
+    @Test("Wherever he is let go, whenever his feet are down on the way home they are on the lawn, the floor or something solid, never on the cat")
     func neverOnNothing() {
         let put = [HomePoint(1265, 1740), HomePoint(1100, 700), HomePoint(480, 1450), HomePoint(900, 1000), HomePoint(900, 2140)]
-        for drop in drops + put {
+        for drop in drops + put + vanDrops {
             let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
-            for step in steps(plan) where step.time > 0.02 && step.pose.lift < 0.5 && step.pose.shadow > 0 {
-                #expect(
-                    HomeGround.surface(x: step.pose.x, y: step.pose.y) != nil,
-                    "\(drop) at \(step.time): (\(step.pose.x), \(step.pose.y))"
-                )
+            // (Down, or bobbing along on the run, when he leans into it: a step lifts him 6 px at the most.)
+            let down = { (pose: PipHomePose) in pose.lift < 0.5 || (pose.body.chest > 0 && pose.lift < 7) }
+            for step in steps(plan) where step.time > 0.02 && down(step.pose) && step.pose.shadow > 0 {
+                let feet = HomePoint(step.pose.x, step.pose.y)
+                #expect(HomeGround.surface(x: feet.x, y: feet.y) != nil, "\(drop) at \(step.time): \(feet)")
+                let onCat = feet.x >= catBox.left && feet.x <= catBox.right && feet.y >= catBox.top && feet.y <= catBox.bottom
+                #expect(!onCat, "\(drop) at \(step.time): \(feet)")
             }
         }
     }
 
-    @Test("Between clinging, climbing, falling and landing nothing jumps: his arms and ears under 6° a frame")
-    func noSnaps() {
-        func parts(_ pose: PipHomePose) -> [Double] {
-            [pose.body.nearArm, pose.body.farArm, pose.body.nearEar, pose.body.farEar]
+    @Test("Let go low over the sleeping cat or beside her, he springs up off her and clears her with room to spare")
+    func overTheCat() {
+        let room = 10.0
+        for x in stride(from: 700.0, through: catBox.right, by: 12) {
+            for y in stride(from: 1380.0, through: catBox.bottom, by: 16) where HomeGround.region(x: x, y: y) == .vanFloor {
+                let plan = PipCarry.Return(x: x, y: y, facesLeft: false)
+                // Only as he springs up from where he was let go, on her or right beside her, in the first 0.2 s, are
+                // his feet in her box.
+                var rising = true
+                var last = Double.infinity
+                for t in stride(from: 0.0, to: plan.seconds, by: 1.0 / 120) {
+                    let feet = plan.feet(at: t)
+                    rising = rising && feet.y <= last + 1e-9 && t <= 0.2
+                    last = feet.y
+                    let inside = feet.x >= catBox.left && feet.x <= catBox.right && feet.y > catBox.top - room
+                        && feet.y <= catBox.bottom
+                    #expect(rising || !inside, "(\(x), \(y)) at \(t): \(feet)")
+                }
+            }
         }
+    }
+
+    @Test("Let go on the trunk below where its bark shows, he leaps down from where he is, never climbing back up")
+    func leapsFromLowOnTheTrunk() {
+        let foot = HomeGround.trunkLine.last!
+        for drop in [HomePoint(250, 1100), HomePoint(300, 1050), HomePoint(380, 1120)] {
+            #expect(HomeGround.region(x: drop.x, y: drop.y) == .maple, "\(drop)")
+            #expect(drop.y > foot.y, "\(drop)")
+            let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
+            var last = plan.feet(at: 0)
+            var landed = false
+            for t in stride(from: 1.0 / 120, through: plan.seconds, by: 1.0 / 120) {
+                let feet = plan.feet(at: t)
+                if hypot(feet.x - HomeGround.leapTo.x, feet.y - HomeGround.leapTo.y) < 1 { landed = true }
+                if !landed { #expect(feet.y >= last.y - 0.5, "\(drop) at \(t): up from \(last) to \(feet)") }
+                last = feet
+            }
+            #expect(landed, "\(drop)")
+        }
+    }
+
+    @Test("His leap from the trunk takes as long as its height needs, like the perches' leaps")
+    func leapTime() throws {
+        let plan = PipCarry.Return(x: 250, y: 600, facesLeft: false)
+        let foot = HomeGround.trunkLine.last!
+        let path = stride(from: 0.0, through: plan.seconds, by: 1.0 / 240).map { ($0, plan.feet(at: $0)) }
+        let off = try #require(path.last { abs($0.1.x - foot.x) < 0.5 && abs($0.1.y - foot.y) < 0.5 }).0
+        let down = try #require(path.first { hypot($0.1.x - HomeGround.leapTo.x, $0.1.y - HomeGround.leapTo.y) < 0.5 }).0
+        let seconds = max(0.45, sqrt((HomeGround.leapTo.y - foot.y) / 1800))
+        #expect(abs((down - off) - seconds) < 0.01, "\(down - off) s, not \(seconds) s")
+    }
+
+    @Test("Nothing on him jumps or steps between frames on any way home, through every kind of leg and from one to the next")
+    func noSnaps() {
+        // His bending parts in degrees, where he looks, and his stretch.
+        let names = ["head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y"]
+        func parts(_ pose: PipHomePose) -> [Double] {
+            let body = pose.body
+            return [
+                body.head / degree, body.chest / degree, body.tail / degree, body.nearArm / degree, body.farArm / degree,
+                body.nearEar / degree, body.farEar / degree, body.gaze.x, body.gaze.y, pose.stretchX, pose.stretchY,
+            ]
+        }
+        // Task 23's limits: how far a part of the middle of three frames 1/120 s apart may be from halfway between the
+        // other two. 1.5° for the bending parts; 0.15 for where he looks, which is a tenth of the way across his eye;
+        // 0.02 for his stretch.
+        func kinkLimit(_ name: String) -> Double {
+            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : 1.5
+        }
+        // Clinging, climbing round the trunk line's corners, leaping, falling, dropping across, hopping over the cat,
+        // landing hard and softly, waiting on a perch and jumping off it, running, and hopping home.
         let ways = [
             HomePoint(250, 600), HomePoint(1600, 400), HomePoint(1420, 1500), HomePoint(900, 1000), HomePoint(1100, 700),
-            HomePoint(1265, 1740), HomePoint(480, 1450),
+            HomePoint(1265, 1740), HomePoint(480, 1450), HomePoint(250, 900), HomePoint(300, 1000), HomePoint(250, 1100),
+            HomePoint(880, 1640), HomePoint(1070, 1700), HomePoint(1300, 600), HomePoint(1160, 1700), HomePoint(400, 1880),
+            HomePoint(300, 950),
         ]
         for drop in ways {
-            let all = steps(PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false))
-            #expect(parts(all[0].pose).allSatisfy { abs($0) < 1 * degree }, "\(drop)")
+            let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
+            // Two frames past the end, so ending is checked too.
+            let shown = stride(from: 0.0, through: plan.seconds + 2.0 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(plan.scene(at: $0).pose)) }
+            #expect(shown[0].parts[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
+            for k in 1 ..< shown.count - 1 {
+                for (index, name) in names.enumerated() {
+                    let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
+                    #expect(kink <= kinkLimit(name), "\(drop) at \(shown[k].time): \(name) kinks by \(kink)")
+                }
+            }
+            // His head and chest, which no spring smooths, never step either: no change from one frame to the next is
+            // more than 0.5° off the changes either side of it.
+            for k in 2 ..< shown.count - 1 {
+                for index in 0 ... 1 {
+                    let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
+                    let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
+                    #expect(step <= 0.5, "\(drop) at \(shown[k].time): \(names[index]) steps by \(step)°")
+                }
+            }
+            // As designed, before follow-through: his arms and ears under 6° a frame, his stretch under 0.03.
+            let all = steps(plan)
             for (a, b) in zip(all, all.dropFirst()) {
-                for (before, after) in zip(parts(a.pose), parts(b.pose)) {
-                    #expect(abs(after - before) < 6 * degree, "\(drop) at \(b.time)")
+                for index in 3 ... 6 {
+                    #expect(abs(parts(b.pose)[index] - parts(a.pose)[index]) < 6, "\(drop) at \(b.time)")
                 }
                 #expect(abs(b.pose.stretchY - a.pose.stretchY) < 0.03, "\(drop) at \(b.time)")
             }
@@ -512,7 +641,6 @@ struct PipCarryTests {
         #expect(maple.prefix(3).map(\.face) == [.surprised, .oops, .focused])
         #expect(maple[2].time - maple[1].time >= 0.6 - 1e-9)
     }
-
 
     // MARK: On the stage
 

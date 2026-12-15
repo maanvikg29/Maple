@@ -713,11 +713,13 @@ extension PipAct {
 
     // MARK: Potter
 
-    /// Along the van's floor to the edge of the rug, where the cat sleeps and he looks down at it, and home again.
+    /// Along the van's floor to the edge of the rug, where the cat sleeps and he looks down at it, and home again. (On
+    /// the rug, behind the open door's cream edge, and far enough back that the walk there passes the door frame's
+    /// corner on the floor: `HomeGround.floorLanding`.)
     fileprivate static let potterWalk = Walk(
         stops: [
             Walk.Stop(spot: stand, pause: 0, look: nil),
-            Walk.Stop(spot: (1092, 1636), pause: 2.2, look: PipGaze(x: 0.6, y: 0.6)),
+            Walk.Stop(spot: (1092, 1612), pause: 2.2, look: PipGaze(x: 0.6, y: 0.6)),
             Walk.Stop(spot: stand, pause: 0, look: nil),
         ],
         start: 0.1
@@ -733,7 +735,7 @@ extension PipAct {
         let walk = potterWalk
         var props: [PipProp] = []
         // By the cat, a heart pops up over it.
-        let beside = walk.start + hypot(stand.x - 1092, stand.y - 1636) / Walk.pace
+        let beside = walk.start + hypot(stand.x - 1092, stand.y - 1612) / Walk.pace
         let u = (t - beside - 0.3) / 1.6
         if u > 0, u < 1 {
             props.append(PipProp(
