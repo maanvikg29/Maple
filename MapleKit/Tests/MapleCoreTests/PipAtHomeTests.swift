@@ -233,8 +233,10 @@ struct PipAtHomeTests {
         let tails = leg.map(\.tail)
         #expect(tails.max()! - tails.min()! > 7 * degree && tails.allSatisfy { abs($0) < 8 * degree })
         #expect(leg.allSatisfy { abs($0.farArm) < 1.5 * degree })
-        // He looks ahead where he's going.
-        #expect(leg.allSatisfy { $0.gaze.x > 0.5 })
+        // He looks ahead where he's going while his eyes are open, before he shuts them contentedly at 1.5 s; shut,
+        // they look nowhere.
+        #expect(stride(from: 1.35, through: 1.4, by: 1.0 / 240).allSatisfy { PipAct.stroll.pose(at: $0).body.gaze.x > 0.5 })
+        #expect(leg.filter(\.face.main.eyesClosed).allSatisfy { hypot($0.gaze.x, $0.gaze.y) < 0.3 })
     }
 
     @Test("Half a second after each stop, his ears, tail and arms are within 0.5° of the walk's, his squash within 0.3%")
@@ -404,7 +406,7 @@ struct PipAtHomeTests {
         #expect(hypot(three[1].x - three[2].x, three[1].y - three[2].y) > 20)
         for frame in frames {
             for leaf in leaves(frame.scene) {
-                #expect(leaf.y < PipHome.standY - 90 && leaf.y > PipHome.standY - 330)
+                #expect(leaf.y < PipHome.standY - 70 && leaf.y > PipHome.standY - 330)
                 #expect(abs(leaf.x - PipHome.standX) < 100)
             }
         }
@@ -495,6 +497,276 @@ struct PipAtHomeTests {
         #expect(up.contains { frame in
             leaves(frame.scene).contains { $0.inFront && abs($0.x - frame.scene.pose.x) < 30 && $0.y < frame.scene.pose.y - 130 }
         })
+    }
+
+    @Test("Each act's faces come in the spec's order", arguments: [
+        (PipAct.hop, [PipFace.surprised, .happy, .asDrawn]),
+        (PipAct.juggle, [PipFace.asDrawn, .focused, .happy, .asDrawn]),
+        (PipAct.leafJump, [PipFace.asDrawn, .surprised, .happy, .asDrawn]),
+        (PipAct.basket, [PipFace.cheeky, .asDrawn, .happy, .asDrawn]),
+    ])
+    func facesInOrder(act: PipAct, faces: [PipFace]) {
+        #expect(act.faces.keys.map(\.face) == faces)
+        let keys = act.faces.keys
+        #expect(zip(keys, keys.dropFirst()).allSatisfy { $1.time - $0.time >= 0.15 })
+        // Back to his own face well before the end, so he ends as the picture has him.
+        #expect(keys.last!.time <= act.seconds - 0.2)
+    }
+
+    @Test("Tapped, he hops with his ears perking at the top and his arms up a little, looking at the hearts")
+    func hopBody() {
+        let top = PipAct.hop.pose(at: 0.41).body
+        #expect(top.nearEar > 3 * degree && top.farEar < -3 * degree)
+        #expect(top.nearArm < -5 * degree && top.farArm < -5 * degree)
+        // He looks at the first heart, which is beside him at the height of his eyes, not up at the sky.
+        #expect(top.head < -1 * degree && top.gaze.x > 0.5 && abs(top.gaze.y) < 0.5)
+        #expect(PipAct.hop.pose(at: 0.41).body.face.main == .surprised)
+        #expect(PipAct.hop.pose(at: 0.9).body.face.main == .happy)
+    }
+
+    @Test("Juggling, his eyes follow the leaves round and his head follows his eyes; his arms toss and catch")
+    func juggleBody() {
+        // Leaf 0 is tossed at 1.2 s: it is at the top of its throw at 1.56 s and low between his paws at 2.184 s.
+        let high = PipAct.juggle.pose(at: 1.56).body
+        #expect(high.gaze.y < -0.6)
+        #expect(PipAct.juggle.pose(at: 1.56 + 0.15).body.head < -3 * degree)
+        let low = PipAct.juggle.pose(at: 2.184).body
+        #expect(low.gaze.y > 0.5)
+        let busy = stride(from: 1.0, through: 3.8, by: 1.0 / 120).map { PipAct.juggle.pose(at: $0).body }
+        #expect(busy.map(\.nearArm).min()! < -10 * degree && busy.map(\.farArm).min()! < -6 * degree)
+        #expect(busy.allSatisfy { $0.face.main == .focused || $0.face.main.eyesClosed })
+        #expect(stride(from: 0.0, through: PipAct.juggle.seconds, by: 1.0 / 60).allSatisfy { PipAct.juggle.pose(at: $0).turn == 0 })
+    }
+
+    @Test("The leaf jump: he leans right back and looks up, follows the leaf down, jumps arms up, wiggles his head when he has it")
+    func leafJumpBody() {
+        let watching = PipAct.leafJump.pose(at: 1.5).body
+        #expect(watching.chest < -3 * degree && watching.head < -6 * degree && watching.gaze.y < -0.5)
+        let top = PipAct.leafJump.pose(at: 2.35).body
+        #expect(top.nearArm < -15 * degree && top.farArm < -15 * degree && top.chest < -2 * degree)
+        let wiggle = stride(from: 3.0, through: 3.8, by: 1.0 / 120).map { PipAct.leafJump.pose(at: $0).body }
+        #expect(wiggle.map(\.head).max()! - wiggle.map(\.head).min()! > 6 * degree)
+        #expect(wiggle.map(\.nearEar).max()! - wiggle.map(\.nearEar).min()! > 8 * degree)
+        #expect(PipAct.leafJump.pose(at: 1.9).body.face.main == .surprised)
+        #expect(PipAct.leafJump.pose(at: 2.6).body.face.main == .happy)
+        #expect(stride(from: 0.0, through: PipAct.leafJump.seconds, by: 1.0 / 60).allSatisfy { PipAct.leafJump.pose(at: $0).turn == 0 })
+    }
+
+    @Test("He holds the caught leaf in his reaching paw, which comes out to grip it and goes back after")
+    func leafJumpGrip() {
+        #expect(PipAct.leafJump.scene(at: 1.2).handOut == 0)
+        for t in stride(from: 2.4, through: 4.9, by: 0.05) {
+            let scene = PipAct.leafJump.scene(at: t)
+            #expect(scene.handOut == 1, "at \(t)")
+            let leaf = leaves(scene)[0]
+            let paw = scene.pose.paw
+            #expect(abs(leaf.x - paw.x) < 1e-9 && abs(leaf.y - (paw.y - 10)) < 1e-9, "at \(t)")
+        }
+        let reaching = PipAct.leafJump.scene(at: 2.25).handOut
+        #expect(reaching > 0 && reaching < 1)
+    }
+
+    @Test("In the basket he looks round with his head and eyes, upright, and the leaf on his head tilts with his head")
+    func basketBody() {
+        let looking = stride(from: 2.8, through: 4.1, by: 1.0 / 120).map { PipAct.basket.scene(at: $0) }
+        #expect(looking.map(\.pose.body.head).max()! - looking.map(\.pose.body.head).min()! > 5 * degree)
+        #expect(looking.map(\.pose.body.gaze.x).max()! - looking.map(\.pose.body.gaze.x).min()! > 1)
+        #expect(looking.allSatisfy { $0.pose.turn == 0 })
+        for scene in looking {
+            let leaf = leaves(scene)[0]
+            #expect(abs(leaf.turn - (0.3 + scene.pose.body.head)) < 1e-9)
+            let top = scene.pose.place(PipBendPoint(526, 172), limb: .none)
+            #expect(abs(leaf.x - top.x) < 1e-9 && abs(leaf.y - top.y) < 1e-9)
+        }
+    }
+
+    @Test("A point of his drawing goes where his body puts it: his paw at rest is where the picture has it")
+    func place() {
+        let rest = PipHomePose.rest
+        let paw = rest.paw
+        #expect(abs(paw.x - (rest.x + PipHome.pawX)) < 1e-9 && abs(paw.y - (rest.y + PipHome.pawY)) < 1e-9)
+        var left = rest
+        left.facesLeft = true
+        left.size = 0.5
+        left.lift = 40
+        #expect(abs(left.paw.x - (rest.x - PipHome.pawX * 0.5)) < 1e-9)
+        #expect(abs(left.paw.y - (rest.y - 40 + PipHome.pawY * 0.5)) < 1e-9)
+        var reaching = rest
+        reaching.body.farArm = -20 * degree
+        #expect(reaching.paw.y < rest.paw.y - 3)
+    }
+
+    @Test("His far paw comes out to grip what an act puts in it, but never while he is held")
+    func grip() {
+        var away = PipHomePose.rest
+        away.x -= 300
+        #expect(PipScene(pose: away, grip: 0.6).handOut == 0.6)
+        #expect(PipScene(pose: away, grip: .nan).handOut == 0)
+        #expect(PipScene(pose: away, isHeld: true, grip: 1).handOut == 0)
+        #expect(PipScene(pose: away, grip: 0.6, letGo: 1).handOut == 0.6)
+    }
+
+    @Test("Each paw is where the drawing has it, and moves with its own arm")
+    func paws() {
+        let rest = PipHomePose.rest
+        #expect(abs(rest.paw(.near).x - (rest.x - 12.5)) < 1e-9 && abs(rest.paw(.near).y - (rest.y - 78.5)) < 1e-9)
+        #expect(abs(rest.paw(.farRest).x - (rest.x + 50)) < 1e-9 && abs(rest.paw(.farRest).y - (rest.y - 91.5)) < 1e-9)
+        #expect(rest.paw(.far).x == rest.paw.x && rest.paw(.far).y == rest.paw.y)
+        var tossing = rest
+        tossing.body.nearArm = -16 * degree
+        #expect(tossing.paw(.near).y < rest.paw(.near).y - 2)
+        #expect(tossing.paw(.far).y == rest.paw(.far).y)
+    }
+
+    @Test("His far paw lets go of the ladle as his feet leave the ground, and when an act says so")
+    func lettingGo() {
+        var up = PipHomePose.rest
+        up.lift = 30
+        #expect(PipScene(pose: up).handOut == 0)
+        up.lift = 12
+        #expect(PipScene(pose: up).handOut == 0.5)
+        #expect(PipScene(pose: .rest, letGo: 1).handOut == 0)
+        #expect(PipScene(pose: .rest, letGo: 0.25).handOut == 0.75)
+        #expect(PipScene(pose: .rest, letGo: .nan).handOut == 1)
+        #expect(PipScene(pose: .rest, grip: 1, letGo: 1).handOut == 1)
+        // The hop: on the ladle in the crouch, off it in the air, on it again once he is down.
+        #expect(PipAct.hop.scene(at: 0.1).handOut == 1)
+        #expect(PipAct.hop.scene(at: 0.41).handOut == 0)
+        #expect(PipAct.hop.scene(at: 0.9).handOut == 1)
+        for t in stride(from: 0.0, through: PipAct.hop.seconds, by: 1.0 / 120) {
+            let scene = PipAct.hop.scene(at: t)
+            if scene.handOut > 0 { #expect(scene.pose.lift < 20, "at \(t)") }
+        }
+    }
+
+    @Test("Juggling, every leaf starts in his near paw, is tossed from it, caught in his far paw and ends there")
+    func jugglePaws() throws {
+        let tolerance = 6.0
+        var throwsSeen = 0
+        for index in 0 ..< 3 {
+            var before: (leaf: PipProp, near: Double, far: Double)?
+            var first: (near: Double, far: Double)?
+            var high = false
+            for t in stride(from: 0.0, through: PipAct.juggle.seconds, by: 1.0 / 120) {
+                let scene = PipAct.juggle.scene(at: t)
+                // He has let go of the ladle: both paws are free.
+                guard let leaf = shown(scene, .leaf(index)).first else { continue }
+                #expect(scene.handOut == 0, "at \(t)")
+                let near = scene.pose.paw(.near)
+                let far = scene.pose.paw(.farRest)
+                let now = (leaf: leaf, near: hypot(leaf.x - near.x, leaf.y - near.y), far: hypot(leaf.x - far.x, leaf.y - far.y))
+                if first == nil { first = (now.near, now.far) }
+                if let before {
+                    // It never jumps: under 10 px a frame (a toss leaves his paw at about 830 px a second).
+                    #expect(hypot(leaf.x - before.leaf.x, leaf.y - before.leaf.y) < 10, "leaf \(index) at \(t)")
+                    let wasUp = min(before.near, before.far) > tolerance
+                    let isUp = min(now.near, now.far) > tolerance
+                    // Whenever it leaves a paw or reaches one, that paw is where it is.
+                    if isUp, !wasUp { #expect(min(before.near, before.far) <= tolerance, "leaf \(index) leaves at \(t)") }
+                    // A throw: it leaves his near paw and next comes down in his far one.
+                    if isUp, !wasUp, before.near <= tolerance, leaf.y < before.leaf.y - 2 { high = true }
+                    if !isUp, wasUp, high {
+                        #expect(now.far <= tolerance, "leaf \(index) caught at \(t)")
+                        throwsSeen += 1
+                        high = false
+                    }
+                }
+                before = now
+            }
+            let start = try #require(first)
+            let end = try #require(before)
+            #expect(start.near <= tolerance, "leaf \(index) starts in his near paw")
+            #expect(end.far <= tolerance, "leaf \(index) ends in his far paw")
+        }
+        // Seven throws: leaf 1 three times, leaves 0 and 2 twice each.
+        #expect(throwsSeen == 7)
+    }
+
+    @Test("His arms toss and catch in time with the leaves")
+    func juggleArms() {
+        // Tosses are at 0.8, 1.2 … 3.2 s; each is caught 0.72 s later.
+        for toss in stride(from: 0.8, through: 3.21, by: 0.4) {
+            #expect(PipAct.juggle.rawPose(at: toss).body.nearArm < -14 * degree, "toss at \(toss)")
+            #expect(PipAct.juggle.rawPose(at: toss + 0.72).body.farArm < -8 * degree, "catch at \(toss + 0.72)")
+        }
+        // No tossing with nothing to toss.
+        #expect(PipAct.juggle.rawPose(at: 0.4).body.nearArm == 0 && PipAct.juggle.rawPose(at: 1.12).body.farArm == 0)
+    }
+
+    @Test("The falling leaf comes down into his paw: no jump as he catches it, and it is put away before he turns round")
+    func leafJumpCatch() throws {
+        let before = try #require(leaves(PipAct.leafJump.scene(at: 2.35 - 1.0 / 120)).first)
+        let after = try #require(leaves(PipAct.leafJump.scene(at: 2.35 + 1.0 / 120)).first)
+        #expect(hypot(after.x - before.x, after.y - before.y) < 6)
+        // Gone by 5.0 s; he turns to face right again at 5.15 s.
+        #expect(leaves(PipAct.leafJump.scene(at: 5.0)).isEmpty)
+        // His paw never lets go on the way back: no dip as he reaches his spot.
+        for t in stride(from: 2.4, through: PipAct.leafJump.seconds, by: 1.0 / 120) {
+            #expect(PipAct.leafJump.scene(at: t).handOut == 1, "at \(t)")
+        }
+    }
+
+    @Test("In the leaf basket his feet stay above the basket front's bottom edge")
+    func basketFeet() {
+        for t in stride(from: 0.0, through: PipAct.basket.seconds, by: 1.0 / 120) {
+            let scene = PipAct.basket.scene(at: t)
+            // The basket front's picture is solid down to y 1865.
+            if scene.inBasket { #expect(scene.pose.y - scene.pose.lift <= 1865, "at \(t)") }
+        }
+    }
+
+    @Test("He never looks round with his eyes shut", arguments: PipAct.allCases)
+    func eyesOpenToLook(act: PipAct) {
+        for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 60) {
+            // As designed, before follow-through: his eyes may still be easing home for a frame or two after.
+            let body = act.rawPose(at: t).body
+            if body.face.main.eyesClosed {
+                #expect(hypot(body.gaze.x, body.gaze.y) < 0.3, "\(act) at \(t)")
+            }
+        }
+    }
+
+    @Test("Nothing on him jumps or steps between frames in the hop, the juggle, the leaf jump or the basket, his far paw's grip included",
+          arguments: [PipAct.hop, .juggle, .leafJump, .basket])
+    func actsNoSnaps(act: PipAct) {
+        // His bending parts in degrees, where he looks, his stretch, and his far paw: how far it grips, how far he has
+        // let go of the ladle, and how far out it is (the cross-fade of its two drawings).
+        let names = [
+            "head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y",
+            "grip", "let go", "hand out",
+        ]
+        func parts(_ scene: PipScene) -> [Double] {
+            let body = scene.pose.body
+            return [
+                body.head / degree, body.chest / degree, body.tail / degree, body.nearArm / degree, body.farArm / degree,
+                body.nearEar / degree, body.farEar / degree, body.gaze.x, body.gaze.y, scene.pose.stretchX, scene.pose.stretchY,
+                scene.grip, scene.letGo, scene.handOut,
+            ]
+        }
+        // `PipCarryTests.noSnaps`' limits: how far a part of the middle of three frames 1/120 s apart may be from
+        // halfway between the other two. 1.5° for the bending parts, 0.15 for where he looks, 0.02 for his stretch.
+        // His far paw's grip, letting go and cross-fade are dissolves: 0.05, so none is quicker than a face's (a 0.1 s
+        // fade, whose corners kink by 0.042), where going with his feet alone his paw came off the ladle in 3 frames.
+        func kinkLimit(_ name: String) -> Double {
+            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["grip", "let go", "hand out"].contains(name) ? 0.05 : 1.5
+        }
+        // Two frames either side of the act, so beginning and ending are checked too.
+        let shown = stride(from: -2.0 / 120, through: act.seconds + 2.0 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(act.scene(at: $0))) }
+        for k in 1 ..< shown.count - 1 {
+            for (index, name) in names.enumerated() {
+                let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
+                #expect(kink <= kinkLimit(name), "\(act) at \(shown[k].time): \(name) kinks by \(kink)")
+            }
+        }
+        // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
+        // than 0.5° off the changes either side of it.
+        for k in 2 ..< shown.count - 1 {
+            for index in 0 ... 6 {
+                let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
+                let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
+                #expect(step <= 0.5, "\(act) at \(shown[k].time): \(names[index]) steps by \(step)°")
+            }
+        }
     }
 
     // MARK: His far paw

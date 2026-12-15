@@ -97,9 +97,13 @@ public enum PipAct: String, CaseIterable, Sendable {
     /// His faces through the act (spec §2.5).
     var faces: PipFaceTrack {
         switch self {
+        case .hop: Self.hopFaces
+        case .juggle: Self.juggleFaces
+        case .leafJump: Self.leafJumpFaces
+        case .basket: Self.basketFaces
         case .stroll: Self.strollFaces
         case .potter: Self.potterFaces
-        case .hop, .juggle, .leafJump, .nap, .basket, .ladleTwirl, .dance, .rake: Self.noFaces
+        case .nap, .ladleTwirl, .dance, .rake: Self.noFaces
         }
     }
 
@@ -158,22 +162,42 @@ extension PipHomePose {
         stretchY = 1 - amount * bump(u)
         stretchX = 1 + amount * 0.6 * bump(u)
     }
-
-    /// His paw, in the picture: on the other side of him when he faces left.
-    fileprivate var paw: Spot {
-        (x + (facesLeft ? -PipHome.pawX : PipHome.pawX) * size, y - lift + PipHome.pawY * size)
-    }
 }
 
 extension PipAct {
     // MARK: Hop
 
+    /// Surprised by the tap, then happy as he lands.
+    private static let hopFaces = PipFaceTrack([(time: 0, face: .surprised), (time: 0.66, face: .happy), (time: 1.15, face: .asDrawn)])
+
+    /// Where the first heart is, from when it pops up at 0.22 s.
+    private static func hopHeart(_ t: Double) -> Spot {
+        let u = part(t, 0.22, 1.04)
+        return (stand.x + 70 + 6 * sin(6 * u), stand.y - 215 - 75 * (1 - (1 - u) * (1 - u)))
+    }
+
     private static func hopPose(_ t: Double) -> PipHomePose {
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
         if t < 0.16 {
+            // The crouch, with a little nod.
             pose.squash(part(t, 0, 0.16), by: 0.08)
+            pose.body.head = 2 * degree * bump(part(t, 0, 0.16))
         } else if t < 0.66 {
-            pose.hop(from: stand, to: stand, part(t, 0.16, 0.66), height: 85)
+            let u = part(t, 0.16, 0.66)
+            pose.hop(from: stand, to: stand, u, height: 85)
+            // His ears perk at the top, his arms come up a little, and he looks at the first heart as it pops up.
+            pose.body.nearEar = 8 * degree * bump(part(u, 0.2, 0.9))
+            pose.body.farEar = -8 * degree * bump(part(u, 0.2, 0.9))
+            pose.body.nearArm = -10 * degree * bump(u)
+            pose.body.farArm = -10 * degree * bump(u)
+            pose.body.head = -3 * degree * bump(u)
+            let heart = hopHeart(t)
+            let dx = heart.x - pose.x
+            let dy = heart.y - (pose.y - pose.lift - 182)
+            let length = max(1, hypot(dx, dy))
+            let looking = ease(part(t, 0.22, 0.34)) * (1 - ease(part(t, 0.56, 0.66)))
+            pose.body.gaze = PipGaze(x: 0.9 * looking * dx / length, y: 0.9 * looking * dy / length)
         } else if t < 0.86 {
             pose.squash(part(t, 0.66, 0.86), by: 0.1)
         }
@@ -188,13 +212,17 @@ extension PipAct {
             let born = 0.22 + 0.16 * i
             let u = (t - born) / 0.82
             guard u > 0, u < 1 else { continue }
+            let at: Spot = index == 0 ? hopHeart(t) : (stand.x + place.x + 6 * sin(6 * u + i), stand.y + place.y - 75 * (1 - (1 - u) * (1 - u)))
             props.append(PipProp(
-                .heart, x: stand.x + place.x + 6 * sin(6 * u + i), y: stand.y + place.y - 75 * (1 - (1 - u) * (1 - u)),
+                .heart, x: at.x, y: at.y,
                 turn: 0.15 * sin(5 * u + i), size: (0.75 + 0.12 * i) * min(1, u / 0.18),
                 opacity: min(1, u / 0.15) * (1 - ease(part(u, 0.55, 1)))
             ))
         }
-        return PipScene(pose: pose, props: props)
+        // His far paw lets go of the ladle at the end of his crouch, before his feet leave the ground, and takes hold
+        // again once he has landed: going with his feet alone it came off and back in three frames.
+        let free = ease(part(t, 0.1, 0.2)) * (1 - ease(part(t, 0.66, 0.8)))
+        return PipScene(pose: pose, props: props, letGo: free)
     }
 
     // MARK: Dance
@@ -249,50 +277,115 @@ extension PipAct {
     // MARK: Juggle
 
     private static let juggleRound = 1.2
+    /// How high a tossed leaf goes above his paws.
+    private static let juggleArc = 190.0
+    /// When each leaf is first and last tossed: one toss every 0.4 s from 0.8 s to 3.2 s, in the order 1, 0, 2.
+    private static let juggleTosses: [(first: Double, last: Double)] = [(1.2, 2.4), (0.8, 3.2), (1.6, 2.8)]
+    /// A toss is in the air for 0.6 of a round (0.72 s), then held in his far paw, passed back low, and held in his
+    /// near paw until its next toss.
+    private static let juggleAir = 0.6
 
-    private static func jugglePose(_ t: Double) -> PipHomePose {
+    /// Focused while the leaves go round, happy as he finishes.
+    private static let juggleFaces = PipFaceTrack([
+        (time: 0, face: .asDrawn), (time: 0.2, face: .focused), (time: 3.9, face: .happy), (time: 4.35, face: .asDrawn),
+    ])
+
+    /// His arms and his breathing while he juggles, without his eyes and head: they follow a leaf, and the leaves are
+    /// where these paws put them.
+    private static func juggleReach(_ t: Double) -> PipHomePose {
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
         let busy = ease(part(t, 0.2, 0.5)) * (1 - ease(part(t, 4.0, 4.3)))
         pose.stretchY = 1 + 0.015 * busy * sin(2 * .pi * t / (juggleRound / 3))
-        pose.turn = 0.03 * busy * sin(2 * .pi * t / juggleRound)
+        // A third of a round is one toss. His near paw swings up to each toss, and his far paw up to each catch
+        // 0.72 s later; neither swings when there is nothing to toss or catch. Each swing sets off and ends gently.
+        let third = frac(t / (juggleRound / 3))
+        if t > 0.6, t < 3.4 { pose.body.nearArm = -16 * degree * pow(bump(part(frac(third + 0.25), 0, 0.5)), 2) }
+        if t > 1.4, t < 4.04 { pose.body.farArm = -10 * degree * pow(bump(part(frac(third - 0.55), 0, 0.5)), 2) }
         return pose
     }
 
-    /// Where leaf `index` is on its way round at `t`: thrown up over his head from his near paw to his far one, and
-    /// passed back low.
-    private static func juggled(_ index: Int, _ t: Double) -> Spot {
-        let middle = stand.x + 8
-        let paws = stand.y - 120
-        let phase = frac(t / juggleRound + Double(index) / 3)
-        if phase < 0.72 {
-            let angle = .pi * phase / 0.72
-            return (middle - 62 * cos(angle), paws - 175 * sin(angle))
+    private static func jugglePose(_ t: Double) -> PipHomePose {
+        let degree = PipCurve.degree
+        var pose = juggleReach(t)
+        // His eyes follow leaf 0 while he has it, and his head follows his eyes a moment later.
+        let watching = ease(part(t, 0.95, 1.2)) * (1 - ease(part(t, 3.12, 3.4)))
+        let eyes: Spot = (stand.x, stand.y - 182)
+        // A leaf tossed up passes right in front of his eyes: there they ease across rather than flip.
+        func toward(_ at: Spot) -> PipGaze {
+            let dx = at.x - eyes.x
+            let dy = at.y - eyes.y
+            let length = (dx * dx + dy * dy + 60 * 60).squareRoot()
+            return PipGaze(x: 0.9 * dx / length, y: 0.9 * dy / length)
         }
-        let v = (phase - 0.72) / 0.28
-        return (middle + 62 - 124 * v, paws + 8 * sin(.pi * v))
+        let now = toward(juggled(0, t))
+        pose.body.gaze = PipGaze(x: watching * now.x, y: watching * now.y)
+        pose.body.head = 6 * degree * watching * toward(juggled(0, t - 0.15)).y
+        return pose
+    }
+
+    /// One of his paws at `t`, as his arms have it.
+    private static func jugglePaw(_ which: PipPaw, _ t: Double) -> Spot {
+        let paw = juggleReach(t).paw(which)
+        return (paw.x, paw.y)
+    }
+
+    /// Where leaf `index` is at `t`: in his near paw until its first toss; tossed up over his head from where his near
+    /// paw lets it go to where his far paw will be; held there, passed back low to his near paw, and held for the next
+    /// toss; and in his far paw after its last catch. He has let go of the ladle, so his far paw is his resting one.
+    private static func juggled(_ index: Int, _ t: Double) -> Spot {
+        let tosses = juggleTosses[index]
+        let air = juggleAir * juggleRound
+        if t <= tosses.first { return jugglePaw(.near, t) }
+        if t >= tosses.last + air { return jugglePaw(.farRest, t) }
+        let phase = frac((t - tosses.first) / juggleRound)
+        let tossed = t - phase * juggleRound
+        if phase < juggleAir {
+            let u = phase / juggleAir
+            let from = jugglePaw(.near, tossed)
+            let to = jugglePaw(.farRest, tossed + air)
+            let across = (1 - cos(.pi * u)) / 2
+            return (mix(from.x, to.x, across), mix(from.y, to.y, across) - juggleArc * sin(.pi * u))
+        }
+        if phase < 0.72 { return jugglePaw(.farRest, t) }
+        if phase < 0.92 {
+            let v = ease((phase - 0.72) / 0.2)
+            let from = jugglePaw(.farRest, t)
+            let to = jugglePaw(.near, t)
+            return (mix(from.x, to.x, v), mix(from.y, to.y, v) + 8 * sin(.pi * v))
+        }
+        return jugglePaw(.near, t)
     }
 
     private static func juggleScene(_ t: Double, _ pose: PipHomePose) -> PipScene {
-        let shown = part(t, 0.3, 0.6) * (1 - part(t, 3.9, 4.2))
-        guard shown > 0 else { return PipScene(pose: pose) }
-        let middle = stand.x + 8
-        let paws = stand.y - 120
-        let props = (0 ..< 3).map { index -> PipProp in
+        var props: [PipProp] = []
+        for index in 0 ..< 3 {
+            let tosses = juggleTosses[index]
+            let caught = tosses.last + juggleAir * juggleRound
+            // It grows in his near paw before its first toss, and he tucks it away in his far paw after its last catch.
+            let shown = part(t, tosses.first - 0.25, tosses.first - 0.05) * (1 - part(t, caught + 0.02, caught + 0.2))
+            guard shown > 0 else { continue }
             let at = juggled(index, t)
-            // They come out of his paws and go back to them.
-            let x = mix(middle, at.x, min(1, shown * 2))
-            let y = mix(paws, at.y, min(1, shown * 2))
-            return PipProp(.leaf(index), x: x, y: y, turn: 3 * t + 2 * Double(index), size: 0.62, opacity: shown)
+            props.append(PipProp(.leaf(index), x: at.x, y: at.y, turn: 3 * t + 2 * Double(index), size: 0.62 * shown, opacity: min(1, 2 * shown)))
         }
-        return PipScene(pose: pose, props: props)
+        // Both paws are busy: he lets go of the ladle for it.
+        let free = ease(part(t, 0.2, 0.5)) * (1 - ease(part(t, 4.12, 4.4)))
+        return PipScene(pose: pose, props: props, letGo: free)
     }
 
     // MARK: Leaf jump
 
     private static let leafCaught = 2.35
 
-    private static func leafJumpPose(_ t: Double) -> PipHomePose {
+    /// He looks up as drawn, is surprised as he lands on the grass under it, and happy once he has it. The change to
+    /// surprised (inside a blink) comes before his eyes start following the leaf, so they are never shut while he looks.
+    private static let leafJumpFaces = PipFaceTrack([
+        (time: 0, face: .asDrawn), (time: 0.85, face: .surprised), (time: leafCaught, face: .happy), (time: 3.9, face: .asDrawn),
+    ])
+
+    private static func leafJumpReach(_ t: Double) -> PipHomePose {
         let grass: Spot = (PipHome.grassX, PipHome.grassY)
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
         pose.facesLeft = t >= 3.95 && t <= 5.15
         switch t {
@@ -303,19 +396,29 @@ extension PipAct {
         case ..<2.0:
             pose.x = grass.x
             pose.y = grass.y
-            // He leans back to watch it come down, then crouches.
-            pose.turn = -0.06 * ease(part(t, 1.0, 1.4)) * (1 - ease(part(t, 1.6, 1.8)))
+            // He leans right back from the waist to watch it come down (a big moment), then crouches.
+            let lean = ease(part(t, 1.0, 1.35)) * (1 - ease(part(t, 1.6, 1.85)))
+            pose.body.chest = -4 * degree * lean
+            pose.body.head = -8 * degree * lean
             if t > 1.8 { pose.squash(part(t, 1.8, 2.0), by: 0.08) }
         case ..<2.7:
             pose.hop(from: grass, to: grass, part(t, 2.0, 2.7), height: 150)
+            // Arms up for it, reaching from the waist as he catches it.
+            let reach = bump(part(t, 2.0, 2.7))
+            pose.body.nearArm = -22 * degree * reach
+            pose.body.farArm = -22 * degree * reach
+            pose.body.chest = -3 * degree * bump(part(t, 2.1, 2.6))
+            pose.body.head = -5 * degree * bump(part(t, 2.0, 2.5))
         case ..<4.1:
             pose.x = grass.x
             pose.y = grass.y
             if t < 2.9 { pose.squash(part(t, 2.7, 2.9), by: 0.1) }
-            // Got it: a wiggle.
+            // Got it: a happy wiggle of his head and ears, and little bounces.
             let glad = ease(part(t, 2.95, 3.1)) * (1 - ease(part(t, 3.7, 3.85)))
             let beat = 2 * .pi * (t - 2.95) / 0.45
-            pose.turn = 0.12 * glad * sin(beat)
+            pose.body.head = 6 * degree * glad * sin(beat)
+            pose.body.nearEar = 8 * degree * glad * sin(beat + 0.6)
+            pose.body.farEar = -8 * degree * glad * sin(beat + 0.6)
             pose.lift = 10 * glad * abs(sin(beat))
         case ..<4.6:
             pose.hop(from: grass, to: bench, part(t, 4.1, 4.6), height: 60)
@@ -327,28 +430,51 @@ extension PipAct {
         return pose
     }
 
-    /// The falling leaf, down through the air to where his paw will be at the top of the jump.
+    private static func leafJumpPose(_ t: Double) -> PipHomePose {
+        var pose = leafJumpReach(t)
+        // His eyes follow the leaf down until he has it.
+        if t > 1.0, t < leafCaught {
+            let at = leafFalling(t)
+            let dx = at.x - pose.x
+            let dy = at.y - (pose.y - pose.lift - 182)
+            let length = max(1, hypot(dx, dy))
+            pose.body.gaze = PipGaze(x: 0.95 * dx / length, y: 0.95 * dy / length)
+        }
+        return pose
+    }
+
+    /// Where the leaf meets his paw: his reaching paw at the top of the jump, with his arms and waist as they are then.
+    private static let leafMeet: Spot = {
+        let paw = leafJumpReach(leafCaught).paw
+        return (paw.x, paw.y - 10)
+    }()
+
+    /// The falling leaf, down through the air to where his paw is at the top of the jump (`leafMeet`).
     private static func leafFalling(_ t: Double) -> Spot {
         let grass: Spot = (PipHome.grassX, PipHome.grassY)
         let fall = part(t, 0.5, leafCaught)
-        let meetY = grass.y + PipHome.pawY - 10 - 150
-        return (grass.x + PipHome.pawX + 34 * sin(5 * fall) * (1 - fall), mix(grass.y - 620, meetY, pow(fall, 1.1)))
+        return (leafMeet.x + 34 * sin(5 * fall) * (1 - fall), mix(grass.y - 620, leafMeet.y, pow(fall, 1.1)))
     }
 
     private static func leafJumpScene(_ t: Double, _ pose: PipHomePose) -> PipScene {
-        let shown = part(t, 0.5, 0.8) * (1 - part(t, 5.0, 5.4))
+        let shown = part(t, 0.5, 0.8)
         var props: [PipProp] = []
-        if shown > 0 {
+        if shown > 0, t < 5.0 {
             if t < leafCaught {
                 let fall = part(t, 0.5, leafCaught)
                 let at = leafFalling(t)
                 props.append(PipProp(.leaf(0), x: at.x, y: at.y, turn: 0.6 * sin(5 * fall) + 0.4, size: 0.7, opacity: shown))
             } else {
+                // He tucks it away into his paw on his last hop, before he turns round at his spot.
+                let away = part(t, 4.75, 5.0)
                 let paw = pose.paw
-                props.append(PipProp(.leaf(0), x: paw.x, y: paw.y - 10, turn: 0.4 + pose.turn, size: 0.7, opacity: shown))
+                props.append(PipProp(.leaf(0), x: paw.x, y: paw.y - 10, turn: 0.4, size: 0.7 * (1 - 0.8 * away), opacity: 1 - part(t, 4.9, 5.0)))
             }
         }
-        return PipScene(pose: pose, props: props)
+        // His far paw comes out to grip it as he jumps. It stays out until he is back at the ladle, where it is out
+        // anyway: letting go on the way dipped it for a few frames.
+        let grip = ease(part(t, 2.15, leafCaught)) * (1 - ease(part(t, 5.1, 5.3)))
+        return PipScene(pose: pose, props: props, grip: grip)
     }
 
     // MARK: Rake
@@ -477,10 +603,17 @@ extension PipAct {
         }
     }
 
+    /// A cheeky wink going in, happy as he pops up, and his own face (eyes open) to look round.
+    private static let basketFaces = PipFaceTrack([
+        (time: 0, face: .cheeky), (time: 1.6, face: .asDrawn), (time: 2.0, face: .happy), (time: 2.5, face: .asDrawn),
+    ])
+
     private static func basketPose(_ t: Double) -> PipHomePose {
         let small = PipHome.basketSize
         let inside: Spot = (PipHome.basketX, PipHome.basketY)
-        let ducked: Spot = (inside.x, inside.y + 45)
+        // No lower: the basket front's picture is solid only down to y 1865, and his feet showed under it.
+        let ducked: Spot = (inside.x, inside.y + 30)
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
         // Upright in both leaps: no somersault (the owner, 29 Nov 2026: "remove pip doing rotation").
         switch t {
@@ -504,8 +637,10 @@ extension PipAct {
                 pose.y = mix(ducked.y, inside.y, ease(part(t, 2.0, 2.3))) - 14 * bump(part(t, 2.2, 2.5))
             } else if t < 4.4 {
                 pose.y = inside.y
+                // From inside he looks round with his head and eyes, not all of him.
                 let looking = ease(part(t, 2.5, 2.7)) * (1 - ease(part(t, 4.2, 4.4)))
-                pose.turn = 0.14 * looking * sin(2 * .pi * (t - 2.5) / 1.0)
+                pose.body.gaze = PipGaze(x: 0.85 * looking * sin(2 * .pi * (t - 2.5) / 1.0), y: -0.2 * looking)
+                pose.body.head = 5 * degree * looking * sin(2 * .pi * (t - 2.65) / 1.0)
             } else {
                 pose.y = mix(inside.y, ducked.y, ease(part(t, 4.4, 4.7)))
             }
@@ -521,7 +656,6 @@ extension PipAct {
     }
 
     private static func basketScene(_ t: Double, _ pose: PipHomePose) -> PipScene {
-        let small = PipHome.basketSize
         let inside: Spot = (PipHome.basketX, PipHome.basketY)
         var props: [PipProp] = []
         // Leaves fly up as he lands in them.
@@ -535,17 +669,15 @@ extension PipAct {
                 ))
             }
         }
-        // And one stays on his head.
+        // And one stays on top of his head, tilting with it.
         let wearing = part(t, 2.0, 2.2) * (1 - part(t, 4.4, 4.6))
         if wearing > 0 {
-            let look = pose.turn
-            let reach = (PipHome.headY - PipHome.middleY) * small
-            props.append(PipProp(
-                .leaf(0), x: pose.x + PipHome.headX * small - reach * sin(look), y: pose.y - (PipHome.height - 6) * small,
-                turn: 0.3 + look, size: 0.5, opacity: wearing
-            ))
+            let top = pose.place(PipBendPoint(526, 172), limb: .none)
+            props.append(PipProp(.leaf(0), x: top.x, y: top.y, turn: 0.3 + pose.body.head, size: 0.5, opacity: wearing))
         }
-        return PipScene(pose: pose, props: props, inBasket: inBasket(t))
+        // His far paw lets go of the ladle in his crouch, before he leaps, and takes hold again once he is home.
+        let free = ease(part(t, 0.06, 0.2)) * (1 - ease(part(t, 6.1, 6.25)))
+        return PipScene(pose: pose, props: props, inBasket: inBasket(t), letGo: free)
     }
 }
 
@@ -555,7 +687,8 @@ extension PipAct {
 /// where he stands and looks round. As he walks his body dips with a small squash as each foot lands, his head bobs a
 /// moment after it and tilts toward each stepping foot, his ears bounce, his near arm swings, his tail sways and his
 /// eyes look ahead (`PipGaits.walk`). His head tips back a little as he sets off. At a stop long enough, his eyes look
-/// round, then his head (up to 7°) with his ears, and both come back as he sets off again. Pure.
+/// round, then his head (up to 7°) with his ears, and both come back as he sets off again. While he is content his eyes
+/// are shut and look nowhere. Pure.
 private struct Walk {
     struct Stop {
         let spot: Spot
@@ -658,7 +791,14 @@ private struct Walk {
             gaze = PipGaze(x: mix(gaze.x, look.x, eyes), y: mix(gaze.y, look.y, eyes))
             looked += 7 * PipCurve.degree * look.y * head
         }
-        pose.body.gaze = gaze
+        // His eyes are shut while he is content, so he looks nowhere then: they come home just before they close and
+        // look out again once they open (spec §9: he never looks round with his eyes shut).
+        var open = 1.0
+        let keys = faces
+        for (a, b) in zip(keys, keys.dropFirst()) where a.face == .content {
+            open *= 1 - ease(part(t, a.time - 0.1, a.time)) * (1 - ease(part(t, b.time + 0.05, b.time + 0.15)))
+        }
+        pose.body.gaze = PipGaze(x: gaze.x * open, y: gaze.y * open)
         pose.body.head += looked
         // His ears perk as he looks up and droop as he looks down.
         pose.body.nearEar -= looked * 5 / 7

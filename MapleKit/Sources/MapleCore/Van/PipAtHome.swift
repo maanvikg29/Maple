@@ -78,6 +78,54 @@ public struct PipHomePose: Sendable, Equatable {
     }
 }
 
+/// One of Pip's paws: a point of his close-up drawing, and the layer that carries it.
+public enum PipPaw: Sendable, Equatable {
+    /// His near paw, on his tummy at rest.
+    case near
+    /// His far paw reaching out, as it grips the ladle's handle.
+    case far
+    /// His far paw hanging at rest, when it holds nothing.
+    case farRest
+
+    var point: PipBendPoint {
+        switch self {
+        case .near: PipBendPoint(465, 523)
+        case .far: PipBendPoint(632, 410)
+        case .farRest: PipBendPoint(590, 497)
+        }
+    }
+
+    var limb: PipLimb {
+        switch self {
+        case .near: .nearArm
+        case .far: .farArm
+        case .farRest: .farArmRest
+        }
+    }
+}
+
+extension PipHomePose {
+    /// A point of his drawing (his close-up's pixels, `pip-from-van.jpg`), where it is on home's picture now. It is
+    /// bent with his body (`PipBend`, through `limb`'s layer), stretched from his feet, sized, flipped and placed with
+    /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home.
+    public func place(_ point: PipBendPoint, limb: PipLimb) -> (x: Double, y: Double) {
+        let bent = PipBend(body: body, limb: limb).forward(point)
+        let across = (bent.x - 490) / 2 * size * stretchX
+        let down = (bent.y - 680) / 2 * size * stretchY
+        return (x + (facesLeft ? -across : across), y - lift + down)
+    }
+
+    /// One of his paws, where it is on home's picture now.
+    public func paw(_ which: PipPaw) -> (x: Double, y: Double) {
+        place(which.point, limb: which.limb)
+    }
+
+    /// His reaching paw, where it grips the ladle's handle, a rake or a caught leaf.
+    public var paw: (x: Double, y: Double) {
+        paw(.far)
+    }
+}
+
 /// Something beside Pip in an act: a heart, a music note, a "z", a rake, a leaf.
 public struct PipProp: Sendable, Equatable {
     public enum Kind: Sendable, Hashable {
@@ -134,10 +182,15 @@ public struct PipScene: Sendable, Equatable {
     public var basket: Basket
     /// Picked up and carried by a finger (`PipCarry.held`).
     public var isHeld: Bool
+    /// How far his far paw is out to grip something an act puts in it (a caught leaf, a rake), 0 to 1.
+    public var grip: Double
+    /// How far he has let go of the ladle's handle while he stands at his spot, to use both paws (juggling,
+    /// dancing), 0 to 1.
+    public var letGo: Double
 
     public init(
         pose: PipHomePose = .rest, props: [PipProp] = [], ladleTurn: Double? = nil, inBasket: Bool = false, basket: Basket = .bench,
-        isHeld: Bool = false
+        isHeld: Bool = false, grip: Double = 0, letGo: Double = 0
     ) {
         self.pose = pose
         self.props = props
@@ -145,6 +198,8 @@ public struct PipScene: Sendable, Equatable {
         self.inBasket = inBasket
         self.basket = basket
         self.isHeld = isHeld
+        self.grip = grip
+        self.letGo = letGo
     }
 
     /// As the picture has it.
@@ -152,15 +207,19 @@ public struct PipScene: Sendable, Equatable {
 
     /// How far his far paw is out (1), as the picture draws it gripping the ladle, rather than hanging at his side (0)
     /// (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon). Out with the ladle in his paw or
-    /// his basket in it; at his spot, where the ladle hangs by his paw, it comes out over his last few steps there.
-    /// Picked up, his paws hang.
+    /// his basket in it, and as far as `grip` has it out for something an act puts in it. At his spot, where the ladle
+    /// hangs by his paw, it comes out over his last few steps there; it lets go as his feet leave the ground (gone
+    /// 20 px up), and as far as `letGo` says while he uses both paws. Picked up, his paws hang.
     public var handOut: Double {
         if isHeld { return 0 }
         if ladleTurn != nil { return 1 }
         if case .carried = basket { return 1 }
-        let away = hypot(pose.x - PipHome.standX, pose.y - PipHome.standY)
-        guard away.isFinite else { return 0 }
-        return 1 - min(1, max(0, (away - 4) / 16))
+        let gripping = grip.isFinite ? min(1, max(0, grip)) : 0
+        let free = letGo.isFinite ? min(1, max(0, letGo)) : 0
+        // How far his feet are from where he stands at the ladle, across and up: he lets go as he leaves the ground.
+        let away = hypot(pose.x - PipHome.standX, pose.y - pose.lift - PipHome.standY)
+        guard away.isFinite else { return gripping }
+        return max(gripping, (1 - free) * (1 - min(1, max(0, (away - 4) / 16))))
     }
 }
 
