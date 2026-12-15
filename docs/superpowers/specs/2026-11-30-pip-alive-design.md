@@ -514,3 +514,44 @@ From the approved prototype (`docs/screenshots/pip-rig/prototypes/faces.py`).
 - **Blush:** ellipses at (470, 351), 10.5 × 5.6, and (589.5, 336), 7 × 4.6.
 - **Sweat drop:** a teardrop at (607, 266), with a 2.8 outline and a white highlight.
 - **Gaze, examples:** looking up moves the near eye (−6, −7) and the far eye (−2, −7); looking right moves the near eye (6, 1) and the far eye (2.5, 1).
+
+## 9. Amendments, 15 December 2026
+
+After an audit of everything Pip does (5 December 2026), the owner ruled: "fix all 4, centre him on trunk". These rules add to the sections above and win where they differ.
+### Paws
+
+- Anything Pip holds, throws or catches is at one of his paws, where the bend puts that paw. In tests it is within
+  6 picture pixels of the paw.
+- Juggling, each leaf starts in his near paw, goes up from it, comes down into his far paw, is passed back low, and
+  ends in his far paw.
+- He lets go of the ladle when he needs both paws (juggling, dancing) and whenever his feet leave the ground.
+- A caught leaf comes down into his raised paw with no jump, and is put away before he turns round.
+- He holds the rake at the top of its handle, clear of his face. Twirling the ladle, his paw moves with it and its
+  bowl never crosses his face.
+- His far arm is one arm: the hanging one fades out exactly as the reaching one fades in.
+
+### Ground
+
+- He stands only on what is solid in the picture: the top of the lawn, the van's floor, the bench, the worktop and
+  the two crates on the van's roof. Never on the dark face under the lawn's lip, the cat, or the edge of the door or
+  the wall.
+- Every act's stops, and every prop that lies on the ground, are on the lawn's top.
+- Let go on or above the bench, the worktop or a roof crate, he lands there, waits a moment, then jumps down and
+  goes home the usual way. Let go over the cat, he comes down beside her.
+- On his way home he never leaves the lawn or cuts a corner of the van, the bench or a crate.
+- The lawn and the solid things are data in MapleCore, checked against the picture's pixels by a script.
+
+### Reaches
+
+- Whenever the small basket changes hands he bends and his paw comes out first, and it changes hands exactly where
+  it stands.
+- Tipping it into the big basket, he lifts it over the rim, it is drawn in front of him, and the leaves leave its mouth.
+- After a session ends early the fallen basket lies empty, and turns upright into his paw as he bends to it.
+
+### Climbing, faces and eyes
+
+- At home and in the films he climbs the middle of the trunk's bark, upright, both paws up and reaching in turn.
+  Nothing is redrawn.
+- A face shows for at least 0.35 seconds or not at all, so it never flickers when he is set down near his spot.
+- He never looks round with his eyes shut, and never looks at or smiles for something that is not drawn.
+- From one move to the next, no part of him jumps between two frames.
