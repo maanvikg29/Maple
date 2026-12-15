@@ -248,17 +248,18 @@ struct PipFollowTests {
         #expect(swung.min()! < -2 * degree)
     }
 
-    @Test("A fall from the moment he is let go is flung from its first frame, not carried back as if already falling")
+    @Test("Let go, his ears and arms are flung the fall's way from where they were, reaching the full fling within 1/24 s")
     func fallFromRestFlung() {
         // Let go at 10 s: at rest then, and falling faster and faster (3000 px/s², as `PipCarry` drops him).
         func fall(_ t: Double) -> PipFollow.Motion {
             let falling = max(0, t - 10)
             return PipFollow.Motion(lift: 600 - 1500 * falling * falling)
         }
-        // At rest when he is let go, it is not carried back as if already falling: from the first frame his ears and
-        // arms are flung the fall's way, further each frame, and within 1/24 s at least as far as the speeding up read
-        // at that first moment (half the fall's, as Task 14 had it). They start where he was, not already flung, so
-        // they don't step in the first frame (Task 16, fix round 2: `PipCarryTests.noSnaps`).
+        // From the first frame his ears and arms are flung the fall's way, further each frame, and within 1/24 s at
+        // least as far as the speeding up read at that first moment (half the fall's). They start where he was, not
+        // already flung: no part of him steps between two frames (`PipCarryTests.noSnaps`), and that rule wins over
+        // a full fling in the very first frame. So this pins the fling's direction, growth and size, not its first
+        // frame: it does not tell how a move is carried back before `since` (`startsInStep` covers a move under way).
         let ears = PipFollow.earFling * 1500
         let arms = PipFollow.armFling * 1500
         var last = (ear: 0.0, arm: 0.0)
