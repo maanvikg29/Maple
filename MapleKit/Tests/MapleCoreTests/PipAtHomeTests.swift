@@ -377,7 +377,8 @@ struct PipAtHomeTests {
     @Test("The happy dance: he sways both ways on his spot with little bounces, and music notes drift up")
     func dance() {
         let frames = frames(of: .dance)
-        #expect(frames.map(\.scene.pose.turn).min()! < -0.1 && frames.map(\.scene.pose.turn).max()! > 0.1)
+        #expect(frames.map(\.scene.pose.body.chest).min()! < -0.05 && frames.map(\.scene.pose.body.chest).max()! > 0.05)
+        #expect(frames.allSatisfy { $0.scene.pose.turn == 0 })
         #expect(frames.allSatisfy { abs($0.scene.pose.x - PipHome.standX) < 40 && $0.scene.pose.y == PipHome.standY })
         #expect(frames.map(\.scene.pose.lift).max()! > 8)
         #expect(frames.map { shown($0.scene, .note).count }.max()! >= 2)
@@ -445,8 +446,8 @@ struct PipAtHomeTests {
         #expect(swing.max()! - swing.min()! > 0.25)
         for frame in raking {
             let rake = shown(frame.scene, .rake)[0]
-            let side = frame.scene.pose.facesLeft ? -1.0 : 1.0
-            #expect(abs(rake.x - (frame.scene.pose.x + side * PipHome.pawX)) < 16)
+            let paw = frame.scene.pose.paw
+            #expect(abs(rake.x - paw.x) < 1e-9 && abs(rake.y - paw.y) < 1e-9)
         }
         func spread(_ scene: PipScene) -> Double {
             let all = leaves(scene)
@@ -506,6 +507,9 @@ struct PipAtHomeTests {
         (PipAct.juggle, [PipFace.asDrawn, .focused, .happy, .asDrawn]),
         (PipAct.leafJump, [PipFace.asDrawn, .surprised, .happy, .asDrawn]),
         (PipAct.basket, [PipFace.cheeky, .asDrawn, .happy, .asDrawn]),
+        (PipAct.ladleTwirl, [PipFace.cheeky, .asDrawn]),
+        (PipAct.dance, [PipFace.happy, .asDrawn]),
+        (PipAct.rake, [PipFace.asDrawn, .focused, .content, .asDrawn]),
     ])
     func facesInOrder(act: PipAct, faces: [PipFace]) {
         #expect(act.faces.keys.map(\.face) == faces)
@@ -513,6 +517,85 @@ struct PipAtHomeTests {
         #expect(zip(keys, keys.dropFirst()).allSatisfy { $1.time - $0.time >= 0.15 })
         // Back to his own face well before the end, so he ends as the picture has him.
         #expect(keys.last!.time <= act.seconds - 0.2)
+    }
+
+    @Test("Twirling the ladle, his head and eyes follow its bowl round while his far paw turns it")
+    func ladleBody() {
+        // The bowl is up at 0.953 s and down again at 1.3 s.
+        #expect(PipAct.ladleTwirl.pose(at: 0.953).body.gaze.y < -0.3)
+        #expect(PipAct.ladleTwirl.pose(at: 1.3).body.gaze.y > 0.3)
+        #expect(PipAct.ladleTwirl.pose(at: 1.45).body.head > 3 * degree)
+        let busy = stride(from: 0.5, through: 2.2, by: 1.0 / 120).map { PipAct.ladleTwirl.pose(at: $0) }
+        // His far paw turns it (spec §2.5: "His paw turns the ladle"): his arm circles twice, with the ladle.
+        #expect(busy.allSatisfy { $0.turn == 0 })
+        let arms = busy.map(\.body.farArm)
+        #expect(arms.max()! > 10 * degree && arms.min()! < -10 * degree)
+        // Out to the side at a quarter turn (0.74 s), and through the middle when the bowl is straight up (0.953 s)
+        // and straight down again (1.3 s).
+        #expect(PipAct.ladleTwirl.rawPose(at: 0.74).body.farArm > 10 * degree)
+        #expect(abs(PipAct.ladleTwirl.rawPose(at: 0.953).body.farArm) < 2 * degree)
+        #expect(abs(PipAct.ladleTwirl.rawPose(at: 1.3).body.farArm) < 2 * degree)
+        #expect(busy.allSatisfy { $0.body.face.main == .cheeky })
+    }
+
+    @Test("Dancing he sways from the waist, bops his head, waves his near arm, flops his ears and wags his tail, happy")
+    func danceBody() {
+        let moving = stride(from: 0.5, through: 2.5, by: 1.0 / 120).map { PipAct.dance.pose(at: $0).body }
+        #expect(moving.map(\.chest).max()! > 3 * degree && moving.map(\.chest).min()! < -3 * degree)
+        #expect(moving.map(\.head).max()! - moving.map(\.head).min()! > 8 * degree)
+        #expect(moving.map(\.nearArm).min()! < -18 * degree)
+        #expect(moving.map(\.nearEar).max()! - moving.map(\.nearEar).min()! > 8 * degree)
+        #expect(moving.map(\.tail).max()! - moving.map(\.tail).min()! > 9 * degree)
+        #expect(moving.allSatisfy { $0.face.main == .happy })
+    }
+
+    @Test("Raking, his far paw pulls each sweep with the rake in it, his head looks down at the leaves, and he grips it")
+    func rakeBody() {
+        let sweeping = stride(from: 1.4, through: 5.6, by: 1.0 / 120).map { PipAct.rake.scene(at: $0) }
+        let arms = sweeping.map(\.pose.body.farArm)
+        #expect(arms.max()! - arms.min()! > 20 * degree)
+        #expect(sweeping.allSatisfy { $0.pose.body.head > 4 * degree && $0.pose.body.gaze.y > 0.5 })
+        #expect(sweeping.allSatisfy { $0.handOut == 1 && $0.pose.turn == 0 })
+        #expect(PipAct.rake.pose(at: 3).body.face.main == .focused)
+        #expect(PipAct.rake.pose(at: 6.0).body.face.main == .content)
+    }
+
+    @Test("The rake's head and tines are on the lawn through every sweep, with the leaves")
+    func rakeHeadOnLawn() {
+        for t in stride(from: 1.4, through: 5.6, by: 1.0 / 60) {
+            let scene = PipAct.rake.scene(at: t)
+            let rake = shown(scene, .rake)[0]
+            #expect(scene.pose.facesLeft, "at \(t)")
+            for point in PipRake.ground(x: rake.x, y: rake.y, turn: rake.turn, size: rake.size) {
+                #expect(HomeGround.onLawn(x: point.x, y: point.y), "at \(t): (\(point.x), \(point.y))")
+            }
+        }
+    }
+
+    @Test("The rake's own measurements")
+    func rakeDrawing() {
+        // Gripped 12 px from the top of its handle, so the handle's top is at his fist, not across his cheek.
+        #expect(PipRake.grip == 12 && PipRake.length == 300)
+        let straight = PipRake.ground(x: 100, y: 100, turn: 0)
+        #expect(straight.count == 6)
+        #expect(straight.map(\.y).min()! == 100 + 263 && straight.map(\.y).max()! == 100 + 280)
+        #expect(straight.map(\.x).min()! == 100 - 33 && straight.map(\.x).max()! == 100 + 33)
+        // Turned a quarter turn clockwise on the screen, its head is to the left of his paw.
+        let turned = PipRake.ground(x: 100, y: 100, turn: .pi / 2)
+        #expect(turned.allSatisfy { $0.x < 100 - 260 })
+    }
+
+    @Test("To dance he lets go of the ladle once and takes hold again once: his far paw never flickers")
+    func danceLetsGo() throws {
+        let out = stride(from: 0.0, through: PipAct.dance.seconds, by: 1.0 / 120).map { PipAct.dance.scene(at: $0).handOut }
+        #expect(out.first == 1)
+        let first = try #require(out.firstIndex(of: 0))
+        let last = try #require(out.lastIndex(of: 0))
+        #expect(Double(last - first) / 120 > PipAct.dance.seconds - 1.0)
+        #expect(out[first ... last].allSatisfy { $0 == 0 })
+        #expect(zip(out[...first], out[...first].dropFirst()).allSatisfy { $1 <= $0 + 1e-9 })
+        #expect(zip(out[last...], out[last...].dropFirst()).allSatisfy { $1 >= $0 - 1e-9 })
+        #expect(PipAct.dance.scene(at: PipAct.dance.seconds - 0.02).handOut > 0.9)
     }
 
     @Test("Tapped, he hops with his ears perking at the top and his arms up a little, looking at the hearts")
@@ -737,9 +820,7 @@ struct PipAtHomeTests {
     }
 
     @Test("Nothing on him jumps or steps between frames in any act that leaves his spot or the ground, his far paw's grip included",
-          // The rake and the dance are left to Task 18, which rewrites both: the rake's opening hop still lets go of the
-          // ladle in about 75 ms, and the dance's sideways steps take his paw off and on it each beat.
-          arguments: [PipAct.hop, .juggle, .leafJump, .basket, .stroll, .potter, .ladleTwirl, .nap])
+          arguments: [PipAct.hop, .juggle, .leafJump, .basket, .stroll, .potter, .ladleTwirl, .nap, .rake, .dance])
     func actsNoSnaps(act: PipAct) {
         // His bending parts in degrees, where he looks, his stretch, and his far paw: how far it grips, how far he has
         // let go of the ladle, and how far out it is (the cross-fade of its two drawings).

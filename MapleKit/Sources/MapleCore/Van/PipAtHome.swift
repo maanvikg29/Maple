@@ -108,8 +108,7 @@ extension PipHomePose {
     /// A point of his drawing (his close-up's pixels, `pip-from-van.jpg`), where it is on home's picture now. It is
     /// bent with his body (`PipBend`, through `limb`'s layer), stretched from his feet, sized, flipped and placed with
     /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home. A whole-body `turn` is
-    /// not counted. That is harmless while the acts that place things with it set no turn (the rake's small sway goes
-    /// in Task 18), and Task 23 removes `turn`.
+    /// not counted. That is harmless while the acts that place things with it set no turn, and Task 23 removes `turn`.
     public func place(_ point: PipBendPoint, limb: PipLimb) -> (x: Double, y: Double) {
         let bent = PipBend(body: body, limb: limb).forward(point)
         let across = (bent.x - 490) / 2 * size * stretchX
@@ -159,6 +158,32 @@ public struct PipProp: Sendable, Equatable {
         self.size = size
         self.opacity = min(1, max(0, opacity))
         self.inFront = inFront
+    }
+}
+
+/// The rake's drawing (`VanPipRake`, 120 by 300 px on home's picture), for holding it and for keeping its head on
+/// the lawn. Measured down its handle from the handle's top.
+public enum PipRake {
+    public static let length = 300.0
+    /// Where he grips it. (It was 45: the handle's top crossed his cheek and his far eye.)
+    public static let grip = 12.0
+    /// The middle of its head, the head's half-width, and how much further its tines reach.
+    public static let head = 275.0
+    public static let halfWidth = 33.0
+    public static let tines = 17.0
+
+    /// The two ends and the middle of its head, and of its tines' tips, for a rake gripped at (`x`, `y`) and turned
+    /// by `turn` about its grip, the way `VanPipLayer` draws it (clockwise on the screen).
+    public static func ground(x: Double, y: Double, turn: Double, size: Double = 1) -> [(x: Double, y: Double)] {
+        let along = (x: -sin(turn), y: cos(turn))
+        let across = (x: cos(turn), y: sin(turn))
+        var points: [(x: Double, y: Double)] = []
+        for reach in [head - grip, head - grip + tines] {
+            for side in [-halfWidth, 0, halfWidth] {
+                points.append((x + size * (reach * along.x + side * across.x), y + size * (reach * along.y + side * across.y)))
+            }
+        }
+        return points
     }
 }
 

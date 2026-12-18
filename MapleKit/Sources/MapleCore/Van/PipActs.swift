@@ -101,9 +101,12 @@ public enum PipAct: String, CaseIterable, Sendable {
         case .juggle: Self.juggleFaces
         case .leafJump: Self.leafJumpFaces
         case .basket: Self.basketFaces
+        case .ladleTwirl: Self.ladleTwirlFaces
+        case .dance: Self.danceFaces
+        case .rake: Self.rakeFaces
         case .stroll: Self.strollFaces
         case .potter: Self.potterFaces
-        case .nap, .ladleTwirl, .dance, .rake: Self.noFaces
+        case .nap: Self.noFaces
         }
     }
 
@@ -233,15 +236,29 @@ extension PipAct {
 
     // MARK: Dance
 
+    /// Happy all through.
+    private static let danceFaces = PipFaceTrack([(time: 0, face: .happy), (time: 3.05, face: .asDrawn)])
+
     private static func dancePose(_ t: Double) -> PipHomePose {
         let seconds = PipAct.dance.seconds
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
-        let swing = ease(part(t, 0, 0.3)) * (1 - ease(part(t, seconds - 0.45, seconds - 0.05)))
+        // His steps end a fifth of a second before his paw goes back to the ladle, so his feet are still by then.
+        let swing = ease(part(t, 0, 0.3)) * (1 - ease(part(t, seconds - 0.65, seconds - 0.25)))
+        // His body's moves settle a little before his steps do, so the springs have settled when he ends.
+        let moves = ease(part(t, 0, 0.3)) * (1 - ease(part(t, seconds - 0.8, seconds - 0.4)))
         let beat = 2 * .pi * t / 0.7
-        pose.turn = 0.16 * swing * sin(beat)
+        // His side steps and bounces, as before.
         pose.x = stand.x + 20 * swing * sin(beat)
         pose.lift = 16 * swing * abs(sin(beat))
-        pose.body.tail = -0.02 * swing * sin(2 * beat)
+        // He sways from the waist on the beat (a big moment), bops his head on each half beat, waves his near arm, flops
+        // his ears and wags his tail.
+        pose.body.chest = 3.8 * degree * moves * sin(beat)
+        pose.body.head = 5 * degree * moves * sin(2 * beat)
+        pose.body.nearArm = -moves * (12 * degree + 10 * degree * sin(2 * beat + 0.8))
+        pose.body.nearEar = 5 * degree * moves * sin(2 * beat + 1.2)
+        pose.body.farEar = -5 * degree * moves * sin(2 * beat + 1.2)
+        pose.body.tail = 6 * degree * moves * sin(2 * beat)
         return pose
     }
 
@@ -258,16 +275,29 @@ extension PipAct {
                 opacity: min(1, u / 0.15) * (1 - ease(part(u, 0.6, 1)))
             ))
         }
-        return PipScene(pose: pose, props: props)
+        // Both paws are for dancing: he lets go of the ladle before his first step and takes hold again after his
+        // last. Left on the handle, his paw came off and on with every side step.
+        let free = ease(part(t, 0, 0.2)) * (1 - ease(part(t, PipAct.dance.seconds - 0.25, PipAct.dance.seconds - 0.05)))
+        return PipScene(pose: pose, props: props, letGo: free)
     }
 
     // MARK: Ladle
 
+    /// Cheeky all through the twirl.
+    private static let ladleTwirlFaces = PipFaceTrack([(time: 0, face: .cheeky), (time: 2.4, face: .asDrawn)])
+
     private static func ladleTwirlPose(_ t: Double) -> PipHomePose {
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
-        let busy = ease(part(t, 0, 0.3)) * (1 - ease(part(t, 2.2, 2.5)))
-        pose.turn = 0.04 * busy * sin(2 * .pi * t / 0.9)
         pose.lift = 14 * bump(part(t, 2.35, 2.7))
+        // His head and eyes follow the ladle's bowl round (it hangs bowl down, and turns clockwise); his near paw keeps
+        // time. His far paw turns it: his arm circles with the ladle, which goes where his paw goes.
+        let busy = ease(part(t, 0.2, 0.4)) * (1 - ease(part(t, 2.2, 2.45)))
+        let turn = ladleTurn(t)
+        pose.body.farArm = 12 * degree * busy * sin(turn)
+        pose.body.gaze = PipGaze(x: busy * (0.35 - 0.55 * sin(turn)), y: busy * 0.55 * cos(turn))
+        pose.body.head = 5 * degree * busy * cos(ladleTurn(t - 0.15))
+        pose.body.nearArm = -8 * degree * busy * (0.5 + 0.5 * sin(2 * .pi * t / 0.9))
         return pose
     }
 
@@ -509,25 +539,42 @@ extension PipAct {
         ease(part(t, 0.95, 1.2)) * (1 - ease(part(t, 6.2, 6.45)))
     }
 
+    /// Focused while he rakes, content at the pile.
+    private static let rakeFaces = PipFaceTrack([
+        (time: 0, face: .asDrawn), (time: 1.0, face: .focused), (time: 5.75, face: .content), (time: 6.45, face: .asDrawn),
+    ])
+
     private static func rakePose(_ t: Double) -> PipHomePose {
         let spot = rakeSpot
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
-        // He turns to the leaves as he lands, and is still facing left for the hops home.
+        // He turns to the leaves as he lands (they are on his left: on his right the lawn ends), and is still facing left
+        // for the hops home.
         pose.facesLeft = t >= 0.95 && t <= 7.65
         let sweep = Self.sweep(t)
         switch t {
+        case ..<0.12:
+            // A little crouch first, while his paw lets go of the ladle (`leavingLadle`).
+            pose.squash(part(t, 0, 0.12), by: 0.06)
         case ..<0.45:
-            pose.hop(from: stand, to: bench, part(t, 0, 0.45), height: 50)
+            pose.hop(from: stand, to: bench, part(t, 0.12, 0.45), height: 50)
         case ..<0.95:
             pose.hop(from: bench, to: spot, part(t, 0.45, 0.95), height: 90)
         case ..<6.6:
             pose.x = spot.x + 5 * sin(2 * .pi * sweep)
             pose.y = spot.y
-            pose.turn = 0.04 * sin(2 * .pi * sweep)
+            // His far paw, with the rake, reaches out at the start of each sweep and pulls it in; his near arm swings
+            // with each pull, and his head and eyes look down at the leaves.
+            let held = rakeHeld(t)
+            pose.body.farArm = -14 * degree * held * cos(2 * .pi * sweep)
+            pose.body.nearArm = 6 * degree * held * cos(2 * .pi * sweep)
+            let looking = ease(part(t, 1.0, 1.3)) * (1 - ease(part(t, 5.6, 5.8)))
+            pose.body.head = 6 * degree * looking
+            pose.body.gaze = PipGaze(x: 0.45 * looking, y: 0.8 * looking)
             // Done: a proud little hop.
             if t > 5.8, t < 6.2 { pose.lift = 36 * arc(part(t, 5.8, 6.2)) }
         case ..<7.1:
-            pose.hop(from: spot, to: bench, part(t, 6.6, 7.1), height: 60)
+            pose.hop(from: spot, to: bench, part(t, 6.6, 7.1), height: 90)
         case ..<7.55:
             pose.hop(from: bench, to: stand, part(t, 7.1, 7.55), height: 50)
         default:
@@ -556,11 +603,14 @@ extension PipAct {
         }
         let held = rakeHeld(t)
         if held > 0.02 {
-            // Reached out at the start of each sweep, pulled in by the middle of it.
+            // In his far paw, turning with his arm: out at the start of each sweep, pulled in by the middle of it. Facing
+            // left, it turns the other way round with him (its picture is the same either way round).
             let paw = pose.paw
-            props.append(PipProp(.rake, x: paw.x, y: paw.y, turn: 0.39 + 0.17 * cos(2 * .pi * sweep), size: held))
+            props.append(PipProp(.rake, x: paw.x, y: paw.y, turn: 0.39 - 0.55 * pose.body.farArm, size: held))
         }
-        return PipScene(pose: pose, props: props)
+        // He lets go of the ladle in his crouch, before his feet leave, and takes hold again once he has landed home.
+        let free = leavingLadle(t) * (1 - ease(part(t, 7.55, 7.7)))
+        return PipScene(pose: pose, props: props, grip: held, letGo: free)
     }
 
     // MARK: Nap

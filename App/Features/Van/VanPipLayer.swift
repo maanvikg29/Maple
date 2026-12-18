@@ -24,10 +24,6 @@ struct VanPipLayer: View {
     private static let box = (x: 940.0, y: 1310.0, side: 440.0)
     /// His close-up's square (`PipSquare`) in that box: at home it is half the close-up's size.
     private static let square = (x: 95.0, y: 67.5, unit: 0.5)
-    /// His reaching paw in his close-up, where he holds the ladle's handle (`PipHome.pawX` and `pawY` from his feet).
-    private static let paw = PipBendPoint(
-        2 * (PipHome.standX + PipHome.pawX - box.x), 2 * (PipHome.standY + PipHome.pawY - box.y)
-    )
     private static let leaves = ["VanLeafOrange", "VanLeafYellow", "VanLeafRed"]
     private static let leafWidths = [132.0, 112.0, 90.0]
 
@@ -89,19 +85,21 @@ struct VanPipLayer: View {
                 .fill(VanPalette.outline.opacity(0.15 * pose.shadow))
                 .frame(width: length(140 * spread), height: length(50 * spread))
                 .position(at(pose.x + 5 * pose.size, pose.y - 8 * pose.size))
-            if scene.ladleTurn == nil {
+            if let turn = scene.ladleTurn {
+                // In his paw, and behind him like the hanging ladle: his fist is over its handle, and its bowl passes
+                // behind his head, not across his face. It turns about where he holds the handle, and its grip is
+                // exactly at his paw (`PipHomePose.paw`), stretch and lift included.
+                let paw = pose.paw
+                piece("VanHomeLadle")
+                    .rotationEffect(.radians(turn), anchor: unit(PipHome.standX + PipHome.pawX, PipHome.standY + PipHome.pawY))
+                    .position(at(
+                        boxMiddle.x + paw.x - (PipHome.standX + PipHome.pawX), boxMiddle.y + paw.y - (PipHome.standY + PipHome.pawY)
+                    ))
+            } else {
                 piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
             }
             pip(pose)
             if benchBasketInFront { benchBasket }
-            if let turn = scene.ladleTurn {
-                // In his paw: it turns about where he holds the handle, and goes where his paw goes.
-                let paw = VanPipPaw.shift(of: Self.paw, pose.body.clamped())
-                piece("VanHomeLadle")
-                    .rotationEffect(.radians(turn), anchor: unit(PipHome.standX + PipHome.pawX, PipHome.standY + PipHome.pawY))
-                    .offset(x: length(paw.width * Self.square.unit), y: length(paw.height * Self.square.unit))
-                    .position(at(boxMiddle.x + pose.x - PipHome.standX, boxMiddle.y + pose.y - PipHome.standY - pose.lift))
-            }
             if scene.inBasket {
                 sprite("VanHomeBasketFront", width: 210, height: 208, x: 317, y: 1772)
             }
@@ -154,14 +152,14 @@ struct VanPipLayer: View {
                 .opacity(prop.opacity)
                 .position(at(prop.x, prop.y))
         case .rake:
-            // Held near the top of its handle: it swings about his paw.
-            let grip = 45.0 / 300
+            // Held at the top of its handle (`PipRake.grip`): it swings about his paw.
+            let grip = PipRake.grip / PipRake.length
             Image("VanPipRake")
                 .resizable()
-                .frame(width: length(120 * prop.size), height: length(300 * prop.size))
+                .frame(width: length(120 * prop.size), height: length(PipRake.length * prop.size))
                 .rotationEffect(.radians(prop.turn), anchor: UnitPoint(x: 0.5, y: grip))
                 .opacity(prop.opacity)
-                .position(at(prop.x, prop.y + 300 * prop.size * (0.5 - grip)))
+                .position(at(prop.x, prop.y + PipRake.length * prop.size * (0.5 - grip)))
         }
     }
 
