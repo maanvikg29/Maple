@@ -608,26 +608,29 @@ struct PipCarryTests {
         for (point, facesLeft) in waysHome {
             let drop = "\(point)\(facesLeft ? " facing left" : "")"
             let plan = PipCarry.Return(x: point.x, y: point.y, facesLeft: facesLeft)
-            // Two frames past the end, so ending is checked too.
-            let shown = stride(from: 0.0, through: plan.seconds + 2.0 / 120, by: 1.0 / 120).map { t in
-                let scene = plan.scene(at: t)
-                return (time: t, parts: parts(scene.pose) + [scene.letGo, scene.handOut])
-            }
-            #expect(shown[0].parts[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
-            for k in 1 ..< shown.count - 1 {
-                for (index, name) in names.enumerated() {
-                    let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
-                    #expect(kink <= kinkLimit(name), "\(drop) at \(shown[k].time): \(name) kinks by \(kink)")
+            // And again half a frame later: nothing may pass only by where the frames fall.
+            for shift in [0, 0.5 / 120] {
+                // Two frames past the end, so ending is checked too.
+                let shown = stride(from: shift, through: plan.seconds + 2.5 / 120, by: 1.0 / 120).map { t in
+                    let scene = plan.scene(at: t)
+                    return (time: t, parts: parts(scene.pose) + [scene.letGo, scene.handOut])
                 }
-            }
-            // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
-            // than 0.5° off the changes either side of it. (Follow-through adds its springs on top of the move's own
-            // tail, arms and ears, so a step in the move shows.)
-            for k in 2 ..< shown.count - 1 {
-                for index in 0 ... 6 {
-                    let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
-                    let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
-                    #expect(step <= 0.5, "\(drop) at \(shown[k].time): \(names[index]) steps by \(step)°")
+                #expect(shown[0].parts[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
+                for k in 1 ..< shown.count - 1 {
+                    for (index, name) in names.enumerated() {
+                        let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
+                        #expect(kink <= kinkLimit(name), "\(drop) at \(shown[k].time): \(name) kinks by \(kink)")
+                    }
+                }
+                // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
+                // than 0.5° off the changes either side of it. (Follow-through adds its springs on top of the move's own
+                // tail, arms and ears, so a step in the move shows.)
+                for k in 2 ..< shown.count - 1 {
+                    for index in 0 ... 6 {
+                        let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
+                        let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
+                        #expect(step <= 0.5, "\(drop) at \(shown[k].time): \(names[index]) steps by \(step)°")
+                    }
                 }
             }
             // As designed, before follow-through: his arms and ears under 6° a frame, his stretch under 0.03.

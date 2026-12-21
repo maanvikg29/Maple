@@ -528,14 +528,14 @@ struct PipAtHomeTests {
         let off = nodding.firstIndex(of: nodding.min()!)!
         #expect(zip(nodding[...off], nodding[...off].dropFirst()).allSatisfy { $1 <= $0 })
         #expect(zip(nodding[off...], nodding[off...].dropFirst()).allSatisfy { $1 >= $0 })
-        #expect(frames.filter { $0.time >= 1.8 && $0.time <= PipAct.nap.wakesAt! + 0.9 }.allSatisfy { $0.scene.handOut == 1 })
+        #expect(frames.filter { $0.time >= 1.8 && $0.time <= PipAct.nap.wakesAt! + 0.6 }.allSatisfy { $0.scene.handOut == 1 })
     }
 
     @Test("Each z rises from the top of his sleeping head, wherever that is")
     func napZedsFromHisHead() {
         var risen = 0
         for frame in frames(of: .nap, every: 1.0 / 120) {
-            let top = frame.scene.pose.place(PipBendPoint(526, 172), limb: .none)
+            let top = frame.scene.pose.headTop
             // Just come up: a z grows as it rises, from 0.55 of its size.
             for zed in shown(frame.scene, .zed) where zed.size < 0.58 {
                 risen += 1
@@ -748,7 +748,7 @@ struct PipAtHomeTests {
         for scene in looking {
             let leaf = leaves(scene)[0]
             #expect(abs(leaf.turn - (0.3 + scene.pose.body.head)) < 1e-9)
-            let top = scene.pose.place(PipBendPoint(526, 172), limb: .none)
+            let top = scene.pose.headTop
             #expect(abs(leaf.x - top.x) < 1e-9 && abs(leaf.y - top.y) < 1e-9)
         }
     }
@@ -767,6 +767,11 @@ struct PipAtHomeTests {
         var reaching = rest
         reaching.body.farArm = -20 * degree
         #expect(reaching.paw.y < rest.paw.y - 3)
+        // The top of his head, which goes forward and down as he nods.
+        #expect(abs(rest.headTop.x - (rest.x + 18)) < 1e-9 && abs(rest.headTop.y - (rest.y - 254)) < 1e-9)
+        var nodding = rest
+        nodding.body.head = 8 * degree
+        #expect(nodding.headTop.x > rest.headTop.x + 10 && nodding.headTop.y > rest.headTop.y)
     }
 
     @Test("His far paw comes out to grip what an act puts in it, but never while he is held")
@@ -938,21 +943,24 @@ struct PipAtHomeTests {
         func kinkLimit(_ name: String) -> Double {
             name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["grip", "let go", "hand out"].contains(name) ? 0.042 : 1.5
         }
-        // Two frames either side of the act, so beginning and ending are checked too.
-        let shown = stride(from: -2.0 / 120, through: act.seconds + 2.0 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(act.scene(at: $0))) }
-        for k in 1 ..< shown.count - 1 {
-            for (index, name) in names.enumerated() {
-                let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
-                #expect(kink <= kinkLimit(name), "\(act) at \(shown[k].time): \(name) kinks by \(kink)")
+        // And again half a frame later: nothing may pass only by where the frames fall.
+        for shift in [0, 0.5 / 120] {
+            // Two frames either side of the act, so beginning and ending are checked too.
+            let shown = stride(from: shift - 2.0 / 120, through: act.seconds + 2.5 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(act.scene(at: $0))) }
+            for k in 1 ..< shown.count - 1 {
+                for (index, name) in names.enumerated() {
+                    let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
+                    #expect(kink <= kinkLimit(name), "\(act) at \(shown[k].time): \(name) kinks by \(kink)")
+                }
             }
-        }
-        // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
-        // than 0.5° off the changes either side of it.
-        for k in 2 ..< shown.count - 1 {
-            for index in 0 ... 6 {
-                let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
-                let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
-                #expect(step <= 0.5, "\(act) at \(shown[k].time): \(names[index]) steps by \(step)°")
+            // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
+            // than 0.5° off the changes either side of it.
+            for k in 2 ..< shown.count - 1 {
+                for index in 0 ... 6 {
+                    let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
+                    let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
+                    #expect(step <= 0.5, "\(act) at \(shown[k].time): \(names[index]) steps by \(step)°")
+                }
             }
         }
     }

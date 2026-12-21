@@ -125,6 +125,11 @@ extension PipHomePose {
     public var paw: (x: Double, y: Double) {
         paw(.far)
     }
+
+    /// The top of his head, between his ears, where it is on home's picture now.
+    public var headTop: (x: Double, y: Double) {
+        place(PipBendPoint(526, 172), limb: .none)
+    }
 }
 
 /// Something beside Pip in an act: a heart, a music note, a "z", a rake, a leaf.
@@ -215,8 +220,9 @@ public struct PipScene: Sendable, Equatable {
     public var isHeld: Bool
     /// How far his far paw is out to grip something an act puts in it (a caught leaf, a rake), 0 to 1.
     public var grip: Double
-    /// How far he has let go of the ladle's handle while he stands at his spot, to use both paws (juggling,
-    /// dancing), 0 to 1.
+    /// How far he has let go of the ladle's handle, 0 to 1: to use both paws at his spot (juggling, dancing, the stretch
+    /// before his nap), around a hop or a trip away from it, and all the way home once let go, until he has turned round
+    /// to it.
     public var letGo: Double
 
     public init(
@@ -239,8 +245,9 @@ public struct PipScene: Sendable, Equatable {
     /// How far his far paw is out (1), as the picture draws it gripping the ladle, rather than hanging at his side (0)
     /// (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon). Out with the ladle in his paw or
     /// his basket in it, and as far as `grip` has it out for something an act puts in it. At his spot, where the ladle
-    /// hangs by his paw, it comes out over his last few steps there; it lets go as his feet leave the ground (gone
-    /// 20 px up), and as far as `letGo` says while he uses both paws. Picked up, his paws hang.
+    /// hangs by his paw, it is out as far as `letGo` leaves it: that brings it off and back gently in an act, and at the
+    /// end of his way home. Away from his spot it is never on the ladle: it goes from 4 to 20 px off, across or up, so
+    /// walking back from the cat it comes out over his last few steps. Picked up, his paws hang.
     public var handOut: Double {
         if isHeld { return 0 }
         if ladleTurn != nil { return 1 }

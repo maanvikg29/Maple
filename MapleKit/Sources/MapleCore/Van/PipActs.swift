@@ -655,7 +655,7 @@ extension PipAct {
             pose.body.farEar = -pose.body.nearEar
             pose.stretchY = 1 - 0.03 * (1 - up)
             pose.stretchX = 1 - 0.6 * (pose.stretchY - 1)
-            if t > wakes + 0.9 { pose.lift = 28 * arc(part(t, wakes + 0.9, wakes + 1.25)) }
+            pose.lift = 28 * arc(part(t, wakes + 0.75, wakes + 1.1))
         }
         return pose
     }
@@ -669,7 +669,7 @@ extension PipAct {
                 guard since > 0 else { continue }
                 let u = frac(since / 1.5)
                 // Each rises from the top of his sunk head, where it was as that z came up.
-                let from = napPose(t - 1.5 * u).place(PipBendPoint(526, 172), limb: .none)
+                let from = napPose(t - 1.5 * u).headTop
                 props.append(PipProp(
                     .zed, x: from.x + 26 * u + 8 * sin(4 * u), y: from.y - 95 * u, turn: 0.15, size: 0.55 + 0.6 * u,
                     opacity: min(1, u / 0.15) * (1 - part(u, 0.7, 1)) * (1 - part(t, wakes - 0.2, wakes))
@@ -677,9 +677,11 @@ extension PipAct {
             }
         }
         // He lets go of the ladle to stretch both arms, before his far arm goes up, and takes hold again as he nods off,
-        // once it is down: he sleeps holding it, as he stands.
-        let free = ease(part(t, 0, 0.12)) * (1 - ease(part(t, 1.1, 1.5)))
-        return PipScene(pose: pose, props: props, letGo: free)
+        // once it is down: he sleeps holding it, as he stands. He lets go again before his waking hop, and takes hold
+        // once he has landed: going with his feet alone his paw came off and back in a few frames.
+        let stretching = ease(part(t, 0, 0.12)) * (1 - ease(part(t, 1.1, 1.5)))
+        let hopping = ease(part(t, wakes + 0.6, wakes + 0.72)) * (1 - ease(part(t, wakes + 1.1, wakes + 1.25)))
+        return PipScene(pose: pose, props: props, letGo: stretching + hopping)
     }
 
     // MARK: Basket
@@ -764,7 +766,7 @@ extension PipAct {
         // And one stays on top of his head, tilting with it.
         let wearing = part(t, 2.0, 2.2) * (1 - part(t, 4.4, 4.6))
         if wearing > 0 {
-            let top = pose.place(PipBendPoint(526, 172), limb: .none)
+            let top = pose.headTop
             props.append(PipProp(.leaf(0), x: top.x, y: top.y, turn: 0.3 + pose.body.head, size: 0.5, opacity: wearing))
         }
         // His far paw lets go of the ladle in his crouch, before he leaps, and takes hold again once he is home.
