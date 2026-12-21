@@ -510,11 +510,12 @@ extension PipAct {
                 props.append(PipProp(.leaf(0), x: paw.x, y: paw.y - 10, turn: 0.4, size: 0.7 * (1 - 0.8 * away), opacity: 1 - part(t, 4.9, 5.0)))
             }
         }
-        // His far paw comes out to grip it as he jumps. It stays out until he is back at the ladle, where it is out
-        // anyway: letting go on the way dipped it for a few frames.
-        let grip = ease(part(t, 2.15, leafCaught)) * (1 - ease(part(t, 5.1, 5.3)))
-        // He let go of the ladle in his crouch; gripping the leaf, his paw is out again before he is home.
-        let free = leavingLadle(t) * (1 - ease(part(t, 4.9, 5.05)))
+        // His far paw comes out to grip it as he jumps, and goes down as he tucks it away, still facing left on his last
+        // hop: an empty paw never reaches out on the side away from the ladle.
+        let grip = ease(part(t, 2.15, leafCaught)) * (1 - ease(part(t, 4.9, 5.0)))
+        // He let go of the ladle in his crouch, and takes hold again once he is home and has turned round to it (at
+        // 5.15 s).
+        let free = leavingLadle(t) * (1 - ease(part(t, 5.15, 5.3)))
         return PipScene(pose: pose, props: props, grip: grip, letGo: free)
     }
 

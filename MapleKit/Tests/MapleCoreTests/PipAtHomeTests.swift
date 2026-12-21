@@ -808,8 +808,15 @@ struct PipAtHomeTests {
         #expect(hypot(after.x - before.x, after.y - before.y) < 6)
         // Gone by 5.0 s; he turns to face right again at 5.15 s.
         #expect(leaves(PipAct.leafJump.scene(at: 5.0)).isEmpty)
-        // His paw never lets go on the way back: no dip as he reaches his spot.
-        for t in stride(from: 2.4, through: PipAct.leafJump.seconds, by: 1.0 / 120) {
+        // His paw holds it all the way back, goes down with it as he puts it away, and takes hold of the ladle once he
+        // has turned round to it.
+        for t in stride(from: 2.4, through: 4.9, by: 1.0 / 120) {
+            #expect(PipAct.leafJump.scene(at: t).handOut == 1, "at \(t)")
+        }
+        for t in stride(from: 5.0, through: 5.15, by: 1.0 / 120) {
+            #expect(PipAct.leafJump.scene(at: t).handOut < 1e-9, "at \(t)")
+        }
+        for t in stride(from: 5.3, through: PipAct.leafJump.seconds, by: 1.0 / 120) {
             #expect(PipAct.leafJump.scene(at: t).handOut == 1, "at \(t)")
         }
     }
@@ -883,9 +890,10 @@ struct PipAtHomeTests {
     func neverReachesBehindHim(act: PipAct) {
         for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 120) {
             let scene = act.scene(at: t)
-            guard scene.pose.facesLeft, scene.grip == 0 else { continue }
+            guard scene.pose.facesLeft else { continue }
+            // Something in his paw is within 20 px of it, and still there to see: at least 0.05 of its size and opacity.
             let paw = scene.pose.paw
-            if scene.props.contains(where: { hypot($0.x - paw.x, $0.y - paw.y) < 20 }) { continue }
+            if scene.props.contains(where: { hypot($0.x - paw.x, $0.y - paw.y) < 20 && $0.size >= 0.05 && $0.opacity >= 0.05 }) { continue }
             #expect(scene.handOut <= 0.05, "\(act) at \(t): his paw is \(scene.handOut) out")
         }
     }
