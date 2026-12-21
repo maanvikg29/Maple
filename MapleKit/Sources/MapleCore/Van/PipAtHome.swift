@@ -261,44 +261,215 @@ public struct PipScene: Sendable, Equatable {
     }
 }
 
-/// Pip is never quite still: he breathes, his tail swishes and one ear flicks. Pure: the same moment is always
-/// the same frame.
+/// Pip when he isn't doing anything (spec `2026-11-30-pip-alive-design.md` §2.2, §2.3). He breathes, his head rising and
+/// falling with each breath; his tail swishes and his far ear flicks. His eyes go to a new spot every 2 to 4.5 s, and on
+/// every second look his head follows them 0.15 s later, up to 6°, his ears perking or drooping a moment after. Now and
+/// then a face passes, more often in the evening. Something near him (`PipAttention`) can catch his eye. While a passing
+/// face has his eyes closed he looks at nothing new: his gaze, head and ears wait until they are open. Blinks are laid
+/// on top (`PipBlink`). Pure: the same moment is always the same frame.
 public enum PipIdle {
-    public static func pose(at time: Double) -> PipHomePose {
+    /// His pose at his spot.
+    public static func pose(at time: Double, evening: Bool = false, attention: PipAttention = .none) -> PipHomePose {
         let t = clock(time)
         var pose = PipHomePose.rest
         let breath = sin(2 * .pi * t / 3.4)
         pose.stretchY = 1 + 0.012 * breath
         pose.stretchX = 1 - 0.006 * breath
-        pose.body.tail = tail(t)
-        pose.body.farEar = ear(t)
-        pose.body.face = .still(blinking(t) ? .content : .asDrawn)
+        pose.body = body(at: time, evening: evening, attention: attention, from: .rest)
         return pose
     }
 
-    /// His tail and ear go on while he does something else, and he blinks.
-    public static func liven(_ pose: inout PipHomePose, at time: Double) {
+    /// His body alone, with nothing catching his eye: for anywhere he idles, at home or in the maple between catches.
+    /// Blinks are not laid on.
+    public static func body(at time: Double, evening: Bool = false) -> PipBody {
+        body(at: time, evening: evening, attention: .none, from: .rest)
+    }
+
+    /// When his idle face changes near `time`, on `time`'s own clock, for blinks to keep clear of.
+    public static func faceChanges(around time: Double, evening: Bool) -> [Double] {
         let t = clock(time)
-        let shut = pose.body.face.main.eyesClosed
-        pose.body.tail += tail(t) * (shut ? 0.4 : 1)
-        pose.body.farEar += shut ? 0 : ear(t)
-        if blinking(t), pose.body.face.main.eyesOpen {
-            pose.body.face = .still(pose.body.face.main.blinking)
+        let offset = time.isFinite ? time - t : 0
+        return PipFaceTrack(faceKeys(around: t, evening: evening)).changes.map { $0 + offset }
+    }
+
+    /// His pose at his spot with his blinks laid on (`PipBlink`), clear of his passing faces: for anywhere that shows him
+    /// idling by himself.
+    public static func blinkingPose(at time: Double, evening: Bool = false) -> PipHomePose {
+        var idle = pose(at: time, evening: evening)
+        idle.body.face = PipBlink.applied(to: idle.body.face, at: time, avoiding: faceChanges(around: time, evening: evening))
+        return idle
+    }
+
+    /// He blinks while he does something else.
+    public static func liven(_ pose: inout PipHomePose, at time: Double) {
+        pose.body.face = PipBlink.applied(to: pose.body.face, at: time)
+    }
+
+    static func body(at time: Double, evening: Bool, attention: PipAttention, from pose: PipHomePose) -> PipBody {
+        let t = clock(time)
+        let degree = PipCurve.degree
+        let own = look(at: t, evening: evening)
+        var gaze = own.gaze
+        var head = own.head
+        var earHead = look(at: t - earLag, evening: evening).head
+        // Whatever catches his eye takes it, each look over the ones beneath; his head follows 0.15 s later, and his
+        // ears a moment after that. While a passing face has his eyes closed, nothing does.
+        let lags = [0, headLag, headLag + earLag]
+        let seen = attention.looks(atEach: lags.map { time - $0 }, from: pose)
+        let noticing = lags.map { notices(at: t - $0, evening: evening) }
+        for eyes in seen[0] {
+            let weight = eyes.weight * noticing[0]
+            gaze = PipGaze(x: PipCurve.mix(gaze.x, eyes.gaze.x, weight), y: PipCurve.mix(gaze.y, eyes.gaze.y, weight))
+        }
+        for late in seen[1] {
+            head = PipCurve.mix(head, 6 * degree * late.gaze.y, late.weight * late.head * noticing[1])
+        }
+        for later in seen[2] {
+            earHead = PipCurve.mix(earHead, 6 * degree * later.gaze.y, later.weight * later.head * noticing[2])
+        }
+        var body = PipBody()
+        body.gaze = gaze.clamped()
+        body.head = head - 0.5 * degree * sin(2 * .pi * t / 3.4)
+        // His ears perk as he looks up and droop as he looks down, a moment after his head.
+        let perk = -earHead / (6 * degree)
+        body.nearEar = 5 * degree * perk
+        body.farEar = -5 * degree * perk + ear(t)
+        body.tail = tail(t)
+        body.face = face(at: time, evening: evening)
+        return body
+    }
+
+    // MARK: Looks
+
+    /// Where he looks when nothing catches his eye, in his own picture (he stands facing right). The even ones go with
+    /// a turn of his head: ahead, up at the maple, down. The odd ones are his eyes alone: toward you, toward the pot,
+    /// at the cat.
+    private static let spots = [
+        PipGaze(x: 0.75, y: 0.05), PipGaze(x: 0, y: 0), PipGaze(x: -0.55, y: -0.8),
+        PipGaze(x: -0.8, y: -0.5), PipGaze(x: 0.15, y: 0.85), PipGaze(x: -0.85, y: 0.45),
+    ]
+    /// One look in each stretch this long, somewhere in its first `lookSpread` seconds: 2 to 4.5 s apart.
+    private static let lookEvery = 3.25
+    private static let lookSpread = 1.25
+    private static let lookApart = lookEvery - lookSpread
+    /// His head follows his eyes this much later, over `headTurn`, and his ears follow his head this much later.
+    private static let headLag = 0.15
+    private static let headTurn = 0.3
+    private static let earLag = 0.1
+    /// From the start of a look until his ears are still again.
+    private static let lookTakes = headLag + headTurn + earLag
+
+    /// When look `k` would start if nothing closed his eyes.
+    private static func plannedStart(_ k: Int) -> Double {
+        Double(k) * lookEvery + lookSpread * PipCurve.unit(k, 41)
+    }
+
+    /// When look `k` starts. One that would come while a passing face has his eyes closed, or would not be over by the
+    /// time they close, waits until they are open again. The looks after it keep at least `lookApart` from it and each
+    /// other, which puts them back on their planned times within four looks, well before the next face.
+    private static func lookStart(_ k: Int, evening: Bool) -> Double {
+        let planned = plannedStart(k)
+        var start = planned
+        for closing in closings(around: planned, evening: evening) {
+            // The first look that waits for these closed eyes.
+            let from = closing.shut - lookTakes
+            var first = Int(((from - lookSpread) / lookEvery).rounded(.down))
+            while plannedStart(first) < from { first += 1 }
+            guard k >= first, plannedStart(first) < closing.open else { continue }
+            start = max(start, closing.open + lookApart * Double(k - first))
+        }
+        return start
+    }
+
+    /// Even looks take an even spot and odd looks an odd one, so no two looks in a row are the same.
+    private static func spot(_ k: Int) -> PipGaze {
+        spots[2 * min(2, Int(PipCurve.unit(k, 42) * 3)) + (k.isMultiple(of: 2) ? 0 : 1)]
+    }
+
+    /// His head's tilt after look `k`: it follows every second look, up to 6°.
+    private static func headAfter(_ k: Int) -> Double {
+        6 * PipCurve.degree * spot(k.isMultiple(of: 2) ? k : k - 1).y
+    }
+
+    /// Where his eyes are at `t` (on the wrapped clock), and his head's tilt.
+    static func look(at t: Double, evening: Bool = false) -> (gaze: PipGaze, head: Double) {
+        var k = Int((t / lookEvery).rounded(.down))
+        var start = lookStart(k, evening: evening)
+        while start > t {
+            k -= 1
+            start = lookStart(k, evening: evening)
+        }
+        let eyes = PipCurve.ease(PipCurve.part(t, start, start + 0.08))
+        let from = spot(k - 1)
+        let to = spot(k)
+        let gaze = PipGaze(x: PipCurve.mix(from.x, to.x, eyes), y: PipCurve.mix(from.y, to.y, eyes))
+        let turning = PipCurve.ease(PipCurve.part(t, start + headLag, start + headLag + headTurn))
+        return (gaze, PipCurve.mix(headAfter(k - 1), headAfter(k), turning))
+    }
+
+    /// How much something near him can take his eyes at `t` (on the wrapped clock): not at all while a passing face has
+    /// them closed. It lets go early enough before they close for his head and ears, which come after his eyes, to be
+    /// still by then, and comes back once they are open.
+    private static func notices(at t: Double, evening: Bool) -> Double {
+        let edge = 0.2
+        return closings(around: t, evening: evening).reduce(1) { most, closing in
+            min(most, 1 - PipCurve.window(t, closing.shut - headLag - earLag - edge, closing.open + edge, edge: edge))
         }
     }
 
-    /// A blink of 0.12 seconds every 3 to 5 seconds, its moment in each stretch set by the stretch alone.
-    private static func blinking(_ t: Double) -> Bool {
-        let stretch = 4.0
-        let index = (t / stretch).rounded(.down)
-        let within = t - index * stretch
-        let at = 0.4 + 3.2 * (0.5 + 0.5 * sin(index * 12.9898))
-        return within >= at && within < at + 0.12
+    // MARK: Faces
+
+    /// His idle face at `time` (blinks not laid on).
+    static func face(at time: Double, evening: Bool) -> PipFaceMix {
+        let t = clock(time)
+        return PipFaceTrack(faceKeys(around: t, evening: evening)).mix(at: t)
     }
+
+    /// One of his passing faces (spec §2.3): every 20 to 40 s content for 2 s or cheeky for 1.5 s; in the evening every 12
+    /// to 25 s, two times in three sleepy for 3 s.
+    private static func passing(_ index: Int, evening: Bool) -> (face: PipFace, start: Double, seconds: Double) {
+        let salt = evening ? 30 : 20
+        let start = Double(index) * faceEvery(evening) + (evening ? 6.5 : 10) * PipCurve.unit(index, salt)
+        let roll = PipCurve.unit(index, salt + 1)
+        if evening && roll < 2.0 / 3 { return (.sleepy, start, 3) }
+        return roll < (evening ? 5.0 / 6 : 0.5) ? (.content, start, 2) : (.cheeky, start, 1.5)
+    }
+
+    /// One passing face comes in each stretch this long.
+    private static func faceEvery(_ evening: Bool) -> Double {
+        evening ? 18.5 : 30
+    }
+
+    /// His idle faces near `t` on the wrapped clock: as drawn, but for the passing ones.
+    private static func faceKeys(around t: Double, evening: Bool) -> [(time: Double, face: PipFace)] {
+        let k = Int((t / faceEvery(evening)).rounded(.down))
+        var keys: [(time: Double, face: PipFace)] = []
+        for index in [k - 1, k] {
+            let (face, start, seconds) = passing(index, evening: evening)
+            keys.append((start - 1, .asDrawn))
+            keys.append((start, face))
+            keys.append((start + seconds, .asDrawn))
+        }
+        return keys
+    }
+
+    /// When passing faces near `t` (on the wrapped clock) have his eyes closed: from when they start to close until they
+    /// are open again. Only content closes both: cheeky winks, and sleepy is half open.
+    private static func closings(around t: Double, evening: Bool) -> [(shut: Double, open: Double)] {
+        let k = Int((t / faceEvery(evening)).rounded(.down))
+        return (k - 1 ... k + 1).compactMap { index in
+            let (face, start, seconds) = passing(index, evening: evening)
+            return face.eyesClosed ? (start, start + seconds + PipFaceTrack.dissolve) : nil
+        }
+    }
+
+    // MARK: Breath, tail and ear
 
     /// The time, wrapped every billion seconds (about 31 years) rather than held there, so he never stops in 2032.
     private static func clock(_ time: Double) -> Double {
-        time.isFinite ? abs(time).truncatingRemainder(dividingBy: 1e9) : 0
+        guard time.isFinite else { return 0 }
+        let t = time.truncatingRemainder(dividingBy: 1e9)
+        return t < 0 ? t + 1e9 : t
     }
 
     /// A slow swish with a quicker one on top. Small: the tail's edge behind his back is painted, not his.
@@ -306,11 +477,12 @@ public enum PipIdle {
         0.034 * sin(2 * .pi * t / 2.7) + 0.012 * sin(2 * .pi * t / 0.95 + 1)
     }
 
-    /// Two quick flicks, then stillness.
+    /// Two quick flicks, each starting and stopping gently, then stillness.
     private static func ear(_ t: Double) -> Double {
-        let phase = t.truncatingRemainder(dividingBy: 5.6)
+        let phase = t - 5.6 * (t / 5.6).rounded(.down)
         for start in [0.8, 1.15] where phase > start && phase < start + 0.2 {
-            return 0.12 * sin(.pi * (phase - start) / 0.2)
+            let flick = PipCurve.bump((phase - start) / 0.2)
+            return 0.12 * flick * flick
         }
         return 0
     }
@@ -429,7 +601,7 @@ public struct PipStage: Sendable, Equatable {
             PipIdle.liven(&scene.pose, at: now)
             return scene
         }
-        guard let act = act(at: now) else { return PipScene(pose: PipIdle.pose(at: now)) }
+        guard let act = act(at: now) else { return PipScene(pose: PipIdle.blinkingPose(at: now)) }
         var scene = act.scene(at: now - began)
         PipIdle.liven(&scene.pose, at: now)
         return scene

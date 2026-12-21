@@ -71,7 +71,7 @@ struct VanTreeSessionView: View {
                             .opacity(motion.showsFallingLeaves ? 1 : 0)
                             .animation(.easeInOut(duration: 0.8), value: motion.showsFallingLeaves)
                         VanTreePipCollecting(
-                            fraction: progress, time: time, still: !motion.pip, idle: PipIdle.pose(at: time), scale: scale
+                            fraction: progress, time: time, still: !motion.pip, idle: PipIdle.blinkingPose(at: time), scale: scale
                         )
                         .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: proxy.size))
                     }

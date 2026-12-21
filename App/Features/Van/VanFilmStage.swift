@@ -167,7 +167,7 @@ struct VanFilmStage: View {
 
     @ViewBuilder
     private func treePip(_ pose: TreePipPose, heap: Int?, canvas: VanCanvas, scale: Double, size: CGSize) -> some View {
-        let idle = PipIdle.pose(at: time)
+        let idle = PipIdle.blinkingPose(at: time)
         if pose.settled {
             VanTreePipCollecting(fraction: settledFraction, time: time, still: false, idle: idle, scale: scale)
                 .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: size))

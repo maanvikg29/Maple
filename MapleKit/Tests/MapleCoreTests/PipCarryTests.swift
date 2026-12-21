@@ -249,6 +249,14 @@ struct PipCarryTests {
         #expect(dropped.letGo == held.letGo && dropped.handOut == 0)
     }
 
+    @Test("Nothing on him jumps or steps while he is held")
+    func heldNoSnaps() {
+        // From the moment he is picked up: how he gets there from what he was doing is the stage's.
+        PipNoSnaps.check("held", from: 0, through: 60) {
+            PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0)
+        }
+    }
+
     @Test("Any time at all makes a frame of him held, even one a moment before he was picked up")
     func heldAtAnyTime() {
         for time in [-0.01, -1e300, 1e300, .greatestFiniteMagnitude, .infinity, .nan] {
@@ -645,58 +653,20 @@ struct PipCarryTests {
 
     @Test("Nothing on him jumps or steps between frames on any way home, through every kind of leg and from one to the next")
     func noSnaps() {
-        // His bending parts in degrees, where he looks, and his stretch; and how far his far paw has let go of the ladle
-        // and is out, as `PipAtHomeTests.actsNoSnaps` measures them.
-        let names = [
-            "head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y",
-            "let go", "hand out",
-        ]
-        func parts(_ pose: PipHomePose) -> [Double] {
-            let body = pose.body
-            return [
-                body.head / degree, body.chest / degree, body.tail / degree, body.nearArm / degree, body.farArm / degree,
-                body.nearEar / degree, body.farEar / degree, body.gaze.x, body.gaze.y, pose.stretchX, pose.stretchY,
-            ]
-        }
-        // Task 23's limits: how far a part of the middle of three frames 1/120 s apart may be from halfway between the
-        // other two. 1.5° for the bending parts; 0.15 for where he looks, which is a tenth of the way across his eye;
-        // 0.02 for his stretch; 0.042 for his far paw's letting go and cross-fade.
-        func kinkLimit(_ name: String) -> Double {
-            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["let go", "hand out"].contains(name) ? 0.042 : 1.5
-        }
         for (point, facesLeft) in waysHome {
             let drop = "\(point)\(facesLeft ? " facing left" : "")"
             let plan = PipCarry.Return(x: point.x, y: point.y, facesLeft: facesLeft)
-            // And again half a frame later: nothing may pass only by where the frames fall.
-            for shift in [0, 0.5 / 120] {
-                // Two frames past the end, so ending is checked too.
-                let shown = stride(from: shift, through: plan.seconds + 2.5 / 120, by: 1.0 / 120).map { t in
-                    let scene = plan.scene(at: t)
-                    return (time: t, parts: parts(scene.pose) + [scene.letGo, scene.handOut])
-                }
-                #expect(shown[0].parts[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
-                for k in 1 ..< shown.count - 1 {
-                    for (index, name) in names.enumerated() {
-                        let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
-                        #expect(kink <= kinkLimit(name), "\(drop) at \(shown[k].time): \(name) kinks by \(kink)")
-                    }
-                }
-                // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
-                // than 0.5° off the changes either side of it. (Follow-through adds its springs on top of the move's own
-                // tail, arms and ears, so a step in the move shows.)
-                for k in 2 ..< shown.count - 1 {
-                    for index in 0 ... 6 {
-                        let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
-                        let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
-                        #expect(step <= 0.5, "\(drop) at \(shown[k].time): \(names[index]) steps by \(step)°")
-                    }
-                }
-            }
+            #expect(PipNoSnaps.parts(plan.scene(at: 0))[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
+            #expect(PipNoSnaps.parts(plan.scene(at: 0.5 / 120))[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
+            // Two frames past the end, so ending is checked too. (Follow-through adds its springs on top of the move's
+            // own tail, arms and ears, so a step in the move shows.)
+            PipNoSnaps.check(drop, from: 0, through: plan.seconds + 2.5 / 120) { plan.scene(at: $0) }
             // As designed, before follow-through: his arms and ears under 6° a frame, his stretch under 0.03.
             let all = steps(plan)
             for (a, b) in zip(all, all.dropFirst()) {
+                let (before, after) = (PipNoSnaps.parts(PipScene(pose: a.pose)), PipNoSnaps.parts(PipScene(pose: b.pose)))
                 for index in 3 ... 6 {
-                    #expect(abs(parts(b.pose)[index] - parts(a.pose)[index]) < 6, "\(drop) at \(b.time)")
+                    #expect(abs(after[index] - before[index]) < 6, "\(drop) at \(b.time)")
                 }
                 #expect(abs(b.pose.stretchY - a.pose.stretchY) < 0.03, "\(drop) at \(b.time)")
             }

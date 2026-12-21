@@ -43,30 +43,97 @@ struct PipAtHomeTests {
         #expect(scene.props.isEmpty && scene.ladleTurn == nil && !scene.inBasket)
     }
 
-    @Test("Always alive: he stays on his spot while his tail swishes, his ear flicks and he breathes, all slightly")
+    @Test("Always alive: on his spot he breathes, his head rising and falling, his tail swishes, his ear flicks and he looks about")
     func idle() {
         var tails: [Double] = []
-        var ears: [Double] = []
+        var flicks: [Double] = []
         var breaths: [Double] = []
         for step in 0 ..< 1200 {
             let pose = PipIdle.pose(at: Double(step) / 60)
-            #expect(pose.x == PipHome.standX && pose.y == PipHome.standY && pose.lift == 0 && pose.turn == 0)
+            #expect(pose.x == PipHome.standX && pose.y == PipHome.standY && pose.lift == 0)
+            #expect(pose.body.isWithinLimits && pose.body.chest == 0)
             tails.append(pose.body.tail)
-            ears.append(pose.body.farEar)
+            // His ears perk and droop together with his looks; what's left over is the far ear's flick.
+            flicks.append(pose.body.farEar + pose.body.nearEar)
             breaths.append(pose.stretchY)
         }
         // The tail goes both ways, never far: its hidden edge must stay behind him.
         #expect(tails.min()! < -0.02 && tails.max()! > 0.02)
         #expect(tails.allSatisfy { abs($0) <= 0.05 })
         // The ear is still most of the time, and flicks now and then.
-        #expect(ears.filter { $0 == 0 }.count > ears.count / 2)
-        #expect(ears.contains { abs($0) > 0.06 })
-        #expect(ears.allSatisfy { abs($0) <= 0.13 })
+        #expect(flicks.filter { abs($0) < 1e-12 }.count > flicks.count / 2)
+        #expect(flicks.contains { abs($0) > 0.06 })
         #expect(breaths.min()! < 0.997 && breaths.max()! > 1.003)
         #expect(breaths.allSatisfy { abs($0 - 1) <= 0.02 })
         // The same moment is always the same frame.
         #expect(PipIdle.pose(at: 3.21) == PipIdle.pose(at: 3.21))
         #expect(PipIdle.pose(at: .nan) == PipIdle.pose(at: 0))
+    }
+
+    @Test("Idle, his eyes go to a new spot every 2 to 4.5 s, quickly but never at once, and his head follows some looks",
+          arguments: [false, true])
+    func idleLooks(evening: Bool) throws {
+        let step = 1.0 / 240
+        // A minute with a face in the middle that closes his eyes.
+        let shut = try #require(closedEyes(evening: evening, within: 300).first { $0.lowerBound > 30 })
+        let frames = stride(from: shut.lowerBound - 30, through: shut.lowerBound + 30, by: step).map { (time: $0, body: PipIdle.body(at: $0, evening: evening)) }
+        var starts: [Double] = []
+        for index in 2 ..< frames.count {
+            let a = frames[index - 2].body.gaze
+            let b = frames[index - 1].body.gaze
+            let c = frames[index].body.gaze
+            let moved = hypot(c.x - b.x, c.y - b.y)
+            // Between looks his eyes are exactly still.
+            if moved > 0, hypot(b.x - a.x, b.y - a.y) == 0 { starts.append(frames[index - 1].time) }
+            // Never at once: a move takes several frames.
+            #expect(moved < 0.2, "at \(frames[index].time)")
+        }
+        #expect(starts.count >= 12)
+        // Across a face that closes his eyes the next look waits until they are open: the only longer gaps.
+        for (a, b) in zip(starts, starts.dropFirst()) {
+            let across = shut.lowerBound > a && shut.upperBound < b
+            #expect(b - a >= 2 - 0.01 && (across || b - a <= 4.5 + 0.01), "\(a) to \(b)")
+        }
+        // His head (less his breath) never moves in the first 0.14 s after his eyes do, follows some looks, within 6°.
+        func tilt(_ t: Double) -> Double { PipIdle.body(at: t, evening: evening).head + 0.5 * degree * sin(2 * .pi * t / 3.4) }
+        var followed = 0
+        for start in starts {
+            #expect(abs(tilt(start + 0.14) - tilt(start)) < 1e-9, "at \(start)")
+            if abs(tilt(start + 0.5) - tilt(start)) > 0.5 * degree { followed += 1 }
+        }
+        #expect(followed >= 3)
+        #expect(frames.allSatisfy { abs(tilt($0.time)) <= 6 * degree + 1e-9 })
+    }
+
+    @Test("Now and then a face passes: content or cheeky every 20 to 40 s; in the evening every 12 to 25 s, mostly sleepy")
+    func idleFaces() {
+        func passes(evening: Bool) -> [(time: Double, face: PipFace)] {
+            var found: [(time: Double, face: PipFace)] = []
+            var last = PipFace.asDrawn
+            for t in stride(from: 0.0, through: 1200, by: 0.05) {
+                let face = PipIdle.face(at: t, evening: evening).main
+                // A change of open eyes passes through a blink; count a face once it holds.
+                if face != last, face != .asDrawn, PipIdle.face(at: t + 0.2, evening: evening).main == face {
+                    found.append((t, face))
+                }
+                last = face
+            }
+            return found
+        }
+        let day = passes(evening: false)
+        #expect(day.count >= 25 && Set(day.map(\.face)).isSubset(of: [.content, .cheeky]))
+        for (a, b) in zip(day, day.dropFirst()) {
+            #expect(b.time - a.time >= 20 - 0.1 && b.time - a.time <= 40 + 0.1)
+        }
+        let evening = passes(evening: true)
+        for (a, b) in zip(evening, evening.dropFirst()) {
+            #expect(b.time - a.time >= 12 - 0.1 && b.time - a.time <= 25 + 0.1)
+        }
+        let sleepy = Double(evening.filter { $0.face == .sleepy }.count) / Double(evening.count)
+        #expect(sleepy > 0.5 && sleepy < 0.85)
+        // Most of the time he's as drawn.
+        let drawn = stride(from: 0.0, through: 1200, by: 0.5).filter { PipIdle.face(at: $0, evening: false).main == .asDrawn }.count
+        #expect(Double(drawn) / 2401 > 0.9)
     }
 
     @Test("A place in the picture is on him or not, wherever he has gone")
@@ -922,47 +989,8 @@ struct PipAtHomeTests {
     @Test("Nothing on him jumps or steps between frames in any act that leaves his spot or the ground, his far paw's grip included",
           arguments: [PipAct.hop, .juggle, .leafJump, .basket, .stroll, .potter, .ladleTwirl, .nap, .rake, .dance])
     func actsNoSnaps(act: PipAct) {
-        // His bending parts in degrees, where he looks, his stretch, and his far paw: how far it grips, how far he has
-        // let go of the ladle, and how far out it is (the cross-fade of its two drawings).
-        let names = [
-            "head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y",
-            "grip", "let go", "hand out",
-        ]
-        func parts(_ scene: PipScene) -> [Double] {
-            let body = scene.pose.body
-            return [
-                body.head / degree, body.chest / degree, body.tail / degree, body.nearArm / degree, body.farArm / degree,
-                body.nearEar / degree, body.farEar / degree, body.gaze.x, body.gaze.y, scene.pose.stretchX, scene.pose.stretchY,
-                scene.grip, scene.letGo, scene.handOut,
-            ]
-        }
-        // `PipCarryTests.noSnaps`' limits: how far a part of the middle of three frames 1/120 s apart may be from
-        // halfway between the other two. 1.5° for the bending parts, 0.15 for where he looks, 0.02 for his stretch.
-        // His far paw's grip, letting go and cross-fade are dissolves: 0.042, so none is quicker than a face's (a 0.1 s
-        // fade, whose corners kink by 0.042), where going with his feet alone his paw came off the ladle in 3 frames.
-        func kinkLimit(_ name: String) -> Double {
-            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["grip", "let go", "hand out"].contains(name) ? 0.042 : 1.5
-        }
-        // And again half a frame later: nothing may pass only by where the frames fall.
-        for shift in [0, 0.5 / 120] {
-            // Two frames either side of the act, so beginning and ending are checked too.
-            let shown = stride(from: shift - 2.0 / 120, through: act.seconds + 2.5 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(act.scene(at: $0))) }
-            for k in 1 ..< shown.count - 1 {
-                for (index, name) in names.enumerated() {
-                    let kink = abs(shown[k].parts[index] - (shown[k - 1].parts[index] + shown[k + 1].parts[index]) / 2)
-                    #expect(kink <= kinkLimit(name), "\(act) at \(shown[k].time): \(name) kinks by \(kink)")
-                }
-            }
-            // Nothing steps either: no change of his head, chest, tail, arms or ears from one frame to the next is more
-            // than 0.5° off the changes either side of it.
-            for k in 2 ..< shown.count - 1 {
-                for index in 0 ... 6 {
-                    let change = { (j: Int) in shown[j].parts[index] - shown[j - 1].parts[index] }
-                    let step = abs(change(k) - (change(k - 1) + change(k + 1)) / 2)
-                    #expect(step <= 0.5, "\(act) at \(shown[k].time): \(names[index]) steps by \(step)°")
-                }
-            }
-        }
+        // Two frames either side of the act, so beginning and ending are checked too.
+        PipNoSnaps.check("\(act)", from: -2.0 / 120, through: act.seconds + 2.5 / 120) { act.scene(at: $0) }
     }
 
     // MARK: His far paw
@@ -1081,27 +1109,109 @@ struct PipAtHomeTests {
         #expect(stage.isBusy(at: 100 + PipAct.rake.seconds - 0.1))
     }
 
+    /// The stretches in the first `seconds` in which a passing face has his eyes closed. Blinks are left out, the one a
+    /// change to sleepy happens inside too.
+    private func closedEyes(evening: Bool, within seconds: Double) -> [ClosedRange<Double>] {
+        func closed(_ t: Double) -> Bool {
+            PipIdle.face(at: t, evening: evening).main.eyesClosed
+        }
+        let frame = 1.0 / 120
+        var found: [ClosedRange<Double>] = []
+        // Such a face lasts 2 s, so looking every half second misses none; then its first and last frames.
+        for t in stride(from: 0.0, through: seconds, by: 0.5) where closed(t) && !(found.last?.upperBound ?? -1 >= t) {
+            var (first, last) = (t, t)
+            while closed(first - frame) { first -= frame }
+            while closed(last + frame) { last += frame }
+            if last - first > 2 * PipBlink.length { found.append(first ... last) }
+        }
+        return found
+    }
+
+    @Test("Idling, he never looks round with his eyes shut, whatever is near him: his gaze, head and ears wait", arguments: [false, true])
+    func idleEyesShut(evening: Bool) {
+        let shut = closedEyes(evening: evening, within: 900)
+        // Several content faces: by day about every other face of one every 30 s, in the evening one in six of one every
+        // 18.5 s.
+        #expect(shut.count >= 5, "\(shut.count) content faces")
+        for closed in shut {
+            #expect(abs(closed.upperBound - closed.lowerBound - 2) < 0.03, "\(closed)")
+            // Nothing near him; then a finger before, during and just before the end of it, and home's leaves falling.
+            let (begins, ends) = (closed.lowerBound, closed.upperBound)
+            let touched = PipAttention(touches: [
+                PipAttention.Touch(x: 1480, y: 1320, at: begins - 1), PipAttention.Touch(x: 950, y: 1450, at: begins - 0.1),
+                PipAttention.Touch(x: 1420, y: 1350, at: begins + 0.8), PipAttention.Touch(x: 950, y: 1400, at: ends - 0.3),
+            ], ambienceStart: 0)
+            for attention in [PipAttention.none, touched] {
+                let frames = stride(from: begins, through: ends, by: 1.0 / 120).map { t in
+                    let body = PipIdle.pose(at: t, evening: evening, attention: attention).body
+                    return (gaze: body.gaze, head: body.head + 0.5 * degree * sin(2 * .pi * t / 3.4), ear: body.nearEar)
+                }
+                for frame in frames {
+                    #expect(frame.gaze == frames[0].gaze, "\(closed)")
+                    #expect(abs(frame.head - frames[0].head) < 1e-9 && abs(frame.ear - frames[0].ear) < 1e-9, "\(closed)")
+                }
+            }
+            // Once his eyes are open again, he looks at the finger still there.
+            let after = PipIdle.pose(at: ends + 0.4, evening: evening, attention: touched).body
+            #expect(after.gaze.x < -0.5 && after.gaze.y < -0.1, "\(closed)")
+        }
+    }
+
+    @Test("Nothing on him jumps or steps while he idles, a finger and falling leaves catching his eye", arguments: [false, true])
+    func idleNoSnaps(evening: Bool) throws {
+        // Touches one over another, on either side of him, and round a content face; the leaves fall from the start.
+        let shut = try #require(closedEyes(evening: evening, within: 900).first { $0.lowerBound > 10 })
+        let begins = shut.lowerBound
+        var touches = [
+            PipAttention.Touch(x: 1480, y: 1320, at: 1.2), PipAttention.Touch(x: 950, y: 1450, at: 1.7),
+            PipAttention.Touch(x: 1000, y: 1500, at: 7), PipAttention.Touch(x: 1300, y: 1600, at: 8.2),
+        ]
+        for (x, at) in [(1480.0, -1.2), (950.0, -0.3), (1420.0, 0.8), (950.0, 1.7), (1480.0, 2.1)] {
+            touches.append(PipAttention.Touch(x: x, y: 1380, at: begins + at))
+        }
+        // The leaves fall for half a minute: at each whole `leafEvery` he is watching none, so they can stop there unseen.
+        let falling = PipAttention(touches: touches, ambienceStart: 0)
+        let still = PipAttention(touches: touches)
+        let leavesEnd = 5 * PipAttention.leafEvery
+        let what = evening ? "idling in the evening" : "idling by day"
+        // Two minutes, and on past that face.
+        let end = max(120, begins + 6)
+        let watching = stride(from: 0.0, to: leavesEnd, by: 0.25).filter { PipAttention(ambienceStart: 0).look(at: $0, from: .rest) != nil }
+        #expect(watching.count >= 8, "a leaf caught his eye for \(watching.count) quarters of a second")
+        let worst = PipNoSnaps.check(what, from: 0, through: end) {
+            PipScene(pose: PipIdle.pose(at: $0, evening: evening, attention: $0 < leavesEnd ? falling : still))
+        }
+        // His far ear's flick starts and stops gently, well inside the limit.
+        #expect(try #require(worst.steps["far ear"]).size < 0.5 * PipNoSnaps.stepLimit)
+    }
+
     @Test("Standing about, he blinks every few seconds, quickly, and is otherwise wide awake")
     func blinks() {
-        let frames = stride(from: 0.0, through: 30, by: 1.0 / 60).map { PipIdle.pose(at: $0) }
-        let shut = frames.filter(\.body.face.main.eyesClosed).count
-        #expect(shut > 0)
-        #expect(Double(shut) / Double(frames.count) < 0.08)
-        // Every closing is short.
-        var run = 0
-        var longest = 0
-        for frame in frames {
-            run = frame.body.face.main.eyesClosed ? run + 1 : 0
-            longest = max(longest, run)
+        let stage = PipStage()
+        let step = 1.0 / 120
+        // Only while his own idle face has open eyes: a passing face closes them on purpose.
+        let frames = stride(from: 0.0, through: 60, by: step)
+            .filter { PipIdle.face(at: $0, evening: false).main.eyesOpen }
+            .map { (time: $0, shut: stage.scene(at: $0).pose.body.face.main.eyesClosed) }
+        var starts = 0
+        var longest = 0.0
+        var since: Double?
+        for (a, b) in zip(frames, frames.dropFirst()) where b.time - a.time < 1.5 * step {
+            if b.shut, !a.shut {
+                since = b.time
+                starts += 1
+            }
+            if !b.shut, a.shut, let began = since {
+                longest = max(longest, b.time - began)
+                since = nil
+            }
         }
-        #expect(longest <= 12)
-        // At least four blinks in half a minute.
-        let openings = zip(frames, frames.dropFirst()).filter { $0.body.face.main.eyesClosed && !$1.body.face.main.eyesClosed }.count
-        #expect(openings >= 4)
+        #expect(starts >= 7)
+        #expect(longest <= PipBlink.length + 0.02)
         // He blinks in the middle of an act too, but never wakes from a nap by blinking.
-        var stage = PipStage()
-        stage.play(.nap, at: 0)
-        #expect(stride(from: 3.0, through: 10, by: 0.05).allSatisfy { stage.scene(at: $0).pose.body.face.main.eyesClosed })
+        var napping = PipStage()
+        napping.play(.nap, at: 0)
+        #expect(stride(from: 3.0, through: 10, by: 0.05).allSatisfy { napping.scene(at: $0).pose.body.face.main.eyesClosed })
     }
 
     @Test("Stilled, he stands exactly as the picture has him whatever is asked of him")
