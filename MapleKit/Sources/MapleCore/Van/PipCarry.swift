@@ -54,6 +54,8 @@ public enum PipCarry {
         /// place's height in the picture.
         private let downSeconds: Double
         private let downTo: Double
+        /// When he is back at his spot and has turned round to the ladle: he settles, and takes hold of it.
+        private let homeAt: Double
 
         public init(x: Double, y: Double, facesLeft: Bool) {
             let drop = HomeGround.clamp(x: x, y: y)
@@ -119,6 +121,7 @@ public enum PipCarry {
                     legs.append(PipLeg(.hop(from: bench, to: stand, height: 50), seconds: 0.42, facesLeft: true))
                 }
             }
+            homeAt = legs.reduce(0) { $0 + $1.seconds }
             legs.append(PipLeg(.settle, seconds: 0.25, facesLeft: false))
             self.legs = legs
             seconds = legs.reduce(0) { $0 + $1.seconds }
@@ -181,7 +184,9 @@ public enum PipCarry {
             pose.body = moved.body
             pose.stretchX = moved.stretchX
             pose.stretchY = moved.stretchY
-            return PipScene(pose: pose)
+            // His paws hang all the way, as they do while he is held. He takes hold of the ladle as he settles, once he
+            // has turned round to it.
+            return PipScene(pose: pose, letGo: 1 - PipCurve.ease(PipCurve.part(time, homeAt, homeAt + 0.2)))
         }
 
         /// The way's moves as designed, before follow-through, with his face.

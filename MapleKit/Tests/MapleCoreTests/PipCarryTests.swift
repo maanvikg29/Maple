@@ -555,10 +555,43 @@ struct PipCarryTests {
         #expect(abs((down - off) - seconds) < 0.01, "\(down - off) s, not \(seconds) s")
     }
 
+    /// Where he is let go for every kind of way home, facing each way: clinging, climbing round the trunk line's
+    /// corners, leaping, falling, dropping across, hopping over the cat, landing hard and softly, waiting on a perch and
+    /// jumping off it, running, and hopping home.
+    private var waysHome: [(point: HomePoint, facesLeft: Bool)] {
+        let points = [
+            HomePoint(250, 600), HomePoint(1600, 400), HomePoint(1420, 1500), HomePoint(900, 1000), HomePoint(1100, 700),
+            HomePoint(1265, 1740), HomePoint(480, 1450), HomePoint(250, 900), HomePoint(300, 1000), HomePoint(250, 1100),
+            HomePoint(880, 1640), HomePoint(1070, 1700), HomePoint(1300, 600), HomePoint(1160, 1700), HomePoint(400, 1880),
+            HomePoint(300, 950),
+            // Task 23's: inside the van, among the bunting, on the lawn, at the grass's front, and at his own spot.
+            HomePoint(1250, 1450), HomePoint(700, 900), HomePoint(400, HomeGround.landing(x: 400)), HomePoint(900, 2140),
+            HomePoint(PipHome.standX, PipHome.standY),
+        ]
+        return points.flatMap { [($0, false), ($0, true)] }
+    }
+
+    @Test("On no way home does he reach for the hanging ladle while he faces away from it, and he has hold of it at the end")
+    func neverReachesBehindHim() {
+        for (point, facesLeft) in waysHome {
+            let drop = "\(point)\(facesLeft ? " facing left" : "")"
+            let plan = PipCarry.Return(x: point.x, y: point.y, facesLeft: facesLeft)
+            for t in stride(from: 0.0, through: plan.seconds, by: 1.0 / 120) {
+                let scene = plan.scene(at: t)
+                #expect(!scene.reachesBehindHim, "\(drop) at \(t): his paw is \(scene.handOut) out")
+            }
+            #expect(plan.scene(at: plan.seconds - 0.01).handOut > 0.95, "\(drop)")
+        }
+    }
+
     @Test("Nothing on him jumps or steps between frames on any way home, through every kind of leg and from one to the next")
     func noSnaps() {
-        // His bending parts in degrees, where he looks, and his stretch.
-        let names = ["head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y"]
+        // His bending parts in degrees, where he looks, and his stretch; and how far his far paw has let go of the ladle
+        // and is out, as `PipAtHomeTests.actsNoSnaps` measures them.
+        let names = [
+            "head", "chest", "tail", "near arm", "far arm", "near ear", "far ear", "gaze x", "gaze y", "stretch x", "stretch y",
+            "let go", "hand out",
+        ]
         func parts(_ pose: PipHomePose) -> [Double] {
             let body = pose.body
             return [
@@ -568,26 +601,18 @@ struct PipCarryTests {
         }
         // Task 23's limits: how far a part of the middle of three frames 1/120 s apart may be from halfway between the
         // other two. 1.5° for the bending parts; 0.15 for where he looks, which is a tenth of the way across his eye;
-        // 0.02 for his stretch.
+        // 0.02 for his stretch; 0.042 for his far paw's letting go and cross-fade.
         func kinkLimit(_ name: String) -> Double {
-            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : 1.5
+            name.hasPrefix("gaze") ? 0.15 : name.hasPrefix("stretch") ? 0.02 : ["let go", "hand out"].contains(name) ? 0.042 : 1.5
         }
-        // Clinging, climbing round the trunk line's corners, leaping, falling, dropping across, hopping over the cat,
-        // landing hard and softly, waiting on a perch and jumping off it, running, and hopping home.
-        let ways = [
-            HomePoint(250, 600), HomePoint(1600, 400), HomePoint(1420, 1500), HomePoint(900, 1000), HomePoint(1100, 700),
-            HomePoint(1265, 1740), HomePoint(480, 1450), HomePoint(250, 900), HomePoint(300, 1000), HomePoint(250, 1100),
-            HomePoint(880, 1640), HomePoint(1070, 1700), HomePoint(1300, 600), HomePoint(1160, 1700), HomePoint(400, 1880),
-            HomePoint(300, 950),
-            // Task 23's: inside the van, among the bunting, on the lawn, at the grass's front, and at his own spot.
-            HomePoint(1250, 1450), HomePoint(700, 900), HomePoint(400, HomeGround.landing(x: 400)), HomePoint(900, 2140),
-            HomePoint(PipHome.standX, PipHome.standY),
-        ]
-        for (point, facesLeft) in ways.flatMap({ point in [(point, false), (point, true)] }) {
+        for (point, facesLeft) in waysHome {
             let drop = "\(point)\(facesLeft ? " facing left" : "")"
             let plan = PipCarry.Return(x: point.x, y: point.y, facesLeft: facesLeft)
             // Two frames past the end, so ending is checked too.
-            let shown = stride(from: 0.0, through: plan.seconds + 2.0 / 120, by: 1.0 / 120).map { (time: $0, parts: parts(plan.scene(at: $0).pose)) }
+            let shown = stride(from: 0.0, through: plan.seconds + 2.0 / 120, by: 1.0 / 120).map { t in
+                let scene = plan.scene(at: t)
+                return (time: t, parts: parts(scene.pose) + [scene.letGo, scene.handOut])
+            }
             #expect(shown[0].parts[3 ... 6].allSatisfy { abs($0) < 1 }, "\(drop)")
             for k in 1 ..< shown.count - 1 {
                 for (index, name) in names.enumerated() {

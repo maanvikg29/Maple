@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import MapleCore
 
+extension PipScene {
+    /// He is reaching for the hanging ladle behind him: his far paw is out while he faces left, away from it, with
+    /// nothing in it. Something in his paw is within 20 px of it, and still there to see: at least 0.05 of its size and
+    /// opacity.
+    var reachesBehindHim: Bool {
+        guard pose.facesLeft, handOut > 0.05 else { return false }
+        let paw = pose.paw
+        return !props.contains { hypot($0.x - paw.x, $0.y - paw.y) < 20 && $0.size >= 0.05 && $0.opacity >= 0.05 }
+    }
+}
+
 @Suite("Pip at home: always a little alive, and the playful things he does")
 struct PipAtHomeTests {
     private func frames(of act: PipAct, every step: Double = 1.0 / 60) -> [(time: Double, scene: PipScene)] {
@@ -662,6 +673,13 @@ struct PipAtHomeTests {
             let paw = scene.pose.paw
             #expect(abs(leaf.x - paw.x) < 1e-9 && abs(leaf.y - (paw.y - 10)) < 1e-9, "at \(t)")
         }
+        // Still there as he tucks it away and his paw goes down, until it is gone at 5.0 s.
+        for t in stride(from: 4.9, to: 4.995, by: 1.0 / 120) {
+            let scene = PipAct.leafJump.scene(at: t)
+            let leaf = leaves(scene)[0]
+            let paw = scene.pose.paw
+            #expect(abs(leaf.x - paw.x) < 1e-9 && abs(leaf.y - (paw.y - 10)) < 1e-9, "at \(t)")
+        }
         let reaching = PipAct.leafJump.scene(at: 2.25).handOut
         #expect(reaching > 0 && reaching < 1)
     }
@@ -890,11 +908,7 @@ struct PipAtHomeTests {
     func neverReachesBehindHim(act: PipAct) {
         for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 120) {
             let scene = act.scene(at: t)
-            guard scene.pose.facesLeft else { continue }
-            // Something in his paw is within 20 px of it, and still there to see: at least 0.05 of its size and opacity.
-            let paw = scene.pose.paw
-            if scene.props.contains(where: { hypot($0.x - paw.x, $0.y - paw.y) < 20 && $0.size >= 0.05 && $0.opacity >= 0.05 }) { continue }
-            #expect(scene.handOut <= 0.05, "\(act) at \(t): his paw is \(scene.handOut) out")
+            #expect(!scene.reachesBehindHim, "\(act) at \(t): his paw is \(scene.handOut) out")
         }
     }
 
