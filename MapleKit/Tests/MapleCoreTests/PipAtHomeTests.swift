@@ -560,29 +560,44 @@ struct PipAtHomeTests {
         #expect(PipAct.rake.pose(at: 6.0).body.face.main == .content)
     }
 
-    @Test("The rake's head and tines are on the lawn through every sweep, with the leaves")
+    @Test("The rake's tines are on the lawn all the while it is out and his feet are down, and reach every leaf's way to the pile")
     func rakeHeadOnLawn() {
-        for t in stride(from: 1.4, through: 5.6, by: 1.0 / 60) {
+        var reach = (left: Double.infinity, right: -Double.infinity)
+        var inAir = 0
+        // It is at its full size from 1.2 to 6.2 s, his proud hop at the end included.
+        for t in stride(from: 1.2, through: 6.2, by: 1.0 / 120) {
             let scene = PipAct.rake.scene(at: t)
             let rake = shown(scene, .rake)[0]
-            #expect(scene.pose.facesLeft, "at \(t)")
+            #expect(scene.pose.facesLeft && rake.size > 0.999, "at \(t)")
             for point in PipRake.ground(x: rake.x, y: rake.y, turn: rake.turn, size: rake.size) {
-                #expect(HomeGround.onLawn(x: point.x, y: point.y), "at \(t): (\(point.x), \(point.y))")
+                if scene.pose.lift == 0 {
+                    #expect(HomeGround.onLawn(x: point.x, y: point.y), "at \(t): (\(point.x), \(point.y))")
+                    reach = (min(reach.left, point.x), max(reach.right, point.x))
+                } else {
+                    // Off the grass with him, but never over the van: right of x 1390 its lowest is the front tyre's
+                    // foot, at y 1618.
+                    inAir += 1
+                    #expect(point.x > 1390 && point.y > 1620, "in the air at \(t): (\(point.x), \(point.y))")
+                }
             }
         }
+        #expect(inAir > 0)
+        let lying = (leaves(PipAct.rake.scene(at: 1.25)) + leaves(PipAct.rake.scene(at: 5.75))).map(\.x)
+        #expect(reach.left < lying.min()! && reach.right > lying.max()!)
     }
 
     @Test("The rake's own measurements")
     func rakeDrawing() {
         // Gripped 12 px from the top of its handle, so the handle's top is at his fist, not across his cheek.
         #expect(PipRake.grip == 12 && PipRake.length == 300)
+        // As its picture has it: the outer tines end 42 px either side, 270 px down, and the middle one 290 px down.
         let straight = PipRake.ground(x: 100, y: 100, turn: 0)
-        #expect(straight.count == 6)
-        #expect(straight.map(\.y).min()! == 100 + 263 && straight.map(\.y).max()! == 100 + 280)
-        #expect(straight.map(\.x).min()! == 100 - 33 && straight.map(\.x).max()! == 100 + 33)
+        #expect(straight.count == 7)
+        #expect(straight.map(\.y).min()! == 100 + 258 && straight.map(\.y).max()! == 100 + 278)
+        #expect(straight.map(\.x).min()! == 100 - 42 && straight.map(\.x).max()! == 100 + 42)
         // Turned a quarter turn clockwise on the screen, its head is to the left of his paw.
         let turned = PipRake.ground(x: 100, y: 100, turn: .pi / 2)
-        #expect(turned.allSatisfy { $0.x < 100 - 260 })
+        #expect(turned.allSatisfy { $0.x < 100 - 250 })
     }
 
     @Test("To dance he lets go of the ladle once and takes hold again once: his far paw never flickers")
@@ -863,6 +878,17 @@ struct PipAtHomeTests {
     }
 
     // MARK: His far paw
+
+    @Test("He never reaches for the hanging ladle while he faces away from it", arguments: PipAct.allCases)
+    func neverReachesBehindHim(act: PipAct) {
+        for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 120) {
+            let scene = act.scene(at: t)
+            guard scene.pose.facesLeft, scene.grip == 0 else { continue }
+            let paw = scene.pose.paw
+            if scene.props.contains(where: { hypot($0.x - paw.x, $0.y - paw.y) < 20 }) { continue }
+            #expect(scene.handOut <= 0.05, "\(act) at \(t): his paw is \(scene.handOut) out")
+        }
+    }
 
     @Test("His far paw is out where the picture has him holding the ladle, and down at his side anywhere else")
     func pawOutAtHisSpot() {

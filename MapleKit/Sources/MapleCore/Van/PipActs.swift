@@ -606,10 +606,11 @@ extension PipAct {
             // In his far paw, turning with his arm: out at the start of each sweep, pulled in by the middle of it. Facing
             // left, it turns the other way round with him (its picture is the same either way round).
             let paw = pose.paw
-            props.append(PipProp(.rake, x: paw.x, y: paw.y, turn: 0.39 - 0.55 * pose.body.farArm, size: held))
+            props.append(PipProp(.rake, x: paw.x, y: paw.y, turn: 0.28 - 0.7 * pose.body.farArm, size: held))
         }
-        // He lets go of the ladle in his crouch, before his feet leave, and takes hold again once he has landed home.
-        let free = leavingLadle(t) * (1 - ease(part(t, 7.55, 7.7)))
+        // He lets go of the ladle in his crouch, before his feet leave, and takes hold again once he is home and has
+        // turned round to it (at 7.65 s).
+        let free = leavingLadle(t) * (1 - ease(part(t, 7.65, 7.8)))
         return PipScene(pose: pose, props: props, grip: held, letGo: free)
     }
 
@@ -954,6 +955,9 @@ extension PipAct {
                 size: 0.8 * min(1, u / 0.18), opacity: min(1, u / 0.15) * (1 - ease(part(u, 0.55, 1)))
             ))
         }
-        return PipScene(pose: pose, props: props)
+        // He lets go of the ladle before he turns away from it to set off. By the cat he is far from it, so his paw
+        // hangs anyway, and it comes out again over his last few steps home, facing it.
+        let free = ease(part(t, 0, walk.start)) * (1 - ease(part(t, beside, beside + 0.5)))
+        return PipScene(pose: pose, props: props, letGo: free)
     }
 }

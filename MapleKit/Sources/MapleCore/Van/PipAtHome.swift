@@ -161,29 +161,33 @@ public struct PipProp: Sendable, Equatable {
     }
 }
 
-/// The rake's drawing (`VanPipRake`, 120 by 300 px on home's picture), for holding it and for keeping its head on
-/// the lawn. Measured down its handle from the handle's top.
+/// The rake's drawing (`VanPipRake`, 120 by 300 px on home's picture), for holding it and for keeping its tines on
+/// the lawn. Measured from that picture's own pixels, down its handle from the handle's top and out from its middle.
 public enum PipRake {
     public static let length = 300.0
     /// Where he grips it. (It was 45: the handle's top crossed his cheek and his far eye.)
     public static let grip = 12.0
-    /// The middle of its head, the head's half-width, and how much further its tines reach.
-    public static let head = 275.0
-    public static let halfWidth = 33.0
-    public static let tines = 17.0
+    /// Its head is a fan of seven tines. Where the two outer ones end: how far down, and how far to either side.
+    public static let head = 270.0
+    public static let halfWidth = 42.0
+    /// How much further down the middle one ends.
+    public static let tines = 20.0
 
-    /// The two ends and the middle of its head, and of its tines' tips, for a rake gripped at (`x`, `y`) and turned
-    /// by `turn` about its grip, the way `VanPipLayer` draws it (clockwise on the screen).
+    /// Where each tine ends, left to right.
+    private static let ends: [(across: Double, down: Double)] = [
+        (-halfWidth, head), (-31, 280), (-18, 286), (0, head + tines), (18, 286), (31, 280), (halfWidth, head),
+    ]
+
+    /// The ends of its seven tines, for a rake gripped at (`x`, `y`) and turned by `turn` about its grip, the way
+    /// `VanPipLayer` draws it (clockwise on the screen).
     public static func ground(x: Double, y: Double, turn: Double, size: Double = 1) -> [(x: Double, y: Double)] {
-        let along = (x: -sin(turn), y: cos(turn))
-        let across = (x: cos(turn), y: sin(turn))
-        var points: [(x: Double, y: Double)] = []
-        for reach in [head - grip, head - grip + tines] {
-            for side in [-halfWidth, 0, halfWidth] {
-                points.append((x + size * (reach * along.x + side * across.x), y + size * (reach * along.y + side * across.y)))
-            }
+        ends.map { end in
+            let reach = end.down - grip
+            return (
+                x + size * (end.across * cos(turn) - reach * sin(turn)),
+                y + size * (end.across * sin(turn) + reach * cos(turn))
+            )
         }
-        return points
     }
 }
 
