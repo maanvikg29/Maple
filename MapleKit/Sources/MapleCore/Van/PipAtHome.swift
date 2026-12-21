@@ -525,7 +525,12 @@ public struct PipStage: Sendable, Equatable {
     public static let tapFace = 1.5
     /// A face change waits until this long after the one before it, so only one happens at a time.
     static let faceGap = 0.15
-    /// Stretches over this long before the newest are let go: no hand-over or face change reaches back that far.
+    /// Stretches over this long before the newest are let go: no hand-over or face change reaches back that far. So a frame
+    /// asked for more than about 1.5 s before the newest change can be wrong: the stretch it eased from is gone.
+    ///
+    /// A moment further than this before the newest change means the clock has gone back, and he begins again (`begunAgain`).
+    /// Nothing else is so far out of order: the screen's clock and the finger's differ by milliseconds, and home asks for an
+    /// act at most a second ahead. A smaller step back rights itself within these two seconds.
     static let memory = 2.0
     /// A touch this soon after the last is let go, so his eyes are on the last before they go to the next.
     static let touchSpacing = 0.2
@@ -595,6 +600,7 @@ public struct PipStage: Sendable, Equatable {
     /// Picked up, or moved while held: whatever he was doing stops, and his feet are at `feet…`.
     public mutating func hold(at now: Double, feetX: Double, feetY: Double, velocityX: Double) {
         guard now.isFinite else { return }
+        keepUp(with: now)
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         // He faces the way he is dragged, once it is clearly one way.
         let dragged: Bool? = velocityX.isFinite && abs(velocityX) > 400 ? velocityX < 0 : nil
@@ -611,6 +617,7 @@ public struct PipStage: Sendable, Equatable {
 
     /// Let go with his feet at `feet…`: he makes his way home.
     public mutating func drop(at now: Double, feetX: Double, feetY: Double) {
+        keepUp(with: now)
         guard now.isFinite, case let .held(_, _, facesLeft, _) = segments[segments.count - 1].layer else { return }
         let way = PipCarry.Return(x: feetX, y: feetY, facesLeft: facesLeft)
         push(Segment(layer: .home(way), start: now, entered: now, evening: evening))
@@ -630,9 +637,11 @@ public struct PipStage: Sendable, Equatable {
     }
 
     /// He starts an act, unless he is in the middle of one (`cuttingIn` starts it anyway). Never while he is held or on
-    /// his way home. `now` can be a moment ahead: he idles until then, and picking him up or tapping him first wins.
+    /// his way home. `now` can be a moment ahead (under `memory`): he idles until then, and picking him up or tapping him
+    /// first wins.
     public mutating func play(_ act: PipAct, at now: Double, cuttingIn: Bool = false) {
         guard now.isFinite, !isHeld else { return }
+        keepUp(with: now)
         switch current(at: now).layer {
         case .held, .home:
             return
@@ -648,6 +657,7 @@ public struct PipStage: Sendable, Equatable {
     /// the middle of anything else, he carries on. Under Reduce Motion he looks happy for a moment.
     public mutating func tapped(at now: Double) {
         guard now.isFinite else { return }
+        keepUp(with: now)
         lastTap = now
         let segment = current(at: now)
         switch segment.layer {
@@ -666,6 +676,7 @@ public struct PipStage: Sendable, Equatable {
     public mutating func touched(at now: Double, x: Double, y: Double) {
         let touch = PipAttention.Touch(x: x, y: y, at: now)
         guard PipAttention.reaches(touch, from: .rest) else { return }
+        keepUp(with: now)
         if let last = touches.last, now - last.at < Self.touchSpacing { return }
         touches.append(touch)
         // One is forgotten once the one after it has all of him.
@@ -676,6 +687,7 @@ public struct PipStage: Sendable, Equatable {
     /// way home, from when he idles again.
     public mutating func setEvening(_ on: Bool, at now: Double) {
         guard now.isFinite, on != evening else { return }
+        keepUp(with: now)
         evening = on
         for index in segments.indices where segments[index].entered > now { segments[index].evening = on }
         guard let newest = segments.lastIndex(where: { $0.entered <= now }) else { return }
@@ -707,7 +719,7 @@ public struct PipStage: Sendable, Equatable {
             return scene
         }
         guard now.isFinite else { return PipScene(pose: PipIdle.pose(at: now)) }
-        let stretches = timeline()
+        let stretches = timeline(at: now)
         let track = faceTrack(stretches, at: now)
         var scene = blended(stretches, upTo: Self.newest(of: stretches, at: now), at: now, track)
         scene.pose.body.face = PipBlink.applied(to: track.mix(at: now), at: now, avoiding: track.changes)
@@ -722,13 +734,14 @@ public struct PipStage: Sendable, Equatable {
     /// His faces as one track, as the stage stands at `now`.
     func faceTrack(at now: Double) -> PipFaceTrack {
         guard now.isFinite else { return PipFaceTrack([(time: 0, face: .asDrawn)]) }
-        return faceTrack(timeline(), at: now)
+        return faceTrack(timeline(at: now), at: now)
     }
 
     // MARK: The stretches
 
-    /// The stretches, with the idling after each act or way home put in, whether or not they have begun.
-    private func timeline() -> [Segment] {
+    /// The stretches as `now` has them, with the idling after each act or way home put in, whether or not they have begun.
+    private func timeline(at now: Double) -> [Segment] {
+        let segments = wentBack(to: now) ? begunAgain(at: now) : segments
         var all: [Segment] = []
         for (index, segment) in segments.enumerated() {
             all.append(segment)
@@ -749,7 +762,7 @@ public struct PipStage: Sendable, Equatable {
 
     /// What he is doing at `now`.
     private func current(at now: Double) -> Segment {
-        let stretches = timeline()
+        let stretches = timeline(at: now)
         return stretches[Self.newest(of: stretches, at: now)]
     }
 
@@ -779,6 +792,32 @@ public struct PipStage: Sendable, Equatable {
     /// Lets go of the stretches nothing can reach any more at `now`.
     private mutating func forget(at now: Double) {
         while segments.count > 1, segments[1].entered <= now - Self.memory { segments.removeFirst() }
+    }
+
+    // MARK: The clock going back
+
+    /// Whether `now` is so far before the newest change that the clock must have gone back since (`memory`).
+    private func wentBack(to now: Double) -> Bool {
+        let newest = segments[segments.count - 1]
+        return now < (newest.entered.isFinite ? newest.entered : newest.start) - Self.memory
+    }
+
+    /// The stretches he begins again with at `now`: idling; or, held, still under the finger, as he was when picked up.
+    private func begunAgain(at now: Double) -> [Segment] {
+        let newest = segments[segments.count - 1]
+        guard case .held = newest.layer else {
+            return [Segment(layer: .idle, start: -.infinity, entered: -.infinity, evening: evening)]
+        }
+        return [Segment(layer: newest.layer, start: now, entered: -.infinity, evening: evening)]
+    }
+
+    /// Before a change at `now`: if the clock has gone back, forgets what is now ahead of it, which would otherwise hold him
+    /// up until the clock caught up. The evening stays as it is, and so does when home's leaves began.
+    private mutating func keepUp(with now: Double) {
+        guard now.isFinite else { return }
+        if wentBack(to: now) { segments = begunAgain(at: now) }
+        if let last = touches.last, now < last.at - Self.memory { touches = [] }
+        if let tap = lastTap, now < tap - Self.memory { lastTap = nil }
     }
 
     // MARK: Hand-overs

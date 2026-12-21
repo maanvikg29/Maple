@@ -217,13 +217,34 @@ struct PipStageTests {
         checkFaces(shown)
         func face(_ t: Double) -> PipFace { shown.first { $0.time >= t }?.face.main ?? .asDrawn }
         #expect(face(116.45) == .asDrawn && face(116.7) == .sleepy && face(117.9) == .sleepy && face(118.2) == .asDrawn)
-        // Coming in the middle of an act, it waits until he idles again; then his passing faces are the evening's.
-        var stage = PipStage()
-        stage.play(.dance, at: 200)
-        stage.setEvening(true, at: 201)
-        #expect(stage.isEvening && stage.act(at: 201.5) == .dance)
-        let later = 200 + PipAct.dance.seconds + 30
-        #expect(stage.face(at: later) == PipIdle.face(at: later, evening: true))
+    }
+
+    /// The first moment after `time` in the middle of a passing face that the evening and the day don't share.
+    private func facesDiffer(after time: Double, only evening: Bool) throws -> Double {
+        try #require(stride(from: time, through: time + 300, by: 0.1).first { t in
+            let faces = [t - 0.5, t, t + 0.5].map { (own: PipIdle.face(at: $0, evening: evening), other: PipIdle.face(at: $0, evening: !evening)) }
+            return faces.allSatisfy { $0.own == faces[0].own && $0.own.main != .asDrawn && $0.other == .still(.asDrawn) }
+        })
+    }
+
+    @Test("The evening beginning or ending in the middle of an act, or before one asked for ahead, waits until he idles again; then his faces are its own",
+          arguments: [true, false])
+    func eveningMidAct(begins: Bool) throws {
+        // An act under way as it changes, and one asked for just before.
+        for asked in [200, 201.4] {
+            var stage = PipStage()
+            stage.setEvening(!begins, at: 100)
+            stage.play(.dance, at: asked)
+            stage.setEvening(begins, at: 201)
+            #expect(stage.isEvening == begins && stage.act(at: 201.5) == .dance)
+            // A face only the new time of day has, and one only the old one has: he wears the first and not the second.
+            let over = asked + PipAct.dance.seconds + 2
+            for only in [begins, !begins] {
+                let t = try facesDiffer(after: over, only: only)
+                #expect(PipIdle.face(at: t, evening: true) != PipIdle.face(at: t, evening: false))
+                #expect(stage.face(at: t) == PipIdle.face(at: t, evening: begins), "asked for at \(asked), at \(t)")
+            }
+        }
     }
 
     @Test("A touch near him turns his eyes, then his head; one far away, or right on top of the last, is let go")
@@ -377,6 +398,27 @@ struct PipStageTests {
             #expect(zip(settling, settling.dropFirst()).allSatisfy { $1.out >= $0.out - 1e-9 } && settling.last?.out == 1, "held \(held) s")
             checkSnaps("dropped on his spot after \(held) s", from: 40.5, through: ends + 0.6, events)
             checkPaw("dropped on his spot after \(held) s", from: 40.5, through: ends + 0.6, events)
+        }
+    }
+
+    @Test("Turned round as he is picked up, his far paw is down at once, and what it held is gone; not turned, it lets go gently")
+    func turnedRound() {
+        // Raking he faces left, the rake in his paw; idling he faces right, his paw on the ladle.
+        for (act, dragged) in [(PipAct.rake, 900.0), (nil, -900)] {
+            var stage = PipStage()
+            if let act { stage.play(act, at: 40.6) }
+            let at = 43.6
+            let was = stage.scene(at: at).pose
+            #expect(stage.scene(at: at).handOut == 1 && was.facesLeft == (act != nil))
+            for (velocity, turned) in [(dragged, true), (0, false)] {
+                var held = stage
+                held.hold(at: at, feetX: was.x, feetY: was.y - was.lift, velocityX: velocity)
+                let (now, soon) = (held.scene(at: at), held.scene(at: at + 0.03))
+                #expect((now.pose.facesLeft != was.facesLeft) == turned)
+                #expect(now.handOut == (turned ? 0 : 1) && (turned ? soon.handOut == 0 : soon.handOut > 0.5))
+                let rake = now.props.first { $0.kind == .rake }
+                #expect((rake?.opacity ?? 0) == (act == nil || turned ? 0 : 1))
+            }
         }
     }
 
@@ -538,11 +580,131 @@ struct PipStageTests {
         var evening = stage
         evening.setEvening(true, at: 50.2)
         #expect(evening.isEvening && evening.act(at: 50.3) == nil && evening.act(at: 50.8) == .dance)
-        let later = 50.7 + PipAct.dance.seconds + 30
-        #expect(evening.face(at: later) == PipIdle.face(at: later, evening: true))
         checkSnaps("asked ahead", from: 50, through: 51.5, [
             (50, { $0.play(.dance, at: 50.7) }), (50.2, { $0.setEvening(true, at: 50.2) }),
         ])
+    }
+
+    /// Stages a while after home opened, by what he is doing at 1000 s: each remembers only its last changes.
+    private var underWay: [(what: String, stage: PipStage)] {
+        var base = PipStage()
+        base.ambienceStart = 900
+        base.setEvening(true, at: 901)
+        for t in stride(from: 910.0, through: 990, by: 8) { base.play(.hop, at: t) }
+        func after(_ change: (inout PipStage) -> Void) -> PipStage {
+            var stage = base
+            change(&stage)
+            return stage
+        }
+        return [
+            ("in an act", after { $0.play(.nap, at: 999) }),
+            ("asked for an act ahead", after { $0.play(.dance, at: 1000.7) }),
+            ("on his way home", after {
+                $0.hold(at: 998, feetX: 400, feetY: 900, velocityX: 0)
+                $0.drop(at: 999, feetX: 400, feetY: 900)
+            }),
+            ("held", after { $0.hold(at: 999, feetX: 400, feetY: 900, velocityX: 0) }),
+        ]
+    }
+
+    @Test("The clock going back doesn't freeze him: he idles at once, and answers a finger, a tap and an act as ever", arguments: [3600.0, 300, 20])
+    func clockGoesBack(by back: Double) {
+        let now = 1000 - back
+        var evening = PipStage()
+        evening.ambienceStart = 900
+        evening.setEvening(true, at: -1e6)
+        for (what, stage) in underWay {
+            if !stage.isHeld {
+                #expect(!stage.isBusy(at: now) && stage.act(at: now) == nil, "\(what)")
+                for t in [now, now + 0.7, now + 1.9] { #expect(stage.scene(at: t) == evening.scene(at: t), "\(what) at \(t)") }
+                var tapped = stage
+                tapped.tapped(at: now)
+                #expect(tapped.act(at: now + 0.1) == .hop && !tapped.isBusy(at: now + PipAct.hop.seconds + 0.1), "\(what)")
+                for cuttingIn in [false, true] {
+                    var playing = stage
+                    playing.play(.rake, at: now, cuttingIn: cuttingIn)
+                    #expect(playing.act(at: now + 0.1) == .rake, "\(what)")
+                }
+            }
+            // Picked up, or still held, he is under the finger, kicking; let go he comes home; and he stays himself.
+            var held = stage
+            held.hold(at: now, feetX: 500, feetY: 800, velocityX: 0)
+            let dangling = held.scene(at: now + 0.5)
+            #expect(held.isHeld && held.isBusy(at: now + 0.5) && dangling.isHeld, "\(what)")
+            #expect(dangling.pose.x == 500 && abs(dangling.pose.y - dangling.pose.lift - 800) < 1e-9, "\(what)")
+            #expect(dangling.pose.feet != held.scene(at: now + 0.58).pose.feet, "\(what)")
+            var dropped = held
+            dropped.drop(at: now + 1, feetX: 500, feetY: 800)
+            let home = now + 1 + PipCarry.Return(x: 500, y: 800, facesLeft: false).seconds
+            #expect(!dropped.isHeld && dropped.isBusy(at: home - 0.1) && !dropped.isBusy(at: home + 0.1), "\(what)")
+            #expect(dropped.isEvening && dropped.ambienceStart == 900, "\(what)")
+        }
+    }
+
+    @Test("Held as the clock goes back, he stays under the finger until it moves, and can be let go")
+    func clockGoesBackHeld() throws {
+        let held = try #require(underWay.last).stage
+        for now in [-2600.0, 700, 980] {
+            #expect(held.isHeld && held.scene(at: now).isHeld)
+            let pose = held.scene(at: now).pose
+            #expect(pose.x == 400 && abs(pose.y - pose.lift - 900) < 1e-9)
+            var dropped = held
+            dropped.drop(at: now, feetX: 400, feetY: 900)
+            #expect(!dropped.isHeld && dropped.isBusy(at: now + 0.1) && !dropped.isBusy(at: now + 30))
+            // And back once more, while he is carried on.
+            var carried = held
+            carried.hold(at: now, feetX: 500, feetY: 800, velocityX: 0)
+            carried.hold(at: now - 100, feetX: 600, feetY: 700, velocityX: 0)
+            #expect(carried.scene(at: now - 99.5).pose.x == 600)
+            #expect(carried.scene(at: now - 99.5).pose.feet != carried.scene(at: now - 99.42).pose.feet)
+            carried.drop(at: now - 99, feetX: 600, feetY: 700)
+            #expect(!carried.isHeld && !carried.isBusy(at: now - 60))
+        }
+    }
+
+    @Test("After the clock goes back a touch near him still catches his eye, whether or not anything else happened")
+    func clockGoesBackTouches() {
+        for busy in [false, true] {
+            var stage = PipStage()
+            stage.touched(at: 1000, x: 950, y: 1450)
+            if busy { stage.play(.hop, at: 1001) }
+            stage.touched(at: 50, x: 1480, y: 1320)
+            #expect(stage.scene(at: 50.6).pose.body.gaze.x > 0.6, "\(busy)")
+        }
+        // Nor does a tap from before it make him smile when the clock comes round to it again.
+        var smiling = PipStage()
+        smiling.tapped(at: 1000)
+        smiling.touched(at: 50, x: 1480, y: 1320)
+        #expect(smiling.stillFace(at: 1000.5) == .asDrawn)
+    }
+
+    @Test("A moment out of order is not the clock going back: only over two seconds before the newest change does he begin again")
+    func slightlyOutOfOrder() throws {
+        let napping = try #require(underWay.first).stage
+        // A frame a few milliseconds before the nap began is the idling before it, as it was, and he is not begun again.
+        #expect(napping.scene(at: 998.995).pose.body.gaze == PipIdle.pose(at: 998.995, evening: true, attention: PipAttention(ambienceStart: 900)).body.gaze)
+        #expect(!napping.isBusy(at: 998.995) && napping.isBusy(at: 999))
+        // A tap that comes a few milliseconds before the act it follows takes its place, eased out of what went before.
+        for early in [0.004, 0.5, PipStage.memory - 0.01] {
+            var tapped = napping
+            tapped.tapped(at: 999 - early)
+            #expect(tapped.act(at: 999) == (early < PipAct.hop.seconds ? .hop : nil), "\(early)")
+            #expect(tapped.segments[0] == napping.segments[0], "\(early): what he remembers is kept")
+        }
+        var back = napping
+        back.tapped(at: 999 - PipStage.memory - 0.01)
+        #expect(back.segments.count == 2 && back.segments[0].entered == -.infinity)
+        // Let go a few milliseconds before the finger's last move, he is still let go.
+        var held = napping
+        held.hold(at: 1000, feetX: 400, feetY: 900, velocityX: 0)
+        held.drop(at: 999.995, feetX: 400, feetY: 900)
+        #expect(!held.isHeld && held.isBusy(at: 1000.1))
+        // An act asked for ahead is not a change that has happened: a pick-up before it is no step back.
+        var ahead = napping
+        ahead.play(.dance, at: 1020)
+        let remembered = ahead.segments[0]
+        ahead.hold(at: 1019, feetX: 400, feetY: 900, velocityX: 0)
+        #expect(ahead.isHeld && ahead.segments[0] == remembered)
     }
 
     @Test("However long home is open, the stage remembers only the last few changes")
