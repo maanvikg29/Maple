@@ -3,29 +3,61 @@ import Foundation
 /// Pip picked up at home, and let go (the owner, 29 Nov 2026: "pick up pip and drag him anywhere even on the tree … he
 /// returns to his main spot … rushes there with his cute legs"). Pure: the same moment is always the same frame.
 public enum PipCarry {
+    /// Picked up: surprised, then oops after 1.2 s of dangling (spec §2.7). Happy comes when he is set down
+    /// (`Return`).
+    static let heldFaces = PipFaceTrack([(time: 0, face: .surprised), (time: 1.2, face: .oops)])
+
     /// Held: his feet are at `feet…` (the caller keeps them under the finger), kicking, and his paws hang; his shadow
     /// stays on what is below him.
     /// `size` is his size when picked up (smaller in the leaf basket): he grows back to his own over a moment.
+    /// He has let go of the ladle, as his way home begins (`Return`).
     public static func held(feetX: Double, feetY: Double, facesLeft: Bool, time: Double, size: Double = 1) -> PipScene {
         let feet = HomeGround.clamp(x: feetX, y: feetY)
         let ground = groundBelow(feet)
         var pose = PipHomePose(x: feet.x, y: max(feet.y, ground))
         pose.lift = pose.y - feet.y
         pose.facesLeft = facesLeft
-        let t = time.isFinite ? time : 0
-        // Upright: he never tips or swings (the owner, 29 Nov 2026: "remove pip doing rotation"). Not frozen either: he
-        // wriggles in time with his kicks, his tail swishes and his ear flicks.
+        // A frame drawn a moment before he was picked up shows him as he was picked up. The upper end is only there so
+        // that no time, however large, overflows the count of his eyes' darts.
+        let t = time.isFinite ? min(1e9, max(0, time)) : 0
+        let degree = PipCurve.degree
+        // Upright: he never tips, swings or leans (the owner, 29 Nov 2026: "remove pip doing rotation"). Not frozen
+        // either: he wriggles in time with his kicks, his tail swishes, his ears flutter, his arms paddle a little and
+        // his eyes dart about.
         let wriggle = sin(2 * .pi * t / (2 * PipFeet.kickPeriod))
         pose.stretchY = 1.04 + 0.022 * wriggle
         pose.stretchX = 0.98 - 0.012 * wriggle
-        pose.body.tail = 0.04 * sin(2 * .pi * t / 0.8)
-        let flick = (t / 1.3 - (t / 1.3).rounded(.down)) / 0.15
-        pose.body.farEar = flick < 1 ? 0.12 * sin(.pi * flick) : 0
+        pose.body.tail = 5 * degree * sin(2 * .pi * t / 0.8)
+        // The flutter grows from nothing as he is picked up, or his far ear would start part way out.
+        let flutter = PipCurve.ease(PipCurve.part(t, 0, 0.15)) * (0.6 + 0.4 * sin(2 * .pi * t / 1.3)) * 5 * degree
+        pose.body.nearEar = flutter * sin(2 * .pi * 7 * t)
+        pose.body.farEar = -flutter * sin(2 * .pi * 7 * t + 1)
+        pose.body.nearArm = 10 * degree * sin(2 * .pi * t / 0.45)
+        pose.body.farArm = -10 * degree * sin(2 * .pi * t / 0.45)
+        pose.body.gaze = dart(at: t)
+        pose.body.face = heldFaces.mix(at: t)
         pose.feet = PipFeet.kicking(at: t)
         pose.shadow = 0.6 * max(0.3, 1 - pose.lift / 1500)
         let from = size.isFinite && size > 0 ? size : 1
-        pose.size = 1 + (from - 1) * exp(-max(0, t) / 0.2)
-        return PipScene(pose: pose, isHeld: true)
+        pose.size = 1 + (from - 1) * exp(-t / 0.2)
+        return PipScene(pose: pose, isHeld: true, letGo: 1)
+    }
+
+    /// Where his eyes are while he dangles: ahead at first, then a new spot every 0.6 to 1.2 s, each move 0.08 s.
+    private static func dart(at t: Double) -> PipGaze {
+        func spot(_ k: Int) -> PipGaze {
+            k < 0 ? .ahead : PipGaze(x: 1.6 * PipCurve.unit(k, 61) - 0.8, y: 1.6 * PipCurve.unit(k, 62) - 0.8).clamped()
+        }
+        func start(_ k: Int) -> Double {
+            Double(k) * 0.9 + 0.3 * PipCurve.unit(k, 63)
+        }
+        var k = Int((t / 0.9).rounded(.down))
+        if start(k) > t { k -= 1 }
+        let begin = start(k)
+        let u = PipCurve.ease(PipCurve.part(t, begin, begin + 0.08))
+        let from = spot(k - 1)
+        let to = spot(k)
+        return PipGaze(x: PipCurve.mix(from.x, to.x, u), y: PipCurve.mix(from.y, to.y, u))
     }
 
     /// Where a held or falling Pip's shadow lies, and where he comes down.

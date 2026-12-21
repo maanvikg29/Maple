@@ -221,8 +221,8 @@ public struct PipScene: Sendable, Equatable {
     /// How far his far paw is out to grip something an act puts in it (a caught leaf, a rake), 0 to 1.
     public var grip: Double
     /// How far he has let go of the ladle's handle, 0 to 1: to use both paws at his spot (juggling, dancing, the stretch
-    /// before his nap), around a hop or a trip away from it, and all the way home once let go, until he has turned round
-    /// to it.
+    /// before his nap), around a hop or a trip away from it, and while he is held and all the way home once let go, until
+    /// he has turned round to it.
     public var letGo: Double
 
     public init(

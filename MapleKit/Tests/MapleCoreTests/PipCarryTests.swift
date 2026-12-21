@@ -180,12 +180,12 @@ struct PipCarryTests {
         #expect(up.basket == .bench)
     }
 
-    @Test("Held, he never tips or swings about: he stays upright (the owner, 29 Nov 2026: \"remove pip doing rotation\")")
+    @Test("Held, he never tips, swings or leans: upright, his chest and head straight (the owner, 29 Nov 2026: \"remove pip doing rotation\")")
     func heldUpright() {
         let frames = stride(from: 0.0, through: 3, by: 1.0 / 30).map {
             PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0)
         }
-        #expect(frames.allSatisfy { $0.pose.turn == 0 })
+        #expect(frames.allSatisfy { $0.pose.turn == 0 && $0.pose.body.chest == 0 && $0.pose.body.head == 0 })
     }
 
     @Test("Held still under a finger he doesn't freeze: he wriggles and his tail swishes, as well as kicking")
@@ -198,6 +198,65 @@ struct PipCarryTests {
         let tails = frames.map(\.body.tail)
         #expect(tails.max()! - tails.min()! > 0.06)
         #expect(frames.contains { $0.body.farEar > 0.05 })
+    }
+
+    @Test("Dangling, his eyes dart to a new spot every 0.6 to 1.2 s, his ears flutter and his arms paddle")
+    func heldLively() {
+        let step = 1.0 / 240
+        let frames = stride(from: 0.0, through: 6, by: step).map {
+            PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0).pose.body
+        }
+        // Each dart begins where his eyes have been still.
+        var starts: [Double] = []
+        for index in 2 ..< frames.count {
+            let moved = hypot(frames[index].gaze.x - frames[index - 1].gaze.x, frames[index].gaze.y - frames[index - 1].gaze.y)
+            let before = hypot(frames[index - 1].gaze.x - frames[index - 2].gaze.x, frames[index - 1].gaze.y - frames[index - 2].gaze.y)
+            if moved > 1e-6, before < 1e-9 { starts.append(Double(index - 1) * step) }
+        }
+        #expect(starts.count >= 5)
+        for (a, b) in zip(starts, starts.dropFirst()) {
+            #expect(b - a >= 0.6 - 0.01 && b - a <= 1.2 + 0.01)
+        }
+        let ears = frames.map(\.nearEar)
+        #expect(ears.max()! > 2 * degree && ears.min()! < -2 * degree)
+        let arms = frames.map(\.nearArm)
+        #expect(arms.max()! > 8 * degree && arms.min()! < -8 * degree)
+        #expect(frames.allSatisfy { $0.isWithinLimits })
+    }
+
+    @Test("Picked up he's surprised, and oops after 1.2 s of dangling")
+    func heldFaces() {
+        #expect(PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: 0.5).pose.body.face.main == .surprised)
+        #expect(PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: 1.5).pose.body.face.main == .oops)
+        #expect(PipCarry.heldFaces.keys.map(\.face) == [.surprised, .oops])
+    }
+
+    @Test("He starts to dangle from rest: nothing on him is bent as he is picked up, and his ears' flutter grows from nothing")
+    func heldStartsAtRest() {
+        let first = PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: 0).pose.body
+        let angles = [first.head, first.chest, first.nearEar, first.farEar, first.nearArm, first.farArm, first.tail]
+        #expect(angles.allSatisfy { abs($0) < 1e-9 })
+        #expect(first.gaze == .ahead)
+        let next = PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: 1.0 / 120).pose.body
+        #expect(abs(next.nearEar) < 0.2 * degree && abs(next.farEar) < 0.2 * degree)
+    }
+
+    @Test("Held, he has let go of the ladle, as his way home begins: dropped at his own spot, his paw isn't back on it")
+    func heldHasLetGo() {
+        let held = PipCarry.held(feetX: PipHome.standX, feetY: PipHome.standY, facesLeft: false, time: 0.5)
+        #expect(held.letGo == 1 && held.handOut == 0)
+        let dropped = PipCarry.Return(x: PipHome.standX, y: PipHome.standY, facesLeft: false).scene(at: 0)
+        #expect(dropped.letGo == held.letGo && dropped.handOut == 0)
+    }
+
+    @Test("Any time at all makes a frame of him held, even one a moment before he was picked up")
+    func heldAtAnyTime() {
+        for time in [-0.01, -1e300, 1e300, .greatestFiniteMagnitude, .infinity, .nan] {
+            let pose = PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: time, size: 0.5).pose
+            // An angle that isn't a number is not within its limit.
+            #expect(pose.body.isWithinLimits, "at \(time)")
+            #expect(pose.stretchX.isFinite && pose.stretchY.isFinite && pose.size >= 0.5 && pose.size <= 1, "at \(time)")
+        }
     }
 
     // MARK: Let go
