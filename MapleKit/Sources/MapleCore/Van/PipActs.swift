@@ -10,7 +10,7 @@ public enum PipAct: String, CaseIterable, Sendable {
     case juggle
     /// He runs out and jumps for a falling leaf.
     case leafJump
-    /// He flops over by the cat and sleeps.
+    /// He yawns, nods off standing up and sleeps where he stands.
     case nap
     /// He leaps into the leaf basket and pops up with a leaf on his head.
     case basket
@@ -43,7 +43,7 @@ public enum PipAct: String, CaseIterable, Sendable {
         }
     }
 
-    /// The nap can be cut short: from here on he is getting up.
+    /// The nap can be cut short: from here on he is waking up.
     public var wakesAt: Double? {
         self == .nap ? seconds - 1.3 : nil
     }
@@ -100,17 +100,15 @@ public enum PipAct: String, CaseIterable, Sendable {
         case .hop: Self.hopFaces
         case .juggle: Self.juggleFaces
         case .leafJump: Self.leafJumpFaces
+        case .nap: Self.napFaces
         case .basket: Self.basketFaces
         case .ladleTwirl: Self.ladleTwirlFaces
         case .dance: Self.danceFaces
         case .rake: Self.rakeFaces
         case .stroll: Self.strollFaces
         case .potter: Self.potterFaces
-        case .nap: Self.noFaces
         }
     }
-
-    private static let noFaces = PipFaceTrack([])
 }
 
 // MARK: - The films
@@ -617,40 +615,71 @@ extension PipAct {
 
     // MARK: Nap
 
+    /// A yawn, sleepy as he nods off, asleep, and a blink awake (spec §2.8). He wakes at 12.7 s.
+    private static let napFaces = PipFaceTrack([
+        (time: 0, face: .yawn), (time: 0.9, face: .sleepy), (time: 1.8, face: .content),
+        (time: 12.9, face: .asDrawn), (time: 13.15, face: .content), (time: 13.3, face: .asDrawn),
+    ])
+
     private static func napPose(_ t: Double) -> PipHomePose {
         let wakes = PipAct.nap.seconds - 1.3
+        let degree = PipCurve.degree
         var pose = PipHomePose.rest
-        // A yawn of a stretch, then over he goes.
-        if t < 0.7 { pose.stretchY = 1 + 0.06 * bump(part(t, 0, 0.7)) }
-        let down = t < wakes ? ease(part(t, 0.7, 1.5)) : 1 - ease(part(t, wakes + 0.15, wakes + 0.85))
-        pose.body.face = .still(t >= 0.5 && t < wakes + 0.2 ? .content : .asDrawn)
-        pose.turn = -1.36 * down
-        pose.x = stand.x - 28 * down
-        pose.y = stand.y + 40 * down
-        pose.shadow = 1 - 0.35 * down
-        if t > 1.5, t < wakes {
-            let settled = part(t, 1.5, 2.0) * (1 - part(t, wakes - 0.3, wakes))
-            pose.stretchY = 1 + 0.03 * settled * sin(2 * .pi * (t - 1.5) / 3.6)
+        switch t {
+        case ..<0.9:
+            // A yawn and a stretch (a big moment): his arms up, his chest and head back. His far arm sets off a little
+            // after the rest of him, once its paw is off the ladle (`napScene`).
+            let stretch = bump(part(t, 0, 0.9))
+            pose.stretchY = 1 + 0.06 * stretch
+            pose.stretchX = 1 - 0.036 * stretch
+            pose.body.nearArm = -22 * degree * stretch
+            pose.body.farArm = -22 * degree * bump(part(t, 0.08, 0.9))
+            pose.body.chest = -4 * degree * stretch
+            pose.body.head = -6 * degree * stretch
+        case ..<wakes:
+            // He nods off where he stands: his head sinks forward, his ears droop and he slumps a little. Asleep, each
+            // breath lifts him a little, and his head rises and falls with it.
+            let sinking = ease(part(t, 0.9, 1.8))
+            let breathing = part(t, 1.8, 2.3) * (1 - part(t, wakes - 0.3, wakes))
+            let breath = 0.5 - 0.5 * cos(2 * .pi * (t - 1.8) / 3.6)
+            pose.stretchY = 1 - 0.03 * sinking + 0.03 * breathing * breath
+            pose.stretchX = 1 - 0.6 * (pose.stretchY - 1)
+            pose.body.head = 8 * degree * sinking - 1.5 * degree * breathing * breath
+            pose.body.nearEar = -10 * degree * sinking
+            pose.body.farEar = 10 * degree * sinking
+        default:
+            // Waking: his head pops up with a little overshoot, his ears perk, and he does a little hop.
+            let up = ease(part(t, wakes, wakes + 0.25))
+            pose.body.head = 8 * degree * (1 - up) - 3 * degree * bump(part(t, wakes + 0.15, wakes + 0.55))
+            pose.body.nearEar = -10 * degree * (1 - ease(part(t, wakes, wakes + 0.2))) + 8 * degree * bump(part(t, wakes + 0.1, wakes + 0.6))
+            pose.body.farEar = -pose.body.nearEar
+            pose.stretchY = 1 - 0.03 * (1 - up)
+            pose.stretchX = 1 - 0.6 * (pose.stretchY - 1)
+            if t > wakes + 0.9 { pose.lift = 28 * arc(part(t, wakes + 0.9, wakes + 1.25)) }
         }
-        if t > wakes + 0.9 { pose.lift = 28 * arc(part(t, wakes + 0.9, wakes + 1.25)) }
         return pose
     }
 
     private static func napScene(_ t: Double, _ pose: PipHomePose) -> PipScene {
         let wakes = PipAct.nap.seconds - 1.3
         var props: [PipProp] = []
-        if t > 1.8, t < wakes {
+        if t > 2.0, t < wakes {
             for index in 0 ..< 3 {
-                let since = t - 1.8 - 0.5 * Double(index)
+                let since = t - 2.0 - 0.5 * Double(index)
                 guard since > 0 else { continue }
                 let u = frac(since / 1.5)
+                // Each rises from the top of his sunk head, where it was as that z came up.
+                let from = napPose(t - 1.5 * u).place(PipBendPoint(526, 172), limb: .none)
                 props.append(PipProp(
-                    .zed, x: 1070 - 26 * u - 8 * sin(4 * u), y: 1490 - 95 * u, turn: -0.15, size: 0.55 + 0.6 * u,
+                    .zed, x: from.x + 26 * u + 8 * sin(4 * u), y: from.y - 95 * u, turn: 0.15, size: 0.55 + 0.6 * u,
                     opacity: min(1, u / 0.15) * (1 - part(u, 0.7, 1)) * (1 - part(t, wakes - 0.2, wakes))
                 ))
             }
         }
-        return PipScene(pose: pose, props: props)
+        // He lets go of the ladle to stretch both arms, before his far arm goes up, and takes hold again as he nods off,
+        // once it is down: he sleeps holding it, as he stands.
+        let free = ease(part(t, 0, 0.12)) * (1 - ease(part(t, 1.1, 1.5)))
+        return PipScene(pose: pose, props: props, letGo: free)
     }
 
     // MARK: Basket

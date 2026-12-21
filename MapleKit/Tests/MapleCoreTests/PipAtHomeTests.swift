@@ -319,9 +319,8 @@ struct PipAtHomeTests {
         for t in stride(from: 0.0, through: act.seconds, by: 1.0 / 60) {
             let scene = act.scene(at: t)
             let pose = scene.pose
-            // In the air, in the leaf basket (smaller), or lying down for today's nap (Task 19 stands him up, and
-            // Task 23 removes this last exception with `turn`).
-            guard pose.lift < 0.5, pose.size == 1, !scene.inBasket, pose.turn == 0 else { continue }
+            // In the air, or in the leaf basket (smaller).
+            guard pose.lift < 0.5, pose.size == 1, !scene.inBasket else { continue }
             #expect(HomeGround.surface(x: pose.x, y: pose.y) != nil, "\(act) at \(t): (\(pose.x), \(pose.y))")
         }
     }
@@ -473,22 +472,77 @@ struct PipAtHomeTests {
         #expect(spread(after) < 45)
     }
 
-    @Test("The nap: he closes his eyes, tips over onto his side, sleeps with z's drifting up, and gets up again")
+    @Test("The nap: a yawn and a stretch, he nods off where he stands, sleeps with z's rising from his head, and wakes with a hop")
     func nap() {
         let act = PipAct.nap
         let frames = frames(of: act)
-        let asleep = frames.filter(\.scene.pose.body.face.main.eyesClosed)
-        #expect(Double(asleep.count) / Double(frames.count) > 0.7)
-        // On his side for all the middle of it.
-        let middle = frames.filter { $0.time > 2 && $0.time < act.wakesAt! }
-        #expect(middle.allSatisfy { abs($0.scene.pose.turn) > 1.2 && $0.scene.pose.body.face.main.eyesClosed })
+        // He stays at his spot, upright: no lying down by the cat any more.
+        #expect(frames.allSatisfy { $0.scene.pose.x == PipHome.standX && $0.scene.pose.y == PipHome.standY && $0.scene.pose.turn == 0 })
+        // The yawn: arms up, chest and head back, ^ ^ eyes and an o mouth.
+        let yawn = act.pose(at: 0.45)
+        #expect(yawn.body.nearArm < -15 * degree && yawn.body.chest < -3 * degree && yawn.body.head < -4 * degree)
+        #expect(yawn.body.face.main == .yawn)
+        // Nodding off: sleepy, his head sinking forward, his ears drooping.
+        let nodding = act.pose(at: 1.5)
+        #expect(nodding.body.face.main == .sleepy && nodding.body.head > 4 * degree && nodding.body.nearEar < -4 * degree)
+        // Asleep for all the middle of it, his head rising and falling with each breath.
+        let wakes = act.wakesAt!
+        let middle = frames.filter { $0.time > 2.5 && $0.time < wakes - 0.4 }
+        #expect(middle.allSatisfy { $0.scene.pose.body.face.main == .content })
+        let heads = middle.map(\.scene.pose.body.head)
+        #expect(heads.max()! <= 9 * degree && heads.max()! - heads.min()! > 1 * degree)
+        let breaths = middle.map(\.scene.pose.stretchY)
+        #expect(breaths.max()! - breaths.min()! > 0.02)
         #expect(middle.contains { !shown($0.scene, .zed).isEmpty })
-        // The z's are only while he sleeps.
+        // The z's rise from his head, and only while he sleeps.
+        for frame in frames {
+            for zed in shown(frame.scene, .zed) {
+                #expect(abs(zed.x - PipHome.standX) < 80 && zed.y < PipHome.standY - 220)
+            }
+        }
         #expect(frames.filter { !$0.scene.pose.body.face.main.eyesClosed }.allSatisfy { shown($0.scene, .zed).isEmpty })
+        // Waking: his head pops up past level, his ears perk, his eyes open and blink, and a little hop.
+        #expect(act.pose(at: wakes + 0.35).body.head < -1 * degree)
+        #expect(act.pose(at: wakes + 0.35).body.nearEar > 2 * degree)
+        #expect(act.pose(at: wakes + 0.38).body.face.main == .asDrawn)
+        #expect(act.pose(at: wakes + 0.52).body.face.main == .content)
+        #expect(act.pose(at: wakes + 0.8).body.face.main == .asDrawn)
+        #expect(frames.filter { $0.time > wakes + 0.9 }.map(\.scene.pose.lift).max()! > 20)
         // It is the long one, and waking is the end of it.
         #expect(act.seconds >= 12)
-        #expect(act.wakesAt! > act.seconds - 2 && act.wakesAt! < act.seconds)
+        #expect(wakes > act.seconds - 2 && wakes < act.seconds)
         #expect(PipAct.allCases.filter { $0 != .nap }.allSatisfy { $0.wakesAt == nil && $0.seconds < 10 })
+    }
+
+    @Test("He lets go of the ladle to stretch, and has hold of it again before he is asleep")
+    func napLetsGo() {
+        let frames = frames(of: .nap, every: 1.0 / 120)
+        // The ladle stays on its knob: whenever his far arm is more than 4° from rest his paw is off it.
+        let raised = frames.filter { abs($0.scene.pose.body.farArm) > 4 * degree }
+        #expect(raised.contains { $0.scene.pose.body.farArm < -15 * degree })
+        for frame in raised {
+            #expect(frame.scene.handOut < 0.05, "at \(frame.time): his arm is \(frame.scene.pose.body.farArm / degree)° up, his paw \(frame.scene.handOut) out")
+        }
+        // Once each way: off it as the yawn starts, back on it as he nods off, and holding it all the while he sleeps.
+        let nodding = frames.filter { $0.time < 1.8 }.map(\.scene.handOut)
+        let off = nodding.firstIndex(of: nodding.min()!)!
+        #expect(zip(nodding[...off], nodding[...off].dropFirst()).allSatisfy { $1 <= $0 })
+        #expect(zip(nodding[off...], nodding[off...].dropFirst()).allSatisfy { $1 >= $0 })
+        #expect(frames.filter { $0.time >= 1.8 && $0.time <= PipAct.nap.wakesAt! + 0.9 }.allSatisfy { $0.scene.handOut == 1 })
+    }
+
+    @Test("Each z rises from the top of his sleeping head, wherever that is")
+    func napZedsFromHisHead() {
+        var risen = 0
+        for frame in frames(of: .nap, every: 1.0 / 120) {
+            let top = frame.scene.pose.place(PipBendPoint(526, 172), limb: .none)
+            // Just come up: a z grows as it rises, from 0.55 of its size.
+            for zed in shown(frame.scene, .zed) where zed.size < 0.58 {
+                risen += 1
+                #expect(hypot(zed.x - top.x, zed.y - top.y) < 12, "at \(frame.time): (\(zed.x), \(zed.y)), his head's top (\(top.x), \(top.y))")
+            }
+        }
+        #expect(risen > 50)
     }
 
     @Test("The basket: he leaps into the leaf basket, pops up smaller with a leaf on his head, and leaps home")
@@ -521,6 +575,7 @@ struct PipAtHomeTests {
         (PipAct.ladleTwirl, [PipFace.cheeky, .asDrawn]),
         (PipAct.dance, [PipFace.happy, .asDrawn]),
         (PipAct.rake, [PipFace.asDrawn, .focused, .content, .asDrawn]),
+        (PipAct.nap, [PipFace.yawn, .sleepy, .content, .asDrawn, .content, .asDrawn]),
     ])
     func facesInOrder(act: PipAct, faces: [PipFace]) {
         #expect(act.faces.keys.map(\.face) == faces)
