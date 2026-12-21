@@ -63,6 +63,7 @@ struct PipAtHomeTests {
         // The ear is still most of the time, and flicks now and then.
         #expect(flicks.filter { abs($0) < 1e-12 }.count > flicks.count / 2)
         #expect(flicks.contains { abs($0) > 0.06 })
+        #expect(flicks.allSatisfy { abs($0) <= 0.13 })
         #expect(breaths.min()! < 0.997 && breaths.max()! > 1.003)
         #expect(breaths.allSatisfy { abs($0 - 1) <= 0.02 })
         // The same moment is always the same frame.
@@ -89,10 +90,11 @@ struct PipAtHomeTests {
             #expect(moved < 0.2, "at \(frames[index].time)")
         }
         #expect(starts.count >= 12)
-        // Across a face that closes his eyes the next look waits until they are open: the only longer gaps.
+        // Across a face that closes his eyes the next look waits until they are open: the only longer gaps, and not much
+        // longer.
         for (a, b) in zip(starts, starts.dropFirst()) {
             let across = shut.lowerBound > a && shut.upperBound < b
-            #expect(b - a >= 2 - 0.01 && (across || b - a <= 4.5 + 0.01), "\(a) to \(b)")
+            #expect(b - a >= 2 - 0.01 && b - a <= (across ? 7.2 : 4.5) + 0.01, "\(a) to \(b)")
         }
         // His head (less his breath) never moves in the first 0.14 s after his eyes do, follows some looks, within 6°.
         func tilt(_ t: Double) -> Double { PipIdle.body(at: t, evening: evening).head + 0.5 * degree * sin(2 * .pi * t / 3.4) }
@@ -134,6 +136,28 @@ struct PipAtHomeTests {
         // Most of the time he's as drawn.
         let drawn = stride(from: 0.0, through: 1200, by: 0.5).filter { PipIdle.face(at: $0, evening: false).main == .asDrawn }.count
         #expect(Double(drawn) / 2401 > 0.9)
+    }
+
+    @Test("His next passing face is known however soon it comes, so no blink lands on it or is cut short by it", arguments: [false, true])
+    func nextFaceKnown(evening: Bool) {
+        // One passing face starts in each stretch this long, some of them just after it begins.
+        let every = evening ? 18.5 : 30.0
+        var near = 0
+        for index in 2 ..< 3000 {
+            let begins = Double(index) * every
+            // From inside the stretch its own face is known.
+            let coming = PipIdle.faceChanges(around: begins + every / 2, evening: evening).filter { $0 > begins && $0 < begins + 0.45 }
+            for change in coming {
+                near += 1
+                let known = PipIdle.faceChanges(around: begins - 0.01, evening: evening)
+                #expect(known.contains { abs($0 - change) < 1e-6 }, "\(change) from \(begins - 0.01)")
+                for t in stride(from: change - 0.3, to: change, by: 1.0 / 120) {
+                    let face = PipIdle.blinkingPose(at: t, evening: evening).body.face.main
+                    #expect(!face.eyesClosed, "blinks at \(t), \(change - t) s before a face")
+                }
+            }
+        }
+        #expect(near > 20, "\(near) faces just after a stretch began")
     }
 
     @Test("A place in the picture is on him or not, wherever he has gone")
@@ -1066,9 +1090,9 @@ struct PipAtHomeTests {
         stage.play(.dance, at: 100)
         #expect(stage.isBusy(at: 100.5))
         #expect(stage.act(at: 100.5) == .dance)
-        // The act's own frame, with his tail and ear still alive on top.
+        // The act's own frame, once the hand-over is done.
         let playing = stage.scene(at: 101)
-        #expect(playing.pose.turn == PipAct.dance.scene(at: 1).pose.turn)
+        #expect(playing.pose.body.head == PipAct.dance.scene(at: 1).pose.body.head)
         #expect(playing.props == PipAct.dance.scene(at: 1).props)
         #expect(!stage.isBusy(at: 100 + PipAct.dance.seconds))
         #expect(stage.act(at: 100 + PipAct.dance.seconds) == nil)
@@ -1208,18 +1232,34 @@ struct PipAtHomeTests {
         }
         #expect(starts >= 7)
         #expect(longest <= PipBlink.length + 0.02)
+        #expect(Double(frames.filter(\.shut).count) < 0.08 * Double(frames.count))
         // He blinks in the middle of an act too, but never wakes from a nap by blinking.
         var napping = PipStage()
         napping.play(.nap, at: 0)
         #expect(stride(from: 3.0, through: 10, by: 0.05).allSatisfy { napping.scene(at: $0).pose.body.face.main.eyesClosed })
     }
 
-    @Test("Stilled, he stands exactly as the picture has him whatever is asked of him")
+    @Test("Under Reduce Motion he stands as the picture has him; only his face answers: happy after a tap, sleepy in the evening")
     func still() {
         var stage = PipStage()
         stage.play(.dance, at: 5)
         #expect(stage.scene(at: 6, still: true) == .rest)
         #expect(PipStage().scene(at: 6, still: true) == .rest)
+        stage.tapped(at: 10)
+        var happy = PipScene.rest
+        happy.pose.body.face = .still(.happy)
+        #expect(stage.scene(at: 10.5, still: true) == happy)
+        #expect(stage.scene(at: 11.6, still: true) == .rest)
+        stage.setEvening(true, at: 20)
+        var sleepy = PipScene.rest
+        sleepy.pose.body.face = .still(.sleepy)
+        #expect(stage.scene(at: 21, still: true) == sleepy)
+        // Held, he hangs under the finger and is otherwise still too.
+        stage.hold(at: 30, feetX: 900, feetY: 800, velocityX: 0)
+        let held = stage.scene(at: 31, still: true)
+        var body = PipBody.rest
+        body.face = .still(.sleepy)
+        #expect(held.isHeld && held.pose.body == body)
     }
 
     @Test("Pip's idle swish keeps going after 2032, when the clock passes a billion seconds since 2001")

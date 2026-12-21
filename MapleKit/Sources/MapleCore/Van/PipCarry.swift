@@ -234,7 +234,21 @@ public enum PipCarry {
                 t -= leg.seconds
             }
             pose.body.face = faces.mix(at: max(0, time))
+            let open = eyesOpen(at: max(0, time))
+            pose.body.gaze = PipGaze(x: pose.body.gaze.x * open, y: pose.body.gaze.y * open)
             return pose
+        }
+
+        /// 0 while a face on the way has his eyes shut, when he looks nowhere: they come home just before they shut and
+        /// look out again once they open, as on his walks (spec §9: he never looks round with his eyes shut).
+        private func eyesOpen(at time: Double) -> Double {
+            var open = 1.0
+            for (index, key) in faces.keys.enumerated() where key.face.eyesClosed {
+                let opens = index + 1 < faces.keys.count ? faces.keys[index + 1].time : .infinity
+                open *= 1 - PipCurve.ease(PipCurve.part(time, key.time - 0.1, key.time))
+                    * (1 - PipCurve.ease(PipCurve.part(time, opens + 0.05, opens + 0.15)))
+            }
+            return open
         }
 
         /// His faces on the way (spec §2.4, §2.7): surprised hanging on in the maple, then oops; focused climbing

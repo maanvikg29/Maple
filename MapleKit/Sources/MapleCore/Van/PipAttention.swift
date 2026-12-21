@@ -33,7 +33,7 @@ public struct PipAttention: Sendable, Equatable {
     /// How long he follows a leaf.
     static let leafSeconds = 2.0
 
-    /// Touches on the picture near him, oldest first (the stage keeps the last two).
+    /// Touches on the picture near him, oldest first (the stage keeps those that can still show).
     public var touches: [Touch]
     /// When home's moving picture started, on the same clock as the times asked about: its falling leaves
     /// (`VanAmbience.leaves`) are worked out from it. nil: there are no leaves to follow.

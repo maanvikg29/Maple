@@ -651,6 +651,22 @@ struct PipCarryTests {
         }
     }
 
+    @Test("On no way home does he look anywhere with his eyes shut: set down softly, and over his last hop")
+    func eyesOpenToLook() {
+        for (point, facesLeft) in waysHome {
+            let plan = PipCarry.Return(x: point.x, y: point.y, facesLeft: facesLeft)
+            for t in stride(from: 0.0, through: plan.seconds, by: 1.0 / 60) {
+                // The face he wears once its change shows, so not the blink a change of open eyes happens inside.
+                guard let face = plan.faces.keys.last(where: { $0.time <= t - PipFaceTrack.dissolve / 2 })?.face else { continue }
+                if face.eyesClosed, plan.rawPose(at: t).body.face.main.eyesClosed {
+                    // As designed, before follow-through, as in the acts' own test.
+                    let gaze = plan.rawPose(at: t).body.gaze
+                    #expect(hypot(gaze.x, gaze.y) < 0.3, "\(point)\(facesLeft ? " facing left" : "") at \(t)")
+                }
+            }
+        }
+    }
+
     @Test("Nothing on him jumps or steps between frames on any way home, through every kind of leg and from one to the next")
     func noSnaps() {
         for (point, facesLeft) in waysHome {

@@ -105,7 +105,7 @@ struct VanFilmStage: View {
 
     private func livened(_ scene: PipScene?) -> PipScene {
         guard var scene else { return .rest }
-        PipIdle.liven(&scene.pose, at: time)
+        scene.pose.body.face = PipBlink.applied(to: scene.pose.body.face, at: time)
         return scene
     }
 
