@@ -63,6 +63,9 @@ struct VanFilmStage: View {
                 picture(film.frame(at: time, k: Self.k(proxy.size), joining: join), size: proxy.size)
             }
             .ignoresSafeArea()
+            // Every frame comes from the film's own clock. An animation from outside, such as the session's words fading
+            // in as he turns round in the fork, would otherwise ease his turn too, and he'd pass through edge-on.
+            .transaction { $0.animation = nil }
             // The counter where home has it, under the status bar.
             if let leaves {
                 GeometryReader { proxy in

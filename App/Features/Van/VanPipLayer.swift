@@ -109,6 +109,9 @@ struct VanPipLayer: View {
             props(inFront: true)
         }
         .frame(width: size.width, height: size.height)
+        // Every frame comes from his own clock: an animation from outside (home's picture springing back after a pinch)
+        // must not ease his turns, or he'd pass through edge-on.
+        .transaction { $0.animation = nil }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

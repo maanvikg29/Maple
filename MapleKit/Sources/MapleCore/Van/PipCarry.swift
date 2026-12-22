@@ -157,6 +157,7 @@ public enum PipCarry {
             }
             homeAt = legs.reduce(0) { $0 + $1.seconds }
             legs.append(PipLeg(.settle, seconds: 0.25, facesLeft: false))
+            legs = PipLeg.withoutBriefTurns(legs, facingLeft: facesLeft)
             self.legs = legs
             seconds = legs.reduce(0) { $0 + $1.seconds }
             let faces = Self.faces(along: legs)
@@ -375,7 +376,7 @@ struct PipLeg: Sendable, Equatable {
 
     let kind: Kind
     let seconds: Double
-    let facesLeft: Bool
+    private(set) var facesLeft: Bool
     /// For a climb, the whole way it is part of, so he can look round its corners before he reaches them.
     var way: [HomePoint] = []
 
@@ -404,6 +405,28 @@ struct PipLeg: Sendable, Equatable {
             if kind == .climb { leg.way = points }
             legs.append(leg)
             travelled += length
+        }
+        return legs
+    }
+
+    /// `legs`, from facing the way he was, without the turns that would be over in less than `briefest`: the whole of
+    /// him is mirrored as he turns, so there and straight back again is a flicker. For a few steps that short he goes
+    /// on facing as he did.
+    static func withoutBriefTurns(_ legs: [PipLeg], facingLeft: Bool, briefest: Double = 0.2) -> [PipLeg] {
+        var legs = legs
+        var facing = facingLeft
+        var index = 0
+        while index < legs.count {
+            let turned = legs[index...].prefix { $0.facesLeft != facing }
+            if turned.isEmpty {
+                index += 1
+            } else if turned.reduce(0, { $0 + $1.seconds }) < briefest {
+                for brief in turned.indices { legs[brief].facesLeft = facing }
+                index = turned.endIndex
+            } else {
+                facing.toggle()
+                index = turned.endIndex
+            }
         }
         return legs
     }

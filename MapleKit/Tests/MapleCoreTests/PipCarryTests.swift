@@ -637,6 +637,28 @@ struct PipCarryTests {
         return points.flatMap { [($0, false), ($0, true)] }
     }
 
+    @Test("On no way home does he turn round only to turn straight back: he faces each way for a fifth of a second or more")
+    func turnsLast() {
+        for x in stride(from: 40.0, through: 1820, by: 45) {
+            for y in stride(from: 560.0, through: 2140, by: 60) {
+                for heldFacingLeft in [false, true] {
+                    let plan = PipCarry.Return(x: x, y: y, facesLeft: heldFacingLeft)
+                    var facing = heldFacingLeft
+                    var turned = -Double.infinity
+                    var shortest = Double.infinity
+                    for time in stride(from: 0.0, through: plan.seconds + 0.02, by: 1.0 / 60) {
+                        guard plan.rawPose(at: time).facesLeft != facing else { continue }
+                        facing.toggle()
+                        shortest = min(shortest, time - turned)
+                        turned = time
+                    }
+                    #expect(shortest > 0.18, "let go at (\(x), \(y)), facing left \(heldFacingLeft): \(shortest) s")
+                    #expect(!facing, "he ends facing the ladle")
+                }
+            }
+        }
+    }
+
     @Test("On no way home does he reach for the hanging ladle while he faces away from it, and he has hold of it at the end")
     func neverReachesBehindHim() {
         for (point, facesLeft) in waysHome {
