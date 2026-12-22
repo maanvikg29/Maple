@@ -85,8 +85,8 @@ public struct VanFilmFrame: Sendable, Equatable {
     public var tumble: Double?
     /// Pip himself tumbling out of the maple, as `PipFall` has him, eased from the session's Pip; nil once he is down.
     public var fall: PipPose?
-    /// The basket out of his paw, as `PipFall` has it at `tumble`.
-    public var pailOnGround: Bool
+    /// The basket out of his paw: as `PipFall` has it, and then righting itself into his paw as he picks it up.
+    public var pail: PailPose?
     /// The leaf counter, from the leaves before the session (0) to the total (1).
     public var counter: Double
     /// The session screen's words.
@@ -102,9 +102,14 @@ public struct VanFilmJoin: Sendable, Equatable {
     /// Where the session's catches are (`PipBasket`'s clock) as an end film begins; nil when its Pip was still, as drawn
     /// (the screen dimmed).
     public var maple: Double?
+    /// Home's clock (reference-date seconds, `PipStage`) as the film begins, for him to come from his idling there and go
+    /// back to it; nil for the picture's own pose.
+    public var home: Double?
 
-    public init(maple: Double? = 0) {
-        self.maple = maple
+    public init(maple: Double? = 0, home: Double? = nil) {
+        // A session ended while its start film still plays has no catches yet: from their beginning.
+        self.maple = maple.map { max(0, $0) }
+        self.home = home
     }
 }
 
@@ -115,7 +120,8 @@ public struct VanFilmJoin: Sendable, Equatable {
 /// He moves as he does at home (spec `2026-11-30-pip-alive-design.md` §2.6):
 /// - his faces change with what he does;
 /// - his ears, arms, tail, eyes and squash spring behind his moves (`PipFollow`), and he blinks;
-/// - he leans from the waist only while he runs with the basket and as he tips its leaves into the big one.
+/// - he leans from the waist while he runs with the basket, and bends and reaches whenever it changes hands: at the
+///   bench, over the big basket as he tips its leaves in, and to pick it up off the grass.
 public enum VanFilm: Sendable, Equatable {
     /// From the bench to the fork: he takes his basket, runs off left, and climbs the maple.
     case start
@@ -133,11 +139,15 @@ public enum VanFilm: Sendable, Equatable {
         }
     }
 
+    /// Where home's moving picture (`VanAmbience`) is as a film begins, in seconds: from here none of its falling leaves
+    /// drifts over Pip's face or his basket while he is at home in any of them.
+    public static let homeMovesFrom = 3.7
+
     /// The film's frame at `time`, taking Pip from what showed before it (`join`).
     public func frame(at time: Double, k: Double, joining join: VanFilmJoin = VanFilmJoin()) -> VanFilmFrame {
         let t = time.isNaN ? 0 : min(seconds, max(0, time))
         switch self {
-        case .start: return Self.start(t, k: k)
+        case .start: return Self.start(t, k: k, join)
         case .end: return Self.end(t, k: k, join)
         case .endEarly: return Self.early(t, k: k, join)
         }
@@ -145,8 +155,9 @@ public enum VanFilm: Sendable, Equatable {
 
     // MARK: The start
 
-    /// The trunk in the maple scene: its foot among the roots, two places he stops on the way up, the fork.
-    static let trunk = [HomePoint(560, 1598), HomePoint(480, 1288), HomePoint(470, 978), HomePoint(440, 668)]
+    /// The trunk in the maple scene: its foot among the roots, two places he stops on the way up (the middle of the
+    /// bark, which is x 247 to 472 there), and the fork.
+    static let trunk = [HomePoint(380, 1598), HomePoint(360, 1288), HomePoint(360, 978), HomePoint(440, 668)]
     /// Where he comes into the maple scene and goes out of it, on its grass.
     static let sceneEdge = HomePoint(1330, 1598)
     static let sceneExit = HomePoint(1260, 1598)
@@ -154,12 +165,34 @@ public enum VanFilm: Sendable, Equatable {
     static let homeEdge = HomePoint(-90, 1760)
 
     private static let stand = HomePoint(PipHome.standX, PipHome.standY)
-    private static let bench = HomePoint(PipHome.benchX, PipHome.benchY)
     private static let degree = PipCurve.degree
 
-    private static func start(_ t: Double, k: Double) -> VanFilmFrame {
+    /// How he reaches for the basket on the bench: bent from the waist, his far arm down to its handle.
+    private static let reachChest = 4 * degree
+    private static let reachArm = 20 * degree
+
+    /// Where he stands on the bench to take his basket or set it down, facing left, reaching: where his paw holds
+    /// it exactly where it waits (`PipHome.benchBasketX`, `benchBasketY`).
+    static let handOverSpot: HomePoint = {
+        let reach = reaching(at: HomePoint(0, 0), by: 1)
+        let foot = PipBasketHold.foot(reach)
+        return HomePoint(PipHome.benchBasketX - foot.x, PipHome.benchBasketY - foot.y)
+    }()
+
+    /// Standing at `spot` on the bench, turned to the basket at its left end, bent and reaching `by` of the way.
+    private static func reaching(at spot: HomePoint, by amount: Double) -> PipHomePose {
+        var pose = PipHomePose(x: spot.x, y: spot.y)
+        pose.facesLeft = true
+        pose.body.chest = reachChest * amount
+        pose.body.farArm = reachArm * amount
+        pose.body.head = 6 * degree * amount
+        pose.body.gaze = PipGaze(x: 0.5 * amount, y: 0.7 * amount)
+        return pose
+    }
+
+    private static func start(_ t: Double, k: Double, _ join: VanFilmJoin) -> VanFilmFrame {
         var frame = VanFilmFrame(
-            camera: .home, dissolve: 0, home: nil, basketOnBench: t < 1.2, pailOnGround: false, counter: 0, words: 0
+            camera: .home, dissolve: 0, home: nil, basketOnBench: t < 1.2, counter: 0, words: 0
         )
         // The camera: follows him a little, rises to the canopy, holds through the dissolve, eases back to the maple.
         if t < 2.2 {
@@ -174,14 +207,14 @@ public enum VanFilm: Sendable, Equatable {
         frame.dissolve = ease(part(t, 4.4, 5.1))
         frame.words = ease(part(t, 8.2, 9.0))
         if t < 4.4 {
-            frame.home = startAtHome(t)
+            frame.home = startAtHome(t, join)
         } else if t >= 5.1 {
             frame.tree = startInMaple(t)
             frame.treeHeap = t >= 8.2 ? PipBasket.heap(fraction: 0) : 0
         }
         if t >= 9.0 {
             frame.tree = .atFork
-            frame.tree?.catchClock = t
+            frame.tree?.catchClock = PipBasket.handOver
         }
         return frame
     }
@@ -200,12 +233,59 @@ public enum VanFilm: Sendable, Equatable {
     /// has him.
     private static let startMapleFaces = PipFaceTrack([(5.1, .focused), (8.2, .content), (8.75, .asDrawn)])
 
-    private static func startAtHome(_ t: Double) -> PipScene {
+    private static func startAtHome(_ t: Double, _ join: VanFilmJoin) -> PipScene {
+        var pose = PipFollow.pose(at: t, since: 0.5, startHomePose)
+        // He idles on as home had him until he hops.
+        easeHome(&pose, by: 1 - PipCurve.smoother(part(t, 0.5, 0.8)), at: t, join)
+        // His passing face, unless it would still be changing as he smiles.
+        let before = idleFaces(until: 0.4, join)
+        let faces = PipFaceTrack(before + startHomeFaces.keys.dropFirst().map { (time: $0.time, face: $0.face) })
+        pose.body.face = face(faces, at: t, clock: join.home ?? 0)
         // He lets go of the ladle before he hops, and his far paw comes out again to take the basket.
-        PipScene(
-            pose: followed(t, since: 0.5, faces: startHomeFaces, startHomePose), basket: startBasket(t),
-            grip: ease(part(t, 1.0, 1.2)), letGo: ease(part(t, 0.25, 0.5))
-        )
+        return PipScene(pose: pose, basket: startBasket(t), grip: ease(part(t, 1.0, 1.2)), letGo: ease(part(t, 0.25, 0.5)))
+    }
+
+    // MARK: The joins with home
+
+    /// Toward home's idling at this moment (`PipIdle`, as the stage shows him there), `by` of the way.
+    private static func easeHome(_ pose: inout PipHomePose, by amount: Double, at t: Double, _ join: VanFilmJoin) {
+        guard let home = join.home, amount > 0 else { return }
+        let idle = PipIdle.pose(at: home + t)
+        pose.body = pose.body.eased(toward: idle.body, by: amount)
+        pose.stretchX = pose.stretchX * (1 - amount) + idle.stretchX * amount
+        pose.stretchY = pose.stretchY * (1 - amount) + idle.stretchY * amount
+    }
+
+    /// His idle faces at home up to `end` in the film, going on from before it.
+    private static func idleFaces(until end: Double, _ join: VanFilmJoin) -> [(time: Double, face: PipFace)] {
+        guard let home = join.home else { return [(time: 0, face: .asDrawn)] }
+        // Each face once: one listed twice running would show at once, not dissolve in.
+        return PipIdle.faceKeys(from: home, until: home + end, evening: false)
+            .reduce(into: [(time: Double, face: PipFace)]()) { all, key in
+                if all.last?.face != key.face { all.append((time: key.time - home, face: key.face)) }
+            }
+            .filter { $0.time < end }
+    }
+
+    /// `faces`, whose last is as he turns to his spot at a film's end, with the one he idles with there in its place, and
+    /// the changes after it.
+    private static func intoIdling(_ faces: PipFaceTrack, end: Double, _ join: VanFilmJoin) -> PipFaceTrack {
+        guard let last = faces.keys.last?.time else { return faces }
+        // One that comes before the change to it is over is the one he changes to.
+        let settled = last + 0.15
+        let idle = idleFaces(until: end + 0.5, join)
+        let first = (time: last, face: idle.last { $0.time <= settled }?.face ?? .asDrawn)
+        return PipFaceTrack(faces.keys.dropLast().map { (time: $0.time, face: $0.face) } + [first] + idle.filter { $0.time > settled })
+    }
+
+    /// Back at his spot at `end`: over the last 0.3 s he comes back to his idling there, and at the end he is exactly as
+    /// home has him.
+    private static func home(_ scene: PipScene, at t: Double, end: Double, faces: PipFaceTrack, _ join: VanFilmJoin) -> PipScene {
+        guard t < end - 1e-9 else { return PipScene(pose: join.home.map { PipIdle.blinkingPose(at: $0 + end) } ?? .rest) }
+        var scene = scene
+        easeHome(&scene.pose, by: PipCurve.smoother(part(t, end - 0.3, end)), at: t, join)
+        scene.pose.body.face = face(intoIdling(faces, end: end, join), at: t, clock: join.home ?? 0)
+        return scene
     }
 
     /// His moves at home in the start film, as designed: onto the bench, bending to his basket and up with it, down to
@@ -213,21 +293,17 @@ public enum VanFilm: Sendable, Equatable {
     private static func startHomePose(_ t: Double) -> PipHomePose {
         if t < 0.5 { return .rest }
         if t < 1.0 {
-            return PipLeg(.hop(from: stand, to: bench, height: 50), seconds: 0.5, facesLeft: false).pose(at: t - 0.5)
+            return PipLeg(.hop(from: stand, to: handOverSpot, height: 50), seconds: 0.5, facesLeft: false).pose(at: t - 0.5)
         }
         if t < 1.6 {
-            // On the bench he turns to the basket at its left end, bends to it, takes it up, and gives a little bounce.
-            var pose = PipHomePose(x: bench.x, y: bench.y)
-            pose.facesLeft = true
-            squash(&pose, part(t, 1.0, 1.3), by: 0.12)
-            pose.lift = 10 * arc(part(t, 1.35, 1.6))
-            let bend = sin(.pi * part(t, 1.0, 1.35))
-            pose.body.head = 6 * degree * bend
-            pose.body.gaze = PipGaze(x: 0.5 * bend, y: 0.7 * bend)
+            // On the bench he turns to the basket at its left end, bends from the waist and reaches his far paw down
+            // to its handle; has it at 1.2 s; straightens up with it, and gives a little bounce.
+            var pose = reaching(at: handOverSpot, by: ease(part(t, 1.0, 1.15)) * (1 - ease(part(t, 1.25, 1.45))))
+            pose.lift = 10 * arc(part(t, 1.42, 1.6))
             return pose
         }
         if t < 2.2 {
-            return PipLeg(.hop(from: bench, to: HomeGround.doormat, height: 40), seconds: 0.6, facesLeft: true).pose(at: t - 1.6)
+            return PipLeg(.hop(from: handOverSpot, to: HomeGround.doormat, height: 40), seconds: 0.6, facesLeft: true).pose(at: t - 1.6)
         }
         return along(startRun, at: t - 2.2)
     }
@@ -235,22 +311,29 @@ public enum VanFilm: Sendable, Equatable {
     /// His basket at home in the start film: on the bench, then in his paw, swinging as he runs.
     private static func startBasket(_ t: Double) -> PipScene.Basket {
         if t < 1.2 { return .bench }
-        if t < 1.6 { return .carried(heap: 0, tip: 0.12 * sin(.pi * part(t, 1.2, 1.6))) }
+        if t < 1.25 { return .carried(heap: 0, tip: 0) }
+        if t < 1.6 { return .carried(heap: 0, tip: 0.12 * sin(.pi * part(t, 1.25, 1.6))) }
         if t < 2.2 { return .carried(heap: 0, tip: -0.1 * arc(part(t, 1.6, 2.2))) }
         return .carried(heap: 0, tip: swing(t))
     }
 
+    /// The session's catch clock `t` into the start film: it reaches `PipBasket.handOver` as the film ends.
+    private static func startClock(_ t: Double) -> Double {
+        PipBasket.handOver - (VanFilm.start.seconds - t)
+    }
+
     private static func startInMaple(_ t: Double) -> TreePipPose {
-        var pose = treeFollowed(t, since: 5.1, faces: startMapleFaces, startMapleTarget)
-        // Settled in the fork, he becomes the session's Pip by 8.85 s, catching leaves on the film's clock, which the
-        // session screen carries on (`VanTreeSessionView`).
+        var pose = treeFollowed(t, since: 5.1, faces: startMapleFaces, clock: startClock(0), startMapleTarget)
+        // Settled in the fork, he becomes the session's Pip by 8.85 s, between catches (`PipBasket.handOver`): the
+        // session screen carries on from there (`VanTreeSessionView`).
         let settling = ease(part(t, 8.6, 8.85))
         guard settling > 0 else { return pose }
-        let session = PipBasket.body(at: t)
+        let clock = startClock(t)
+        let session = PipBasket.body(at: clock)
         var body = pose.body.eased(toward: session, by: settling)
         body.face = settling < 1 ? pose.body.face : session.face
         pose.body = body
-        pose.squash += (PipBasket.breath(at: t) - pose.squash) * settling
+        pose.squash += (PipBasket.breath(at: clock) - pose.squash) * settling
         return pose
     }
 
@@ -300,7 +383,7 @@ public enum VanFilm: Sendable, Equatable {
 
     private static func end(_ t: Double, k: Double, _ join: VanFilmJoin) -> VanFilmFrame {
         var frame = VanFilmFrame(
-            camera: .tree(k: k), dissolve: 1, home: nil, basketOnBench: false, pailOnGround: false, counter: 0,
+            camera: .tree(k: k), dissolve: 1, home: nil, basketOnBench: false, counter: 0,
             words: 1 - ease(part(t, 0, 0.5))
         )
         frame.camera = homeward(t, k: k, leaves: 1.7, melts: 2.7)
@@ -313,7 +396,7 @@ public enum VanFilm: Sendable, Equatable {
                 frame.tree?.catchClock = join.maple
             }
         } else if t >= 3.4 {
-            frame.home = endAtHome(t)
+            frame.home = endAtHome(t, join)
             frame.basketOnBench = frame.home?.basket == .bench
         }
         frame.counter = counted(t)
@@ -333,7 +416,7 @@ public enum VanFilm: Sendable, Equatable {
     /// At home: focused as he runs in, happy with the blush as he tips the leaves in and all the way home, content as
     /// he hops up to his spot, then as drawn.
     private static let endHomeFaces = PipFaceTrack([
-        (3.9, .focused), (4.45, .happy), (endAtDoor + 0.75, .content), (endAtDoor + 1.0, .asDrawn),
+        (3.7, .focused), (4.45, .happy), (endAtDoor + 0.75, .content), (endAtDoor + 1.0, .asDrawn),
     ])
 
     private static func endInMaple(_ t: Double, _ join: VanFilmJoin) -> TreePipPose {
@@ -384,7 +467,7 @@ public enum VanFilm: Sendable, Equatable {
             }
         } else {
             // Off to the right, out of the frame.
-            return run(from: trunk[0], to: sceneExit, u: part(t, 1.7, 2.7), strides: 6, seconds: 1.0, faster: true)
+            return run(from: trunk[0], to: sceneExit, u: part(t, 1.7, 2.7), strides: 5, seconds: 1.0, faster: true)
         }
         // Proud of his full basket: his head up, his eyes up at the canopy, his ears perked. Then climbing down: his
         // arms reaching in turn, his head and eyes down the trunk, done as he reaches its foot.
@@ -399,16 +482,14 @@ public enum VanFilm: Sendable, Equatable {
         return pose
     }
 
-    /// Beside the big leaf basket, left of it.
-    private static let tipSpot = HomeGround.leapTo
-    /// Where his paw holds the basket's handle, and the middle of its mouth from there, at home (from his feet, facing
-    /// right): `PipSquare.grip` and the heap's middle, at home's size.
-    private static let grip = (x: 73.0, y: -125.0)
+    /// Beside the big leaf basket, left of it and close enough that his tipped basket's mouth is over its opening.
+    private static let tipSpot = HomePoint(236, 1846)
+    /// The middle of the basket's mouth from where his paw holds its handle, in home px, facing right.
     private static let mouth = (x: 24.0, y: 32.5)
     /// Running in from the left edge to beside the big basket.
     private static let endComingIn: [PipLeg] = {
         var facing = false
-        return way(along: [homeEdge, tipSpot], seconds: 0.5, stride: 110, gait: .run, facing: &facing)
+        return way(along: [homeEdge] + HomeGround.frontPath.prefix(2) + [tipSpot], seconds: 0.7, stride: 150, gait: .run, facing: &facing)
     }()
     /// How far he tips it, clockwise: its mouth turns to pour forward over the big basket.
     private static let tipAngle = 1.6
@@ -426,26 +507,28 @@ public enum VanFilm: Sendable, Equatable {
     /// When he is back at the doormat in the end film; he is home at his spot 1.3 s later, the film's end.
     private static let endAtDoor = 6.0 + endRun.reduce(0) { $0 + $1.seconds }
 
-    private static func endAtHome(_ t: Double) -> PipScene {
-        guard t < endAtDoor + 1.3 - 1e-9 else { return .rest }
-        let pose = followed(t, since: 3.4, until: endAtDoor + 1.3, faces: endHomeFaces, endHomePose)
+    private static func endAtHome(_ t: Double, _ join: VanFilmJoin) -> PipScene {
+        let end = endAtDoor + 1.3
+        let pose = PipFollow.pose(at: t, since: 3.4, until: end, endHomePose)
         let full = PipBasket.heapSlots
+        var basket = homeBasket(t, atDoor: endAtDoor)
+        var props: [PipProp] = []
         if t < 4.4 {
-            return onTheWayHome(t, pose: pose, basket: .carried(heap: full, tip: t < 3.9 ? 0 : swing(t)), atDoor: endAtDoor)
-        }
-        if t < 6.0 {
+            basket = .carried(heap: full, tip: t < 3.7 ? 0 : swing(t))
+        } else if t < 6.0 {
             let tip = tipAngle * ease(part(t, 4.5, tipStart)) * (1 - ease(part(t, 5.8, 6.0)))
             let started = (0 ..< full).filter { t >= tipStart + leafGap * Double($0) }.count
-            var scene = onTheWayHome(t, pose: pose, basket: .carried(heap: full - started, tip: tip), atDoor: endAtDoor)
-            scene.props = tipping(t, lift: pose.lift)
-            return scene
+            basket = .carried(heap: full - started, tip: tip)
+            props = tipping(t, pose: pose, tip: tip)
         }
-        return onTheWayHome(t, pose: pose, basket: homeBasket(t, atDoor: endAtDoor), atDoor: endAtDoor)
+        var scene = onTheWayHome(t, pose: pose, basket: basket, atDoor: endAtDoor)
+        scene.props = props
+        return home(scene, at: t, end: end, faces: endHomeFaces, join)
     }
 
     /// His moves at home in the end film, as designed: in from the left edge, the leaves tipped in, and the rush home.
     private static func endHomePose(_ t: Double) -> PipHomePose {
-        if t < 4.4 { return along(endComingIn, at: t - 3.9) }
+        if t < 4.4 { return along(endComingIn, at: t - 3.7) }
         if t < 6.0 {
             // Up on his toes, leaning in from the waist over the big basket and looking into it as the leaves tumble
             // in; and back down.
@@ -453,6 +536,8 @@ public enum VanFilm: Sendable, Equatable {
             pose.lift = 30 * ease(part(t, 4.4, 4.6)) * (1 - ease(part(t, 5.8, 6.0)))
             let leaning = ease(part(t, 4.45, 4.95)) * (1 - ease(part(t, 5.75, 6.0)))
             pose.body.chest = 4 * degree * leaning
+            // He lifts it over the big basket's rim.
+            pose.body.farArm = -18 * degree * leaning
             pose.body.head = 5 * degree * leaning
             pose.body.gaze = PipGaze(x: 0.6 * leaning, y: 0.6 * leaning)
             return pose
@@ -466,21 +551,16 @@ public enum VanFilm: Sendable, Equatable {
         let atDoor = begins + run.reduce(0) { $0 + $1.seconds }
         if t < atDoor { return along(run, at: t - begins) }
         if t < atDoor + 0.4 {
-            return PipLeg(.hop(from: HomeGround.doormat, to: bench, height: 55), seconds: 0.4, facesLeft: false).pose(at: t - atDoor)
+            return PipLeg(.hop(from: HomeGround.doormat, to: handOverSpot, height: 55), seconds: 0.4, facesLeft: false).pose(at: t - atDoor)
         }
         if t < atDoor + 0.75 {
-            // He turns to the bench's left end and bends to set the basket down.
-            var pose = PipHomePose(x: bench.x, y: bench.y)
-            pose.facesLeft = true
-            let u = part(t, atDoor + 0.4, atDoor + 0.75)
-            squash(&pose, u, by: 0.1)
-            let bend = sin(.pi * u)
-            pose.body.head = 5 * degree * bend
-            pose.body.gaze = PipGaze(x: 0.4 * bend, y: 0.7 * bend)
-            return pose
+            // He turns to the bench's left end, bends and reaches down, sets the basket where it lives at
+            // `atDoor + 0.6`, and straightens up.
+            let down = ease(part(t, atDoor + 0.4, atDoor + 0.55)) * (1 - ease(part(t, atDoor + 0.65, atDoor + 0.75)))
+            return reaching(at: handOverSpot, by: down)
         }
         if t < atDoor + 1.15 {
-            return PipLeg(.hop(from: bench, to: stand, height: 50), seconds: 0.4, facesLeft: true).pose(at: t - atDoor - 0.75)
+            return PipLeg(.hop(from: handOverSpot, to: stand, height: 50), seconds: 0.4, facesLeft: true).pose(at: t - atDoor - 0.75)
         }
         if t < atDoor + 1.3 {
             return PipLeg(.settle, seconds: 0.15, facesLeft: false).pose(at: t - atDoor - 1.15)
@@ -504,18 +584,20 @@ public enum VanFilm: Sendable, Equatable {
         return .bench
     }
 
-    /// The leaves going from his basket into the big one.
-    private static func tipping(_ t: Double, lift: Double) -> [PipProp] {
-        let c = cos(tipAngle)
-        let s = sin(tipAngle)
-        let from = HomePoint(
-            tipSpot.x + grip.x + mouth.x * c - mouth.y * s, tipSpot.y - lift + grip.y + mouth.x * s + mouth.y * c
-        )
+    /// The middle of the mouth of the basket in his paw, tipped by `tip`: where its leaves leave it.
+    static func tipMouth(_ pose: PipHomePose, tip: Double) -> (x: Double, y: Double) {
+        PipBasketHold.point(pose, tip: tip, x: mouth.x, y: mouth.y)
+    }
+
+    /// The leaves going from his basket into the big one: each leaves the middle of his basket's mouth, where his
+    /// paw has it at that moment.
+    private static func tipping(_ t: Double, pose: PipHomePose, tip: Double) -> [PipProp] {
+        let from = tipMouth(pose, tip: tip)
         return (0 ..< PipBasket.heapSlots).compactMap { index in
             let u = (t - tipStart - leafGap * Double(index)) / leafFall
             guard u >= 0, u < 1 else { return nil }
             let side = Double(index % 3 - 1) * 26
-            let x = from.x + (bigMouth.x + side - from.x) * u + 14 * sin(7 * u + Double(index))
+            let x = from.x + (bigMouth.x + side - from.x) * u + 14 * sin(7 * u + Double(index)) * u
             let y = from.y + (bigMouth.y - from.y) * u * u - 30 * sin(.pi * u)
             return PipProp(
                 .leaf(index % 3), x: x, y: y, turn: Double(index) + 3 * u, size: 0.45, opacity: 1 - ease(part(u, 0.75, 1))
@@ -552,15 +634,17 @@ public enum VanFilm: Sendable, Equatable {
     private static func early(_ t: Double, k: Double, _ join: VanFilmJoin) -> VanFilmFrame {
         var frame = VanFilmFrame(
             camera: homeward(t, k: k, leaves: 4.3, melts: 5.1), dissolve: 1 - ease(part(t, 5.1, 5.8)), home: nil, basketOnBench: false,
-            pailOnGround: false, counter: 0, words: 1 - ease(part(t, 0, 0.4))
+            counter: 0, words: 1 - ease(part(t, 0, 0.4))
         )
         if t < 5.8 {
             frame.tumble = min(t, PipFall.seconds)
-            frame.pailOnGround = t < 3.5
+            frame.pail = earlyPail(t)
         }
         if t < 2.5 {
+            let fall = falling(t, join)
             // His paw holds the basket until it flies.
-            frame.fall = falling(t, join)
+            if t < PipFall.letGo { frame.pail = PipMapleFigure.pailInPaw(x: fall.x, y: fall.y, body: fall.body, squash: fall.squash) }
+            frame.fall = fall
             frame.treeHandOut = PipFall.pawOut(at: t)
         } else if t < 5.1 {
             // It comes out again for the basket as he bends to it.
@@ -568,7 +652,7 @@ public enum VanFilm: Sendable, Equatable {
             frame.treeHeap = t >= 3.5 ? 0 : nil
             frame.treeHandOut = ease(part(t, 3.3, 3.5))
         } else if t >= 5.8 {
-            frame.home = earlyAtHome(t)
+            frame.home = earlyAtHome(t, join)
             frame.basketOnBench = frame.home?.basket == .bench
         }
         return frame
@@ -614,10 +698,34 @@ public enum VanFilm: Sendable, Equatable {
         return pose
     }
 
-    private static func earlyAtHome(_ t: Double) -> PipScene {
-        guard t < earlyHome - 1e-9 else { return .rest }
-        let pose = followed(t, since: earlyComesIn, until: earlyHome, faces: earlyHomeFaces) { homePose(earlyWalk, from: earlyComesIn, $0) }
-        return onTheWayHome(t, pose: pose, basket: homeBasket(t, atDoor: earlyAtDoor), atDoor: earlyAtDoor)
+    /// Where the pail is when it is in his paw at 3.5 s: he is bent over it and squashed, and it with him, as his figure
+    /// draws it from then on. A whole turn is upright, the short way round from how it lies.
+    static let earlyPailInPaw: PailPose = {
+        let his = earlyInMaple(3.5, VanFilmJoin())
+        let held = PipMapleFigure.pailInPaw(
+            x: his.x - trunk[3].x, y: his.y - trunk[3].y, body: his.body, squash: his.squash, pailSquash: his.squash
+        )
+        return PailPose(x: held.x, y: held.y, turn: 2 * .pi, squash: held.squash)
+    }()
+
+    /// The basket after an early end: lying where it fell; then, as he bends to it (3.3 to 3.5 s), righting itself
+    /// and coming up into his paw.
+    private static func earlyPail(_ t: Double) -> PailPose? {
+        guard t < 3.5 else { return nil }
+        let lying = PipFall.pail(at: t)
+        guard t > 3.3 else { return lying }
+        let u = ease(part(t, 3.3, 3.5))
+        let to = earlyPailInPaw
+        return PailPose(
+            x: PipCurve.mix(lying.x, to.x, u), y: PipCurve.mix(lying.y, to.y, u), turn: PipCurve.mix(lying.turn, to.turn, u),
+            squash: PipCurve.mix(lying.squash, to.squash, u)
+        )
+    }
+
+    private static func earlyAtHome(_ t: Double, _ join: VanFilmJoin) -> PipScene {
+        let pose = PipFollow.pose(at: t, since: earlyComesIn, until: earlyHome) { homePose(earlyWalk, from: earlyComesIn, $0) }
+        let scene = onTheWayHome(t, pose: pose, basket: homeBasket(t, atDoor: earlyAtDoor), atDoor: earlyAtDoor)
+        return home(scene, at: t, end: earlyHome, faces: earlyHomeFaces, join)
     }
 
     // MARK: Helpers
@@ -627,20 +735,12 @@ public enum VanFilm: Sendable, Equatable {
         PipBlink.applied(to: faces.mix(at: t), at: clock + t, avoiding: faces.changes.map { clock + $0 })
     }
 
-    /// A home pose with follow-through (`PipFollow`) from `since`, settled into `pose`'s own moves by `until`, and with
-    /// `faces` and his blinks.
-    private static func followed(
-        _ t: Double, since: Double, until: Double = .infinity, faces: PipFaceTrack, _ pose: (Double) -> PipHomePose
-    ) -> PipHomePose {
-        var out = PipFollow.pose(at: t, since: since, until: until, pose)
-        out.body.face = face(faces, at: t)
-        return out
-    }
-
     /// A maple-scene pose with follow-through (`PipFollow`) from `since`: `target` places him and moves his body as
     /// designed; his ears, arms, tail, eyes and squash spring behind it; his face is `faces`, with his blinks.
-    private static func treeFollowed(_ t: Double, since: Double, faces: PipFaceTrack, _ target: (Double) -> TreePipPose) -> TreePipPose {
-        treeFollowed(t, since: since, faces: faces, clock: 0, target(t)) { motion(of: target($0)) }
+    private static func treeFollowed(
+        _ t: Double, since: Double, faces: PipFaceTrack, clock: Double = 0, _ target: (Double) -> TreePipPose
+    ) -> TreePipPose {
+        treeFollowed(t, since: since, faces: faces, clock: clock, target(t)) { motion(of: target($0)) }
     }
 
     /// `pose` with follow-through, its springs worked out from `moves`; his blinks are on `clock` (`face(_:at:clock:)`).
@@ -714,11 +814,6 @@ public enum VanFilm: Sendable, Equatable {
     /// His basket swinging from his paw as he runs.
     private static func swing(_ t: Double) -> Double {
         0.15 * sin(2 * .pi * 2.4 * t)
-    }
-
-    private static func squash(_ pose: inout PipHomePose, _ u: Double, by amount: Double) {
-        pose.stretchY = 1 - amount * sin(.pi * u)
-        pose.stretchX = 1 + amount * 0.6 * sin(.pi * u)
     }
 
     private static func part(_ t: Double, _ from: Double, _ to: Double) -> Double {

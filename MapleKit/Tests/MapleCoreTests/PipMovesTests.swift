@@ -184,14 +184,14 @@ struct PipMovesTests {
         }
     }
 
-    @Test("His far paw is out holding the basket until he lets go of it, then comes in: it never hangs beside an empty-looking paw")
+    @Test("His far paw is out holding the basket, and stays out, empty and raised with his other arm, until he lands; then it comes in gently inside the squash")
     func pawHoldsThePail() {
-        for step in 0 ... 34 {
+        for step in 0 ... 105 {
             #expect(PipFall.pawOut(at: Double(step) / 100) == 1, "at \(Double(step) / 100)")
         }
-        #expect(PipFall.pawOut(at: 0.6) == 0 && PipFall.pawOut(at: PipFall.seconds) == 0)
+        #expect(PipFall.pawOut(at: 1.35) == 0 && PipFall.pawOut(at: PipFall.seconds) == 0)
         #expect(PipFall.pawOut(at: .nan) == 1)
-        let easing = stride(from: 0.34, through: 0.5, by: 1.0 / 120).map { PipFall.pawOut(at: $0) }
+        let easing = stride(from: 1.05, through: 1.36, by: 1.0 / 120).map { PipFall.pawOut(at: $0) }
         #expect(zip(easing, easing.dropFirst()).allSatisfy { $1 <= $0 && $0 - $1 < 0.15 })
     }
 

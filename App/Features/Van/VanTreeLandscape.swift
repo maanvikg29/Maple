@@ -84,14 +84,14 @@ struct VanTreePipCollecting: View, Animatable {
 }
 
 /// Pip's picture on the tree's canvas: his feet in the fork of the trunk (`PIP_FEET`, `PIP_SCALE` and `PIP_BOX` in
-/// `Scripts/art/concept/build_concept_art.py`).
+/// `Scripts/art/concept/build_concept_art.py`), by the numbers his moves are worked out with (`PipMapleFigure`).
 enum VanTreePip {
-    static let width = 610 * 0.61
-    static let height = 580 * 0.61
-    static let centreX = 440 + (305 - 310) * 0.61
-    static let centreY = 668 + (290 - 555) * 0.61
+    static let width = PipSquare.width * PipMapleFigure.scale
+    static let height = PipSquare.height * PipMapleFigure.scale
+    static let centreX = TreePipPose.atFork.x + (PipMapleFigure.middle.x - PipMapleFigure.feet.x) * PipMapleFigure.scale
+    static let centreY = TreePipPose.atFork.y + (PipMapleFigure.middle.y - PipMapleFigure.feet.y) * PipMapleFigure.scale
     /// The basket's middle in his square (`PAIL_MIDDLE`), which it turns about once it flies.
     static let pailMiddle = UnitPoint(x: 494.0 / 610, y: 476.0 / 580)
     /// His feet in his square, which he breathes up from.
-    static let feet = UnitPoint(x: 310.0 / 610, y: 555.0 / 580)
+    static let feet = PipSquare.place(PipMapleFigure.feet)
 }

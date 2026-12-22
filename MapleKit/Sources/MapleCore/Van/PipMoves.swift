@@ -48,12 +48,40 @@ public struct PipPose: Sendable, Equatable {
     public static let seated = PipPose(x: 0, y: 0)
 }
 
+/// How his figure is drawn in the maple: his close-up (`PipBendPoint`), smaller, squashed about his feet. The app's
+/// figure (`VanTreePip`) and the basket that hangs from his paw both read it here.
+public enum PipMapleFigure {
+    /// The maple scene's pixels to one of his close-up's (`PIP_SCALE` in the art script).
+    public static let scale = 0.61
+    /// Between his feet, where he stands, breathes and squashes from.
+    public static let feet = PipBendPoint(500, 690)
+    /// The middle of his square, which his figure is placed by, and the size of the square.
+    public static let middle = PipBendPoint(495, 425)
+    public static let square = (width: 610.0, height: 580.0)
+
+    /// Where the pail is while it hangs upright from his paw: `x` and `y` are his feet from the fork's, `body` and
+    /// `squash` how he is, and `pailSquash` how much of a squash the pail itself is drawn with.
+    static func pailInPaw(x: Double, y: Double, body: PipBody, squash: Double, pailSquash: Double = 1) -> PailPose {
+        let grip = PipBasketHold.grip
+        let paw = PipBend(body: body, limb: .farArm).forward(grip)
+        func wider(_ squash: Double) -> Double { 1 + (1 - squash) * 0.5 }
+        // From his paw to the pail's middle, and what both are when he hangs it in the fork as drawn.
+        let hang = PipBendPoint(middle.x + PipFall.pailX / scale - grip.x, middle.y + PipFall.pailY / scale - grip.y)
+        return PailPose(
+            x: x + scale * ((paw.x - feet.x) * wider(squash) - (grip.x - feet.x) + hang.x * (wider(pailSquash) - 1)),
+            y: y + scale * ((paw.y - feet.y) * squash - (grip.y - feet.y) + hang.y * (pailSquash - 1)), turn: 0, squash: pailSquash
+        )
+    }
+}
+
 /// The pail, once it is out of Pip's paw: its middle, moved from where it hung, and its turn about its middle.
 public struct PailPose: Sendable, Equatable {
     public let x: Double
     public let y: Double
     /// Clockwise, in radians: 0 is upright with its mouth up, π upside down, 3π/2 on its side with its mouth left.
     public let turn: Double
+    /// Its height beside its own, about its middle: below 1 as he squashes with it in his paw, wider by half as much.
+    public var squash = 1.0
 
     public static let hanging = PailPose(x: 0, y: 0, turn: 0)
 }
@@ -91,7 +119,7 @@ public enum PipFall {
     public static let grassRight = 640.0
 
     private static let slips = 0.25
-    private static let letGo = 0.34
+    static let letGo = 0.34
     private static let lands = 1.05
     private static let up = 1.35
     private static let settled = 2.4
@@ -208,11 +236,6 @@ public enum PipFall {
 
     // MARK: The pail
 
-    /// Where his paw grips the handle and where his feet are, in his close-up (`GRIP` in the art script, and
-    /// `VanTreePip.feet` in the app), and how large the close-up is drawn in the maple (`PIP_SCALE`).
-    private static let grip = PipBendPoint(636, 430)
-    private static let standing = PipBendPoint(500, 690)
-    private static let scale = 0.61
     /// The pail as he lets go of it, and how far it tips beyond its even turn as it is flung out of his paw, so that it
     /// is over in time to pour its leaves on the grass.
     private static let flung = carried(at: letGo)
@@ -244,20 +267,15 @@ public enum PipFall {
     /// figure draws it.
     private static func carried(at time: Double) -> PailPose {
         let pip = pose(at: time)
-        let paw = PipBend(body: pip.body, limb: .farArm).forward(grip)
-        let wider = 1 + (1 - pip.squash) * 0.5
-        return PailPose(
-            x: pip.x + scale * ((paw.x - standing.x) * wider - (grip.x - standing.x)),
-            y: pip.y + scale * ((paw.y - standing.y) * pip.squash - (grip.y - standing.y)),
-            turn: 0
-        )
+        return PipMapleFigure.pailInPaw(x: pip.x, y: pip.y, body: pip.body, squash: pip.squash)
     }
 
-    /// How far his far paw is out for the pail: holding it until he lets go, then in as it flies. (Drawn with his
-    /// paw at rest from the start, the pail hung in the air beside it for the first third of a second.)
+    /// How far his far paw is out: holding the pail until he lets go, then empty and up in the air with his other arm all
+    /// the way down, and in as he squashes on the grass. (Brought in as the pail flew, that arm hung at his side through
+    /// the drop, and only one was up.)
     public static func pawOut(at time: Double) -> Double {
         guard time.isFinite else { return 1 }
-        return 1 - PipCurve.ease(PipCurve.part(time, letGo, letGo + 0.15))
+        return 1 - PipCurve.ease(PipCurve.part(time, lands, up))
     }
 
     /// The middle of the pail's mouth, from his seat.

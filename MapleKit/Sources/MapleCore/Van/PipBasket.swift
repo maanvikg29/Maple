@@ -25,6 +25,10 @@ public enum PipBasket {
     static let source = (x: 600.0, y: 20.0)
     /// One leaf caught every this many seconds.
     public static let period = 6.0
+    /// The moment of the catch clock at which the start film hands Pip to the session: between catches, with no leaf
+    /// on its way, the basket still and his own face. (Handed over on the film's own clock, he looked down, smiled
+    /// and his basket dipped for a leaf the film had not drawn.) The session's first leaf sets off 1.5 s later.
+    public static let handOver = 4.5
     /// The part of each `period` the leaf takes to come down: it lands halfway through.
     private static let falling = 0.5
     /// Between his eyes, in his square.

@@ -102,6 +102,38 @@ public enum PipPaw: Sendable, Equatable {
     }
 }
 
+/// The small basket in his paw at home: where his far paw holds its handle, and where its foot hangs from there.
+public enum PipBasketHold {
+    /// In his close-up (`PipSquare.grip`), carried by his far arm.
+    public static let grip = PipBendPoint(636, 430)
+    /// From the grip to the middle of the basket's foot, in close-up px, facing right, hanging straight.
+    public static let hang = (x: 48.0, y: 260.0)
+
+    /// The top of the handle of the basket waiting on the bench (`PipHome.benchBasketX`), on home's picture. It stands as
+    /// he holds it facing left, its handle leaning toward him, since that is how he takes it and sets it down.
+    public static let waiting = (x: PipHome.benchBasketX + hang.x / 2, y: PipHome.benchBasketY - hang.y / 2)
+
+    /// Where the grip is on home's picture.
+    public static func hold(_ pose: PipHomePose) -> (x: Double, y: Double) {
+        pose.place(grip, limb: .farArm)
+    }
+
+    /// A point of the basket, given from its grip in home px facing right, for a basket turned by `tip` about the
+    /// grip (clockwise facing right, mirrored with him).
+    public static func point(_ pose: PipHomePose, tip: Double, x: Double, y: Double) -> (x: Double, y: Double) {
+        let at = hold(pose)
+        let side = pose.facesLeft ? -1.0 : 1.0
+        let (c, s) = (cos(tip), sin(tip))
+        // It stretches with him, as his figure is drawn.
+        return (at.x + side * pose.size * pose.stretchX * (x * c - y * s), at.y + pose.size * pose.stretchY * (x * s + y * c))
+    }
+
+    /// The middle of the basket's foot: what stands on the bench when he sets it down.
+    public static func foot(_ pose: PipHomePose, tip: Double = 0) -> (x: Double, y: Double) {
+        point(pose, tip: tip, x: hang.x / 2, y: hang.y / 2)
+    }
+}
+
 extension PipHomePose {
     /// A point of his drawing (his close-up's pixels, `pip-from-van.jpg`), where it is on home's picture now. It is
     /// bent with his body (`PipBend`, through `limb`'s layer), stretched from his feet, sized, flipped and placed with
@@ -204,6 +236,9 @@ public struct PipScene: Sendable, Equatable {
         case carried(heap: Int, tip: Double)
         /// Not at home: with him in the maple.
         case away
+
+        /// Tipped this far or further, the basket in his paw is in front of his body (he is pouring from it).
+        public static let tipsInFront = 0.3
     }
 
     public var pose: PipHomePose
@@ -241,6 +276,12 @@ public struct PipScene: Sendable, Equatable {
 
     /// As the picture has it.
     public static let rest = PipScene()
+
+    /// The basket in his paw is tipped far enough to be drawn in front of him.
+    public var basketInFront: Bool {
+        if case let .carried(_, tip) = basket { return abs(tip) >= Basket.tipsInFront }
+        return false
+    }
 
     /// How far his far paw is out (1), as the picture draws it gripping the ladle, rather than hanging at his side (0)
     /// (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon). Out with the ladle in his paw or

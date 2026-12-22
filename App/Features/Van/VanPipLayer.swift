@@ -117,7 +117,8 @@ struct VanPipLayer: View {
         case .bench, .away: nil
         }
         return VanHomePipFigure(
-            feet: pose.feet, basket: carried, body: pose.body, unit: length(Self.square.unit), handOut: scene.handOut
+            feet: pose.feet, basket: carried, basketInFront: scene.basketInFront, body: pose.body, unit: length(Self.square.unit),
+            handOut: scene.handOut
         )
         .scaleEffect(
             x: pose.size * pose.stretchX * facing, y: pose.size * pose.stretchY, anchor: unit(PipHome.standX, PipHome.standY)
@@ -167,14 +168,16 @@ struct VanPipLayer: View {
             .position(at(prop.x, prop.y))
     }
 
-    /// His basket waiting on the bench: empty, the middle of its bottom on `PipHome.benchBasket…`.
+    /// His basket waiting on the bench: empty, the middle of its bottom on `PipHome.benchBasket…`, turned as he holds it
+    /// facing left, for that is how he takes it and sets it down (`PipBasketHold.waiting`).
     private var benchBasket: some View {
         let unit = Self.square.unit
         let middle = (
-            x: PipHome.benchBasketX + (PipSquare.width / 2 - PipSquare.basketFoot.x) * unit,
+            x: PipHome.benchBasketX - (PipSquare.width / 2 - PipSquare.basketFoot.x) * unit,
             y: PipHome.benchBasketY + (PipSquare.height / 2 - PipSquare.basketFoot.y) * unit
         )
         return VanPipBasket(heap: 0, unit: length(unit))
+            .scaleEffect(x: -1)
             .position(at(middle.x, middle.y))
     }
 

@@ -64,7 +64,10 @@ struct VanTreeSessionView: View {
                     let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
                     if filming, let filmBegan, timeline.date.timeIntervalSince(filmBegan) < VanFilm.start.seconds {
                         let filmTime = max(0, timeline.date.timeIntervalSince(filmBegan))
-                        VanFilmStage(film: .start, time: filmTime, settledFraction: progress, calm: calm)
+                        VanFilmStage(
+                            film: .start, time: filmTime, settledFraction: progress,
+                            join: VanFilmJoin(home: filmBegan.timeIntervalSinceReferenceDate), calm: calm
+                        )
                     } else {
                     let cloudTime = reduceMotion ? 0 : time - cloudsHeld - (cloudsHeldSince.map { timeline.date.timeIntervalSince($0) } ?? 0)
                     ZStack {
@@ -117,7 +120,8 @@ struct VanTreeSessionView: View {
         .onChange(of: motion.pip ? catchesFrom : nil, initial: true) { _, from in onCatches(from) }
         .task(id: filmBegan) {
             guard let filmBegan, !filmOver else { return }
-            catchesFrom = filmBegan
+            // The film hands him over between catches, and they carry on from there.
+            catchesFrom = filmBegan.addingTimeInterval(VanFilm.start.seconds - PipBasket.handOver)
             // The words fade in as he settles in the fork; then the scene is the session's own.
             let settles = 8.2 - Date().timeIntervalSince(filmBegan)
             if settles > 0 { try? await Task.sleep(for: .seconds(settles)) }
@@ -149,6 +153,8 @@ struct VanTreeSessionView: View {
 
     private func endFilm() {
         filmOver = true
+        // Skipped, the film leaves him where its end would have.
+        catchesFrom = Date().addingTimeInterval(-PipBasket.handOver)
         withAnimation(.easeInOut(duration: 0.5)) { wordsIn = true }
     }
 

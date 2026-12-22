@@ -88,7 +88,7 @@ struct VanFilmStage: View {
             }
             if frame.dissolve < 1 {
                 VanHomeScene(
-                    size: size, ambience: time, pip: frame.home ?? .rest, away: frame.home == nil, basketOnBench: frame.basketOnBench
+                    size: size, ambience: VanFilm.homeMovesFrom + time, pip: frame.home ?? .rest, away: frame.home == nil, basketOnBench: frame.basketOnBench
                 )
                 .scaleEffect(camera.zoom)
                 .offset(x: (928 - camera.x) * homeScale * camera.zoom, y: (2018 - camera.y) * homeScale * camera.zoom)
@@ -125,16 +125,16 @@ struct VanFilmStage: View {
                         .opacity(puff.opacity)
                         .position(place(puff.x, puff.y))
                 }
-                if frame.pailOnGround {
-                    let pail = PipFall.pail(at: tumble)
+                if let pail = frame.pail {
                     // As the session drew it, holding what hasn't spilt yet.
                     let left = PipFall.heapLeft(at: tumble, from: PipBasket.heap(fraction: settledFraction))
                     VanPipBasket(heap: left, unit: VanTreePip.width / PipSquare.width * scale)
+                        .scaleEffect(x: 1 + (1 - pail.squash) * 0.5, y: pail.squash, anchor: VanTreePip.pailMiddle)
                         .rotationEffect(.radians(pail.turn), anchor: VanTreePip.pailMiddle)
                         .position(place(pail.x, pail.y))
                 }
                 if let pose = frame.fall {
-                    // His paw holds the basket until it flies (`PipFall.pawOut`), then is empty. He falls feet first and
+                    // His paw holds the basket until it flies, then is empty, up in the air (`PipFall.pawOut`). He falls feet first and
                     // never turns over (`PipFall`), and squashes about his feet, as the films' maple Pip does.
                     VanTreePipFigure(
                         feet: pose.feet, heap: nil, body: pose.body, unit: VanTreePip.width / PipSquare.width * scale,
@@ -203,7 +203,10 @@ struct VanFilmPlayer: View {
                 let time = heldAt ?? (finished ? film.seconds : timeline.date.timeIntervalSince(began))
                 VanFilmStage(
                     film: film, time: time, settledFraction: settledFraction ?? (film == .start ? 0 : 1),
-                    join: VanFilmJoin(maple: catchesFrom.map { began.timeIntervalSince($0) }), leaves: leaves
+                    join: VanFilmJoin(
+                        maple: catchesFrom.map { began.timeIntervalSince($0) }, home: heldAt == nil ? began.timeIntervalSinceReferenceDate : nil
+                    ),
+                    leaves: leaves
                 )
             }
             VanStatusShade()

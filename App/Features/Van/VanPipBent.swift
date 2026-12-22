@@ -125,9 +125,6 @@ private struct VanPipResized: Layout {
 
 /// What he holds in his reaching paw (his basket, the ladle) goes where the paw goes as he bends.
 enum VanPipPaw {
-    /// Where his paw grips the basket's handle, in his close-up (`GRIP` in `session_scene.py`).
-    static let grip = PipBendPoint(636, 430)
-
     /// How far `point`, in his reaching paw, has moved from where the picture has it, in close-up pixels.
     static func shift(of point: PipBendPoint, _ body: PipBody) -> CGSize {
         let moved = PipBend(body: body, limb: .farArm).forward(point)
