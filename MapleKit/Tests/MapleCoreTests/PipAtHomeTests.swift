@@ -1235,7 +1235,10 @@ struct PipAtHomeTests {
         var happy = PipScene.rest
         happy.pose.body.face = .still(.happy)
         #expect(stage.scene(at: 10.5, still: true) == happy)
-        #expect(stage.scene(at: 11.6, still: true) == .rest)
+        // His smile ends 1.5 s after the tap, and fades for a quarter of a second.
+        let fading = stage.scene(at: 11.6, still: true).pose.body.face
+        #expect(fading.from == .happy && fading.to == .asDrawn && abs(fading.amount - 0.4) < 1e-9)
+        #expect(stage.scene(at: 11.76, still: true) == .rest)
         stage.setEvening(true, at: 20)
         var sleepy = PipScene.rest
         sleepy.pose.body.face = .still(.sleepy)

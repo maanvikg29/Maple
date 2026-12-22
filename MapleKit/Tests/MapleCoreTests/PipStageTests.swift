@@ -675,7 +675,7 @@ struct PipStageTests {
         var smiling = PipStage()
         smiling.tapped(at: 1000)
         smiling.touched(at: 50, x: 1480, y: 1320)
-        #expect(smiling.stillFace(at: 1000.5) == .asDrawn)
+        #expect(smiling.scene(at: 1000.5, still: true) == .rest)
     }
 
     @Test("A moment out of order is not the clock going back: only over two seconds before the newest change does he begin again")
@@ -733,5 +733,146 @@ struct PipStageTests {
         stage.hold(at: 30, feetX: 900, feetY: 800, velocityX: 0)
         #expect(stage.scene(at: 30.2, still: true) == stage.scene(at: 31.07, still: true))
         #expect(stage.scene(at: 30.2, still: true).pose.feet == .still)
+    }
+
+    // MARK: Home's wiring: what it opens with, and which touches count
+
+    @Test("Home's evening is the clock's evening, its wind-down and the night, until morning")
+    func whichPhasesAreEvening() {
+        #expect(NowPhase.allCases.filter(\.isEvening) == [.evening, .windDown, .night])
+    }
+
+    @Test("Home opened in the evening has its evening life from the first frame, whatever he did when it was last up; an act under way goes on")
+    func opensInTheEvening() {
+        // The evening's passing face at 116.5 s is sleepy, and the day's is as drawn (`evening`).
+        var settled = PipStage()
+        settled.setEvening(true, at: -1e6)
+        settled.ambienceStart = 90
+        var before = PipStage()
+        before.tapped(at: 20)
+        for (what, stage) in [("first", PipStage()), ("again", before)] {
+            var opened = stage
+            opened.homeOpens(at: 116.5, evening: true, ambienceStart: 90)
+            #expect(opened.isEvening, "\(what)")
+            for t in [116.5, 116.52, 116.6, 116.7, 119.2, 122] {
+                #expect(opened.scene(at: t) == settled.scene(at: t), "\(what) at \(t)")
+                #expect(opened.scene(at: t, still: true).pose.body.face == .still(.sleepy), "\(what), still, at \(t)")
+            }
+            // And by day again the next morning.
+            opened.homeOpens(at: 200, evening: false, ambienceStart: 90)
+            #expect(opened.scene(at: 200, still: true) == .rest, "\(what)")
+        }
+        // Mid-act, or with one asked for a moment ahead, he carries on, and idles as in the evening after.
+        for asked in [100.0, 101.2] {
+            var dancing = PipStage()
+            dancing.ambienceStart = 90
+            dancing.play(.dance, at: asked)
+            var opened = dancing
+            opened.homeOpens(at: 101, evening: true, ambienceStart: 90)
+            #expect(opened.scene(at: 102) == dancing.scene(at: 102) && opened.act(at: 102) == .dance && opened.isEvening, "\(asked)")
+        }
+    }
+
+    @Test("A finger on him, or down while he is held, is no touch beside him: nothing catches his eye once he idles again")
+    func touchesThatDontCount() {
+        // On his head, his tail and his feet, standing at his spot.
+        for (x, y) in [(1200.0, 1460.0), (1060, 1600), (1185, 1655)] {
+            var stage = PipStage()
+            stage.touched(at: 50, x: x, y: y)
+            #expect(stage == PipStage(), "(\(x), \(y))")
+        }
+        // Where he is now counts: off on his stroll, his empty spot is a place like any other.
+        var strolling = PipStage()
+        strolling.play(.stroll, at: 50)
+        strolling.touched(at: 50 + PipAct.stroll.seconds / 2, x: 1200, y: 1460)
+        #expect(strolling.touches.count == 1)
+        var held = PipStage()
+        held.hold(at: 50, feetX: 900, feetY: 900, velocityX: 0)
+        held.touched(at: 50.5, x: 1480, y: 1320)
+        #expect(held.touches.isEmpty)
+    }
+
+    // MARK: Reduce Motion's face
+
+    /// His face under Reduce Motion never jumps, 240 times a second from `start` to `end`, through `events`. A quarter of a
+    /// second's fade moves 0.033 from one to the next (`PipMotionChecks.faceStep`).
+    private func checkStill(_ what: String, from start: Double, to end: Double, _ events: [Event]) {
+        let show = Show(events)
+        func face(_ t: Double) -> PipFaceMix { show.stage(at: t).scene(at: t, still: true).pose.body.face }
+        for t in stride(from: start, through: end, by: 1.0 / 240) {
+            #expect(PipMotionChecks.faceStep(face(t), face(t + 1.0 / 240)) <= 0.034, "\(what): his face jumps at \(t)")
+        }
+    }
+
+    @Test("With Reduce Motion his face fades over a quarter of a second: into his smile, out of it 1.5 s after the tap, and into the evening")
+    func stillFades() {
+        var stage = PipStage()
+        stage.tapped(at: 10, still: true)
+        func face(_ t: Double) -> PipFaceMix { stage.scene(at: t, still: true).pose.body.face }
+        #expect(face(10).main == .asDrawn && face(10.2).main == .happy && face(10.3) == .still(.happy))
+        #expect(abs(face(10.05).amount - 0.2) < 1e-9)
+        #expect(face(11.5).main == .happy && face(11.74).main == .asDrawn && face(11.76) == .still(.asDrawn))
+        checkStill("a tap", from: 9.9, to: 12, [(10, { $0.tapped(at: 10, still: true) })])
+        checkStill("the evening and back", from: 9.9, to: 12, [
+            (10, { $0.setEvening(true, at: 10) }), (11, { $0.setEvening(false, at: 11) }),
+        ])
+    }
+
+    @Test("With Reduce Motion, changes on top of each other never jump: tapped as he stops smiling, twice over, and as the evening comes or goes",
+          arguments: Array(stride(from: 0.02, through: 1.9, by: 0.11)))
+    func stillChangesOverlap(after: Double) {
+        let second = 10 + after
+        for evening in [false, true] {
+            let first: Event = (10, { $0.setEvening(evening, at: 1); $0.tapped(at: 10, still: true) })
+            checkStill("tapped again after \(after), evening \(evening)", from: 10.001, to: 14, [first, (second, { $0.tapped(at: second, still: true) })])
+            checkStill("the evening turned after \(after), was \(evening)", from: 10.001, to: 14, [
+                first, (second, { $0.setEvening(!evening, at: second) }), (second + 0.1, { $0.setEvening(evening, at: second + 0.1) }),
+            ])
+            checkStill("tapped as the evening turns, after \(after)", from: 10.001, to: 14, [
+                (10, { $0.setEvening(!evening, at: 10) }), (second, { $0.tapped(at: second, still: true) }),
+            ])
+            // He ends as the clock has him, and smiles for 1.5 s from the last tap.
+            let show = Show([first, (second, { $0.tapped(at: second, still: true) })])
+            #expect(show.stage(at: second + 1.45).scene(at: second + 1.45, still: true).pose.body.face == .still(.happy))
+            #expect(show.stage(at: 14).scene(at: 14, still: true).pose.body.face == .still(evening ? .sleepy : .asDrawn))
+        }
+    }
+
+    @Test("With Reduce Motion the picture needs drawing only while his face fades: the next fade is known ahead, and then there is none")
+    func nextFade() throws {
+        var stage = PipStage()
+        #expect(stage.nextStillFade(after: 5) == nil)
+        stage.tapped(at: 10, still: true)
+        #expect(stage.nextStillFade(after: 10) == 10 ..< 10.25)
+        #expect(stage.nextStillFade(after: 10.2) == 10 ..< 10.25)
+        #expect(stage.nextStillFade(after: 10.25) == 11.5 ..< 11.75)
+        #expect(stage.nextStillFade(after: 11.75) == nil)
+        // Outside the fades nothing changes, so a held picture is right.
+        for t in stride(from: 9.0, through: 13, by: 0.01) {
+            let face = stage.scene(at: t, still: true).pose.body.face
+            let fades = (10 ..< 10.25).contains(t) || (11.5 ..< 11.75).contains(t)
+            #expect(fades || face.amount == 1, "\(t)")
+        }
+        // Home opened, or the clock gone back an hour, leaves no fade behind.
+        stage.homeOpens(at: 10.1, evening: true, ambienceStart: nil)
+        #expect(stage.nextStillFade(after: 10.1) == nil)
+        var back = PipStage()
+        back.setEvening(true, at: 5000)
+        #expect(back.scene(at: 1400, still: true).pose.body.face == .still(.sleepy) && back.nextStillFade(after: 1400) == nil)
+        back.tapped(at: 1400, still: true)
+        #expect(back.scene(at: 1401, still: true).pose.body.face == .still(.happy))
+        #expect(back.scene(at: 1402, still: true).pose.body.face == .still(.sleepy))
+    }
+
+    @Test("A tap with Reduce Motion is only a smile: he isn't in the middle of a hop when it is switched off")
+    func stillTapDoesNotHop() {
+        var stage = PipStage()
+        stage.tapped(at: 10, still: true)
+        #expect(!stage.isBusy(at: 10.3) && stage.scene(at: 10.3) == PipStage().scene(at: 10.3))
+        // And one before it was switched on still ends its smile.
+        var hopping = PipStage()
+        hopping.tapped(at: 10)
+        #expect(hopping.isBusy(at: 10.3) && hopping.scene(at: 11, still: true).pose.body.face == .still(.happy))
+        #expect(hopping.nextStillFade(after: 11) == 11.5 ..< 11.75 && hopping.scene(at: 11.8, still: true) == .rest)
     }
 }

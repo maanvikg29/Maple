@@ -105,11 +105,14 @@ public struct VanFilmJoin: Sendable, Equatable {
     /// Home's clock (reference-date seconds, `PipStage`) as the film begins, for him to come from his idling there and go
     /// back to it; nil for the picture's own pose.
     public var home: Double?
+    /// It is evening at home (`NowPhase.isEvening`, as `PipStage` has it): his idling there is the evening's.
+    public var evening: Bool
 
-    public init(maple: Double? = 0, home: Double? = nil) {
+    public init(maple: Double? = 0, home: Double? = nil, evening: Bool = false) {
         // A session ended while its start film still plays has no catches yet: from their beginning.
         self.maple = maple.map { max(0, $0) }
         self.home = home
+        self.evening = evening
     }
 }
 
@@ -252,7 +255,7 @@ public enum VanFilm: Sendable, Equatable {
     /// Toward home's idling at this moment (`PipIdle`, as the stage shows him there), `by` of the way.
     private static func easeHome(_ pose: inout PipHomePose, by amount: Double, at t: Double, _ join: VanFilmJoin) {
         guard let home = join.home, amount > 0 else { return }
-        let idle = PipIdle.pose(at: home + t)
+        let idle = PipIdle.pose(at: home + t, evening: join.evening)
         pose.body = pose.body.eased(toward: idle.body, by: amount)
         pose.stretchX = pose.stretchX * (1 - amount) + idle.stretchX * amount
         pose.stretchY = pose.stretchY * (1 - amount) + idle.stretchY * amount
@@ -262,7 +265,7 @@ public enum VanFilm: Sendable, Equatable {
     private static func idleFaces(until end: Double, _ join: VanFilmJoin) -> [(time: Double, face: PipFace)] {
         guard let home = join.home else { return [(time: 0, face: .asDrawn)] }
         // Each face once: one listed twice running would show at once, not dissolve in.
-        return PipIdle.faceKeys(from: home, until: home + end, evening: false)
+        return PipIdle.faceKeys(from: home, until: home + end, evening: join.evening)
             .reduce(into: [(time: Double, face: PipFace)]()) { all, key in
                 if all.last?.face != key.face { all.append((time: key.time - home, face: key.face)) }
             }
@@ -283,7 +286,7 @@ public enum VanFilm: Sendable, Equatable {
     /// Back at his spot at `end`: over the last 0.2 s he comes back to his idling there, and at the end he is exactly as
     /// home has him.
     private static func home(_ scene: PipScene, at t: Double, end: Double, faces: PipFaceTrack, _ join: VanFilmJoin) -> PipScene {
-        guard t < end - 1e-9 else { return PipScene(pose: join.home.map { PipIdle.blinkingPose(at: $0 + end) } ?? .rest) }
+        guard t < end - 1e-9 else { return PipScene(pose: join.home.map { PipIdle.blinkingPose(at: $0 + end, evening: join.evening) } ?? .rest) }
         var scene = scene
         easeHome(&scene.pose, by: PipCurve.smoother(part(t, end - 0.2, end)), at: t, join)
         // His eyes stay open as his paw comes back from the basket he has just set down, and as it takes the ladle again.

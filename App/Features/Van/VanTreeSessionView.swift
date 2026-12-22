@@ -1,5 +1,6 @@
 import MapleCore
 import MapleDesign
+import MapleServices
 import SwiftUI
 
 /// A running session with the van: Pip up in the maple collecting leaves in his wicker basket, leaves coming down,
@@ -35,6 +36,8 @@ struct VanTreeSessionView: View {
     var onCatches: (Date?) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(CollectionStore.self) private var collection
+    @Environment(\.mapleClock) private var clock
     @State private var start = Date()
     /// When the clock of Pip's catches read 0 (`PipBasket`).
     @State private var catchesFrom = Date()
@@ -53,6 +56,8 @@ struct VanTreeSessionView: View {
     private var motion: VanSessionMotion { .of(calm: calm, dimmed: dimmed, reduceMotion: reduceMotion) }
 
     var body: some View {
+        // The start film takes him from home as home has him in the evening, or by day.
+        let isEvening = filming && collection.phase(at: clock.now()).isEvening
         ZStack {
             VanPalette.sky.ignoresSafeArea()
             GeometryReader { proxy in
@@ -66,7 +71,7 @@ struct VanTreeSessionView: View {
                         let filmTime = max(0, timeline.date.timeIntervalSince(filmBegan))
                         VanFilmStage(
                             film: .start, time: filmTime, settledFraction: progress,
-                            join: VanFilmJoin(home: filmBegan.timeIntervalSinceReferenceDate), calm: calm
+                            join: VanFilmJoin(home: filmBegan.timeIntervalSinceReferenceDate, evening: isEvening), calm: calm
                         )
                     } else {
                     let cloudTime = reduceMotion ? 0 : time - cloudsHeld - (cloudsHeldSince.map { timeline.date.timeIntervalSince($0) } ?? 0)

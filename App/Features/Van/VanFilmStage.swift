@@ -1,5 +1,6 @@
 import MapleCore
 import MapleDesign
+import MapleServices
 import SwiftUI
 
 /// Home's picture, its moving parts and Pip, drawn at its fit: home itself (`VanHomeView`) and Pip's films
@@ -197,17 +198,21 @@ struct VanFilmPlayer: View {
     /// DEBUG `-MapleDemoFilm <film>:<seconds>`: one frame, held.
     var heldAt: Double?
 
+    @Environment(CollectionStore.self) private var collection
+    @Environment(\.mapleClock) private var clock
     @State private var began = Date()
     @State private var finished = false
 
     var body: some View {
+        let isEvening = collection.phase(at: clock.now()).isEvening
         ZStack {
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: finished || heldAt != nil)) { timeline in
                 let time = heldAt ?? (finished ? film.seconds : timeline.date.timeIntervalSince(began))
                 VanFilmStage(
                     film: film, time: time, settledFraction: settledFraction ?? (film == .start ? 0 : 1),
                     join: VanFilmJoin(
-                        maple: catchesFrom.map { began.timeIntervalSince($0) }, home: heldAt == nil ? began.timeIntervalSinceReferenceDate : nil
+                        maple: catchesFrom.map { began.timeIntervalSince($0) }, home: heldAt == nil ? began.timeIntervalSinceReferenceDate : nil,
+                        evening: isEvening
                     ),
                     leaves: leaves
                 )

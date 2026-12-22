@@ -789,22 +789,22 @@ struct VanFilmTests {
 
     /// Moments of home's clock (reference-date seconds) for a film to begin or end at (`edge`, from its own start): any
     /// ones, mid-look and breathing, and ones where one of his passing faces is coming or going at that moment.
-    private static func homeClocks(edge: Double) -> [Double] {
+    private static func homeClocks(edge: Double, evening: Bool) -> [Double] {
         let base = 787_000_000.0
-        let changes = Set([0.0, 40, 80].flatMap { PipIdle.faceChanges(around: base + $0, evening: false) }).sorted().prefix(4)
+        let changes = Set([0.0, 40, 80].flatMap { PipIdle.faceChanges(around: base + $0, evening: evening) }).sorted().prefix(4)
         return (0 ..< 5).map { base + 7.31 * Double($0) - edge } + changes.flatMap { change in [-0.25, 0.02, 0.2].map { change - edge + $0 } }
     }
 
-    @Test("The start film takes him from home as he idles there, and the end films leave him as he will idle: nothing jumps, kinks or steps",
-          arguments: [VanFilm.start, .end, .endEarly])
-    func homeJoins(film: VanFilm) throws {
+    @Test("The start film takes him from home as he idles there, and the end films leave him as he will idle: nothing jumps, kinks or steps, by day and in the evening",
+          arguments: [VanFilm.start, .end, .endEarly], [false, true])
+    func homeJoins(film: VanFilm, evening: Bool) throws {
         let edge = film == .start ? 0 : film.seconds
-        for clock in Self.homeClocks(edge: edge) {
-            let join = VanFilmJoin(home: clock)
-            #expect(film.frame(at: edge, k: k, joining: join).home?.pose == PipIdle.blinkingPose(at: clock + edge), "\(film) from \(clock)")
+        for clock in Self.homeClocks(edge: edge, evening: evening) {
+            let join = VanFilmJoin(home: clock, evening: evening)
+            #expect(film.frame(at: edge, k: k, joining: join).home?.pose == PipIdle.blinkingPose(at: clock + edge, evening: evening), "\(film) from \(clock)")
             // A moment of home's own idling, and the film's first or last second.
             func shown(_ time: Double) -> PipScene {
-                if time < 0 || time > film.seconds { return PipScene(pose: PipIdle.blinkingPose(at: clock + time)) }
+                if time < 0 || time > film.seconds { return PipScene(pose: PipIdle.blinkingPose(at: clock + time, evening: evening)) }
                 return film.frame(at: time, k: k, joining: join).home ?? .rest
             }
             let (from, to) = film == .start ? (-3.0 / 120, 0.9) : (film.seconds - 0.5, film.seconds + 3.0 / 120)

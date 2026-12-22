@@ -9,8 +9,6 @@ import Foundation
 public struct PipStage: Sendable, Equatable {
     /// How long a hand-over from one stretch to the next takes.
     public static let handOver = 0.25
-    /// Under Reduce Motion, how long he looks happy after a tap.
-    public static let tapFace = 1.5
     /// A face change waits until this long after the one before it, so only one happens at a time.
     static let faceGap = 0.15
     /// Stretches over this long before the newest are let go: no hand-over or face change reaches back that far. So a frame
@@ -68,11 +66,28 @@ public struct PipStage: Sendable, Equatable {
     private var evening = false
     /// The touches near him that can still show, oldest first.
     private(set) var touches: [PipAttention.Touch] = []
-    private var lastTap: Double?
+    /// His face under Reduce Motion.
+    private var stillFace = PipStillFace()
     /// When home's moving picture started, on the stage's clock: its falling leaves can catch his eye. nil: no leaves.
     public var ambienceStart: Double?
 
     public init() {}
+
+    /// Home comes on screen, for the first time or again, with its moving picture started at `ambienceStart`: from its
+    /// first frame he idles as he does at that time of day, with nothing to ease from. An act under way, or one asked for a
+    /// moment ahead, goes on.
+    public mutating func homeOpens(at now: Double, evening on: Bool, ambienceStart: Double?) {
+        guard now.isFinite else { return }
+        self.ambienceStart = ambienceStart
+        keepUp(with: now)
+        stillFace = PipStillFace(evening: on)
+        if isBusy(at: now) || segments[segments.count - 1].entered > now {
+            setEvening(on, at: now)
+        } else {
+            evening = on
+            segments = [Segment(layer: .idle, start: -.infinity, entered: -.infinity, evening: on)]
+        }
+    }
 
     /// He is being held.
     public var isHeld: Bool {
@@ -142,11 +157,13 @@ public struct PipStage: Sendable, Equatable {
     }
 
     /// He was tapped: idle, he hops; napping, he wakes (the nap goes on from its waking, eased into like any change); in
-    /// the middle of anything else, he carries on. Under Reduce Motion he looks happy for a moment.
-    public mutating func tapped(at now: Double) {
+    /// the middle of anything else, he carries on. `still` (Reduce Motion): he smiles for a moment (`PipStillFace`), and
+    /// that is all.
+    public mutating func tapped(at now: Double, still: Bool = false) {
         guard now.isFinite else { return }
         keepUp(with: now)
-        lastTap = now
+        stillFace.tapped(at: now)
+        if still { return }
         let segment = current(at: now)
         switch segment.layer {
         case .held, .home:
@@ -160,11 +177,13 @@ public struct PipStage: Sendable, Equatable {
     }
 
     /// A touch on home's picture near him but not on him, in its pixels: while he idles, he looks at it
-    /// (`PipAttention`). One too far from his spot, or too soon after the last, is let go.
+    /// (`PipAttention`). One too far from his spot, or too soon after the last, is let go, and so is one on him, or while
+    /// he is held.
     public mutating func touched(at now: Double, x: Double, y: Double) {
         let touch = PipAttention.Touch(x: x, y: y, at: now)
-        guard PipAttention.reaches(touch, from: .rest) else { return }
+        guard PipAttention.reaches(touch, from: .rest), !isHeld else { return }
         keepUp(with: now)
+        guard !scene(at: now).pose.contains(x: x, y: y) else { return }
         if let last = touches.last, now - last.at < Self.touchSpacing { return }
         touches.append(touch)
         // One is forgotten once the one after it has all of him.
@@ -177,6 +196,7 @@ public struct PipStage: Sendable, Equatable {
         guard now.isFinite, on != evening else { return }
         keepUp(with: now)
         evening = on
+        stillFace.setEvening(on, at: now)
         for index in segments.indices where segments[index].entered > now { segments[index].evening = on }
         guard let newest = segments.lastIndex(where: { $0.entered <= now }) else { return }
         if case .idle = current(at: now).layer {
@@ -187,14 +207,13 @@ public struct PipStage: Sendable, Equatable {
         }
     }
 
-    /// His face under Reduce Motion (spec §2.9): happy for 1.5 s after a tap, sleepy in the evening, otherwise as drawn.
-    /// The app fades between them, since nothing else moves then.
-    public func stillFace(at now: Double) -> PipFace {
-        if let lastTap, now >= lastTap, now - lastTap < Self.tapFace { return .happy }
-        return evening ? .sleepy : .asDrawn
+    /// Under Reduce Motion, when his face next fades from one to another, or is fading at `now`; nil when it stays as it
+    /// is. Nothing else moves then, so home's picture need only be drawn while one is under way.
+    public func nextStillFade(after now: Double) -> Range<Double>? {
+        stillFace.nextFade(after: now)
     }
 
-    /// The frame to draw. `still` (Reduce Motion) is the picture as it is, with only his face answering.
+    /// The frame to draw. `still` (Reduce Motion) is the picture as it is, with only his face answering (`PipStillFace`).
     public func scene(at now: Double, still: Bool = false) -> PipScene {
         if still {
             var scene = PipScene.rest
@@ -203,7 +222,7 @@ public struct PipStage: Sendable, Equatable {
                 scene = PipCarry.held(feetX: x, feetY: y, facesLeft: facesLeft, time: 0)
                 scene.pose.body = .rest
             }
-            scene.pose.body.face = .still(stillFace(at: now))
+            scene.pose.body.face = stillFace.mix(at: now)
             return scene
         }
         guard now.isFinite else { return PipScene(pose: PipIdle.pose(at: now)) }
@@ -305,7 +324,7 @@ public struct PipStage: Sendable, Equatable {
         guard now.isFinite else { return }
         if wentBack(to: now) { segments = begunAgain(at: now) }
         if let last = touches.last, now < last.at - Self.memory { touches = [] }
-        if let tap = lastTap, now < tap - Self.memory { lastTap = nil }
+        stillFace.keepUp(with: now)
     }
 
     // MARK: Hand-overs
