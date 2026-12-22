@@ -161,6 +161,26 @@ struct PipStageTests {
         checkFaces(shown)
     }
 
+    @Test("Picked up with a rake or a leaf in his paw, he has a frame at every last moment of the hand-over")
+    func lastMomentOfAHandOver() {
+        for act in PipAct.allCases {
+            for into in stride(from: 0.2, to: act.seconds, by: 0.1) {
+                var stage = PipStage()
+                stage.play(act, at: 10)
+                let picked = 10 + into
+                stage.hold(at: picked, feetX: 900, feetY: 800, velocityX: 0)
+                let end = picked + PipStage.handOver
+                let after = stage.scene(at: end + 1e-6)
+                // What he held has gone by the very end of it, where the easing already rounds to 1.
+                for before in [end.nextDown, end - 1e-7, end - 2.4e-7, end - 1e-6] {
+                    let scene = stage.scene(at: before)
+                    #expect(PipMotionChecks.isFinite(scene.pose), "\(act) \(into) s in, at \(before)")
+                    #expect(scene.props.filter { $0.opacity > 0.01 }.count == after.props.count, "\(act) \(into) s in, at \(before)")
+                }
+            }
+        }
+    }
+
     @Test("Odd times give a finite body, and changes at odd times are let go")
     func oddTimes() {
         var stage = PipStage()

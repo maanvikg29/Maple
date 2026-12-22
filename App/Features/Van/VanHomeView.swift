@@ -116,9 +116,7 @@ struct VanHomeView: View {
                     ) { timeline in
                         VanHomeScene(
                             size: proxy.size, ambience: reduceMotion ? nil : heldAmbience ?? timeline.date.timeIntervalSince(appeared),
-                            pip: heldPip ?? pip.scene(
-                                at: reduceMotion ? Self.moment() : timeline.date.timeIntervalSinceReferenceDate, still: reduceMotion
-                            ),
+                            pip: heldPip ?? shownPip(at: timeline.date),
                             inMaple: inMaple
                         )
                     }
@@ -196,15 +194,27 @@ struct VanHomeView: View {
             guard !Task.isCancelled else { return }
             isStillFading = false
         }
+        .onChange(of: inMaple == nil) { pip.ambienceStart = leavesStart }
         .onChange(of: isEvening) { _, isEvening in pip.setEvening(isEvening, at: Self.moment()) }
         .onAppear {
             // Before the first frame, so home opened in the evening never shows the day's Pip. The picture's leaves
             // count from `appeared`, however long home is covered or away.
-            pip.homeOpens(at: Self.moment(), evening: isEvening, ambienceStart: appeared.timeIntervalSinceReferenceDate)
+            pip.homeOpens(at: Self.moment(), evening: isEvening, ambienceStart: leavesStart)
             #if DEBUG
             showDemoPip()
             #endif
         }
+    }
+
+    /// When the picture's falling leaves started, for him to watch them; nil while he is up in the maple, since he
+    /// looks at them from his spot by the ladle.
+    private var leavesStart: Double? { inMaple == nil ? appeared.timeIntervalSinceReferenceDate : nil }
+
+    /// The frame of him to draw. In Low Power Mode the picture holds one frame, so he stands as he is drawn: any other
+    /// moment could be held with his eyes shut, or half way through something.
+    private func shownPip(at date: Date) -> PipScene {
+        if reduceMotion { return pip.scene(at: Self.moment(), still: true) }
+        return isLowPower ? .rest : pip.scene(at: date.timeIntervalSinceReferenceDate)
     }
 
     /// A tap on Pip: he hops, or with Reduce Motion he smiles.

@@ -14,7 +14,7 @@ struct VanPipLayer: View {
     let canvas: VanCanvas
     let size: CGSize
     /// How far through a running session; while one runs he is up in the maple's fork with his basket, filling it, and
-    /// only his breathing and his idle life (his blinks, tail and ears) come from `scene`.
+    /// only his breathing and his idle life (his looks, faces, blinks, tail and ears) come from `scene`.
     var inMaple: Double?
     /// Away from home in a film (`VanFilm`): his spot is empty, and his basket waits on the bench or is with him.
     var away = false

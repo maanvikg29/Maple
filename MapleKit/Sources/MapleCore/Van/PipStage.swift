@@ -339,7 +339,8 @@ public struct PipStage: Sendable, Equatable {
         let wait = opensEyes(segment, track) ? Self.eyesOpenFirst : 0
         guard since < Self.handOver + wait else { return own }
         let before = blended(stretches, upTo: index - 1, at: now, track)
-        var scene = Self.handedOver(from: before, to: own, PipCurve.smoother(since / Self.handOver))
+        let amount = PipCurve.smoother(since / Self.handOver)
+        var scene = Self.handedOver(from: before, to: own, amount)
         if wait > 0 {
             // His eyes open first, and then he looks.
             let looks = PipCurve.smoother((since - wait) / Self.handOver)
@@ -347,7 +348,10 @@ public struct PipStage: Sendable, Equatable {
             scene.pose.body.head = PipCurve.mix(a.head, b.head, looks)
             scene.pose.body.gaze = Self.mix(a.gaze, b.gaze, looks)
         }
-        if since < Self.handOver { Self.handOverPaw(&scene, from: before, to: own, segment, since: since) }
+        if since < Self.handOver {
+            // (Just before the end the easing has already rounded to 1, and the old props are gone.)
+            Self.handOverPaw(&scene, from: before, to: own, segment, since: since, keepsOldProps: amount < 1)
+        }
         return scene
     }
 
@@ -419,14 +423,16 @@ public struct PipStage: Sendable, Equatable {
     /// How far out his far paw is, `since` seconds into the hand-over to `segment`. It lets go first and takes hold last,
     /// so it is never on the ladle while its arm is up. On the ladle before and after, it stays there. Turned round to
     /// face the other way, it is down at once: what it held is behind him now. Something else it held (a ladle he was
-    /// twirling, a rake, a caught leaf) stays at it until it has let go; a rake or a leaf is gone with it.
-    private static func handOverPaw(_ scene: inout PipScene, from before: PipScene, to after: PipScene, _ segment: Segment, since: Double) {
+    /// twirling, a rake, a caught leaf) stays at it until it has let go; a rake or a leaf is gone with it. `scene` has the old
+    /// props first while `keepsOldProps` (`handedOver`).
+    private static func handOverPaw(_ scene: inout PipScene, from before: PipScene, to after: PipScene, _ segment: Segment, since: Double, keepsOldProps: Bool) {
         let off = PipCurve.smoother(PipCurve.part(since, 0, pawOff))
         let on = PipCurve.smoother(PipCurve.part(since, pawOn, handOver))
         let was = segment.facedLeft == after.pose.facesLeft ? before.handOut : 0
         if segment.heldSomething {
             scene.handingOver = was * (1 - off) + after.handOut * on
             if after.ladleTurn == nil, was > 0, since < pawOff { scene.ladleTurn = before.ladleTurn }
+            guard keepsOldProps else { return }
             let (from, to) = (before.pose.paw, scene.pose.paw)
             for (index, prop) in before.props.enumerated() where hypot(prop.x - from.x, prop.y - from.y) < atPaw {
                 scene.props[index].x += to.x - from.x

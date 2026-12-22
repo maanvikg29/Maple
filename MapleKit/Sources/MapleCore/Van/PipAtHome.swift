@@ -319,7 +319,7 @@ public enum PipIdle {
         return pose
     }
 
-    /// His body alone, with nothing catching his eye: for anywhere he idles, at home or in the maple between catches.
+    /// His body alone, with nothing catching his eye. (In the maple he has looks of his own, `PipBasket`.)
     /// Blinks are not laid on.
     public static func body(at time: Double, evening: Bool = false) -> PipBody {
         body(at: time, evening: evening, attention: .none, from: .rest)
