@@ -151,6 +151,10 @@ struct VanHomeView: View {
                     if !down { finishDragging(in: proxy.size) }
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: cooked)
+                #if DEBUG
+                // At each size, not as it appears: home is first laid out much smaller than the screen.
+                .onChange(of: proxy.size, initial: true) { _, size in showDemoZoom(in: size, canvas: canvas) }
+                #endif
             }
             .ignoresSafeArea()
             VanStatusShade()
@@ -261,6 +265,16 @@ struct VanHomeView: View {
                 pip.play(act, at: Self.moment() + 1, cuttingIn: true)
             }
         }
+    }
+
+    /// `-MapleDemoZoom <zoom>` opens home pinched in that far (up to `VanView.maxZoom`) about Pip at his spot, where
+    /// two fingers would leave it: never past the picture's edge.
+    private func showDemoZoom(in size: CGSize, canvas: VanCanvas) {
+        guard let zoom = UserDefaults.standard.string(forKey: "MapleDemoZoom").flatMap(Double.init), zoom > 1 else { return }
+        let middle = canvas.point(x: PipHome.standX, y: PipHome.standY - 135, width: size.width, height: size.height)
+        view = VanView.fit
+            .zoomed(by: zoom, aroundX: middle.x, y: middle.y, width: size.width, height: size.height)
+            .settled(width: size.width, height: size.height)
     }
 
     private func demoCarry(to target: HomePoint) async {

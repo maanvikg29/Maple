@@ -32,6 +32,7 @@ Maple is an **iPhone-only** SwiftUI app (iOS 27 minimum, Swift 6 language mode, 
 - Tests use Swift Testing (`@Test`, `#expect`, `#require`). Write tests first for logic.
 - Demo and mock code compiles only under `#if DEBUG`. Release builds use real data only.
 - Check UI changes in the simulator with the DEBUG launch arguments, and look at the screenshots.
+- A screenshot can't show motion: film it with `Scripts/film.sh` (a clip, its frames, and how much they change).
 
 ## Working together
 - Two people work on this repo. Make one branch per task, named `<name>/<topic>`, and merge to `main` through a pull request. Pull before starting.

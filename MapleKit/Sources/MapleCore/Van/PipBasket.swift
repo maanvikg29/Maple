@@ -11,8 +11,9 @@ public enum PipBasket {
     /// How many leaves the basket shows heaped in it when it is full (`HEAP` in the art script).
     public static let heapSlots = 8
 
-    /// How many leaves are heaped in the basket `fraction` of the way through the session: one as it starts, one more each
-    /// eighth, all of them for the last one, so that the end film's full basket is the one he already has. A picture of the time gone, never a count of the leaves earned (the timer never shows one).
+    /// How many leaves are heaped in the basket `fraction` of the way through the session: one as it starts, one more
+    /// each eighth, all of them for the last one, so that the end film's full basket is the one he already has. A
+    /// picture of the time gone, never a count of the leaves earned (the timer never shows one).
     public static func heap(fraction: Double) -> Int {
         guard fraction.isFinite else { return 1 }
         let done = min(1, max(0, fraction))
