@@ -14,11 +14,13 @@ struct VanEndFilmView: View {
 
     @Environment(FocusSessionStore.self) private var sessions
     @Environment(WorkshopStore.self) private var workshop
+    @Environment(FocusTabState.self) private var tab
     /// The counter: the van's leaves before this session's, and with them.
     @State private var leaves: (before: Int, after: Int)?
 
     var body: some View {
-        VanFilmPlayer(film: film, leaves: leaves, onDone: onDone)
+        // His basket is as full as the session's was, and he goes on from where its screen had him.
+        VanFilmPlayer(film: film, leaves: leaves, settledFraction: session.fractionAtEnd, catchesFrom: tab.pipCatches, onDone: onDone)
             .task {
                 // The van's leaves come from the whole ledger; looking again at the same ledger adds nothing, so this
                 // is safe whether or not home has already counted this session.

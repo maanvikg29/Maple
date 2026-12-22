@@ -29,6 +29,31 @@ struct SessionRecordTests {
         #expect(record.lastCheckpoint == applied.addingTimeInterval(3000))
     }
 
+    @Test("How far through its planned length it is, for Pip's basket: a break doesn't move it, and it never leaves 0 to 1")
+    func countdownFraction() throws {
+        let script = confirmed()
+        script.after(10 * 60, .breakStarted(seconds: 300))
+        script.after(5 * 60, .breakEnded)
+        script.after(10 * 60, .sessionEnded(.endedEarly, verified: true))
+        let early = try #require(script.record)
+        // 25 of its 50 minutes, the break's five among them.
+        #expect(early.countdownFraction(at: early.countdownStart.addingTimeInterval(600)) == 0.2)
+        #expect(early.fractionAtEnd == 0.5)
+        #expect(early.countdownFraction(at: early.countdownStart.addingTimeInterval(-60)) == 0)
+        #expect(early.countdownFraction(at: early.plannedEnd.addingTimeInterval(3600)) == 1)
+
+        // Ended hours after its planned end, as a relaunch finds it: full, no more.
+        let late = confirmed()
+        late.after(5 * 3600, .sessionEnded(.completed, verified: true))
+        #expect(try #require(late.record).fractionAtEnd == 1)
+
+        // No end written, and one that ended before its block was ever confirmed.
+        #expect(try #require(confirmed().record).fractionAtEnd == 1)
+        let unconfirmed = SessionScript(start: start, plan: FocusFixtures.plan())
+        unconfirmed.after(0, .sessionEnded(.endedEarly, verified: false))
+        #expect(try #require(unconfirmed.record).fractionAtEnd == 0)
+    }
+
     @Test("A killed app reopened after the end credits up to the planned end")
     func reopenedLate() throws {
         let script = confirmed()

@@ -44,28 +44,42 @@ struct VanTreeLandscape: View {
     }
 }
 
-/// Pip up in the maple with his wicker basket, collecting leaves (`PipBasket`): the basket fills as the session goes
-/// on, a leaf comes down into it every few seconds, he leans to meet it, and the basket dips as it lands. Drawn in his
-/// square, at his place on the tree's canvas, with his idle life (`idle`: his breathing, blinks, tail and ears).
-struct VanTreePipCollecting: View {
+/// Pip up in the maple with his wicker basket, collecting leaves (`PipBasket`). The basket fills as the session goes
+/// on, and a leaf comes down into it every few seconds. His eyes and head follow the leaf down, he smiles as it lands,
+/// and the basket dips. Between catches he looks about, breathes and blinks (`PipBasket.body`). Dimmed or with Reduce
+/// Motion he is still, as drawn: changing `still` inside an animation eases him there and back. Drawn in his square, at
+/// his place on the tree's canvas.
+struct VanTreePipCollecting: View, Animatable {
     /// How far through the session, 0 to 1.
     let fraction: Double
+    /// Seconds on the catches' clock.
     let time: Double
-    /// Reduce Motion, or the screen dimmed: no catching, just Pip and his basket.
-    let still: Bool
-    let idle: PipHomePose
     let scale: Double
+    /// 1 when he is still, 0 when he moves: no catching, just Pip and his basket.
+    private var stillness: Double
+
+    init(fraction: Double, time: Double, still: Bool, scale: Double) {
+        self.fraction = fraction
+        self.time = time
+        self.scale = scale
+        stillness = still ? 1 : 0
+    }
+
+    nonisolated var animatableData: Double {
+        get { stillness }
+        set { stillness = newValue }
+    }
 
     var body: some View {
         // His square's units to points.
         let unit = VanTreePip.width * scale / PipSquare.width
-        let now = still ? PipBasket.Catch.still : PipBasket.catching(at: time)
+        let now = stillness >= 1 ? PipBasket.Catch.still : PipBasket.catching(at: time)
+        let breath = PipBasket.breath(at: time, stillness: stillness)
         VanTreePipFigure(
-            feet: .still, heap: PipBasket.heap(fraction: fraction), body: idle.body, unit: unit, dip: now.dip,
-            falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
+            feet: .still, heap: PipBasket.heap(fraction: fraction), body: PipBasket.body(at: time, stillness: stillness), unit: unit,
+            dip: now.dip * (1 - stillness), falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
         )
-        .scaleEffect(x: idle.stretchX, y: idle.stretchY, anchor: VanTreePip.feet)
-        .rotationEffect(.radians(now.lean), anchor: VanTreePip.feet)
+        .scaleEffect(x: 1 - (breath - 1) / 2, y: breath, anchor: VanTreePip.feet)
     }
 }
 

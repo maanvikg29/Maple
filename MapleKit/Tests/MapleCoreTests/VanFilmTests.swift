@@ -264,4 +264,193 @@ struct VanFilmTests {
             #expect(film.frame(at: .infinity, k: k) == film.frame(at: film.seconds, k: k))
         }
     }
+
+    // MARK: Pip's body
+
+    /// Every film's frames at 120 a second, worked out once for the tests of his body.
+    private static let sampled: [VanFilm: [(time: Double, frame: VanFilmFrame)]] = {
+        let k = VanCanvas.home.height / VanCanvas.tree.height
+        var out: [VanFilm: [(time: Double, frame: VanFilmFrame)]] = [:]
+        for film in [VanFilm.start, .end, .endEarly] {
+            out[film] = stride(from: 0.0, through: film.seconds, by: 1.0 / 120).map { (time: $0, frame: film.frame(at: $0, k: k)) }
+        }
+        return out
+    }()
+
+    /// The Pip a frame draws, as a pose the stage's checks take (`PipMotionChecks`): at home (scene 0), or in the
+    /// maple (1), where a settled Pip is the session's (`PipBasket`, on the frame's catch clock) and a tumbling one the
+    /// fall's. Nil while he is out of both.
+    private func drawn(_ frame: VanFilmFrame) -> (scene: Int, pose: PipHomePose)? {
+        if let home = frame.home { return (0, home.pose) }
+        if let fall = frame.fall { return (1, PipMapleChecks.pose(fall.body, squash: fall.squash)) }
+        if let tree = frame.tree {
+            guard tree.settled else { return (1, PipMapleChecks.pose(tree.body, squash: tree.squash)) }
+            return (1, tree.catchClock.map(session) ?? .rest)
+        }
+        return nil
+    }
+
+    /// The session's Pip at a moment of his catch clock.
+    private func session(_ clock: Double) -> PipHomePose {
+        PipMapleChecks.pose(PipBasket.body(at: clock), squash: PipBasket.breath(at: clock))
+    }
+
+    @Test("His body stays inside its limits in every frame of every film")
+    func bodiesWithinLimits() {
+        for film in films {
+            for (time, frame) in Self.sampled[film]! {
+                guard let pip = drawn(frame) else { continue }
+                #expect(pip.pose.body.isWithinLimits, "\(film) at \(time)")
+            }
+        }
+    }
+
+    /// The Pip a frame draws, as the measure of everything he does at home takes him (`PipNoSnaps`), his far paw with him.
+    private func snapScene(_ film: VanFilm, at time: Double, joining join: VanFilmJoin = VanFilmJoin()) -> PipScene {
+        let frame = film.frame(at: time, k: k, joining: join)
+        if let home = frame.home { return home }
+        guard let pip = drawn(frame) else {
+            Issue.record("\(film) at \(time): he is out of both scenes")
+            return .rest
+        }
+        var scene = PipScene(pose: pip.pose)
+        // As the stage draws him: out when he has a basket, unless the film says how far.
+        scene.handingOver = frame.treeHandOut ?? (frame.treeHeap == nil ? 0 : 1)
+        return scene
+    }
+
+    /// Each film's stretches with him in one scene.
+    private static let stretches: [(film: VanFilm, scene: String, from: Double, to: Double)] = [
+        (.start, "home", 0, 4.4 - 1e-6), (.start, "the maple", 5.1, VanFilm.start.seconds),
+        (.end, "the maple", 0, 2.7 - 1e-6), (.end, "home", 3.4, VanFilm.end.seconds + 2.5 / 120),
+        (.endEarly, "the maple", 0, 5.1 - 1e-6), (.endEarly, "home", 5.8, VanFilm.endEarly.seconds + 2.5 / 120),
+    ]
+
+    @Test("No part of him jumps, kinks or steps in any film, by the measure of everything he does at home, on two grids, even where one way of moving hands him to the next",
+          arguments: stretches.indices)
+    func noPartJumps(index: Int) {
+        let part = Self.stretches[index]
+        PipNoSnaps.check("\(part.film) in \(part.scene)", from: part.from, through: part.to) { snapScene(part.film, at: $0) }
+    }
+
+    @Test("He leans from the waist only in big moments: running with his basket, and tipping its leaves into the big one")
+    func chestOnlyInBigMoments() {
+        let windows: [VanFilm: [(from: Double, to: Double)]] = [
+            .start: [(2.2, 4.4), (5.1, 6.5)],
+            .end: [(1.7, 2.7), (3.9, 8.6 + 1e-6)],
+            .endEarly: [],
+        ]
+        for film in films {
+            let frames = Self.sampled[film]!
+            for (time, frame) in frames {
+                guard let pip = drawn(frame) else { continue }
+                if !windows[film]!.contains(where: { time >= $0.from && time <= $0.to }) {
+                    #expect(abs(pip.pose.body.chest) < 1e-9, "\(film) leans at \(time)")
+                }
+            }
+            for window in windows[film]! {
+                let most = frames.filter { $0.time >= window.from && $0.time <= window.to }
+                    .compactMap { drawn($0.frame)?.pose.body.chest }.max() ?? 0
+                #expect(most > 2 * Double.pi / 180, "\(film) from \(window.from) to \(window.to)")
+            }
+        }
+    }
+
+    @Test("His faces through each film, in order (spec §2.6)")
+    func faces() {
+        let expected: [VanFilm: [PipFace]] = [
+            .start: [.asDrawn, .happy, .cheeky, .focused, .content, .asDrawn],
+            .end: [.asDrawn, .happy, .focused, .happy, .content, .asDrawn],
+            .endEarly: [.asDrawn, .surprised, .oops, .content, .asDrawn],
+        ]
+        for film in films {
+            let mixes = Self.sampled[film]!.compactMap { drawn($0.frame)?.pose.body.face }
+            #expect(PipMapleChecks.faces(mixes) == expected[film]!, "\(film)")
+        }
+    }
+
+    @Test("The start film hands Pip to the session's maple, and the end film takes him from it, without a jump")
+    func sessionHandOvers() throws {
+        let last = try #require(VanFilm.start.frame(at: VanFilm.start.seconds - 1.0 / 120, k: k).tree)
+        #expect(!last.settled)
+        #expect(PipMapleChecks.jumps(last.body, PipBasket.body(at: VanFilm.start.seconds)).isEmpty)
+        #expect(abs(last.squash - PipBasket.breath(at: VanFilm.start.seconds)) < 0.01)
+        let first = try #require(VanFilm.end.frame(at: 1.0 / 120, k: k).tree)
+        #expect(!first.settled)
+        #expect(PipMapleChecks.jumps(PipBasket.body(at: 0), first.body).isEmpty)
+        #expect(abs(first.squash - PipBasket.breath(at: 0)) < 0.01)
+    }
+
+    /// Moments of the catch clock an end film can begin at: every quarter second of two catches, and mid-look, mid-catch
+    /// and smiling ones among them.
+    private static let cuts = stride(from: 6.0, to: 18, by: 0.25).map { $0 }
+
+    @Test("Both end films take him from the session wherever it has him, mid-look, mid-catch or smiling, his face too: nothing jumps, kinks or steps",
+          arguments: [VanFilm.end, .endEarly])
+    func sessionJoins(film: VanFilm) throws {
+        var faces: Set<PipFace> = []
+        for cut in Self.cuts {
+            let join = VanFilmJoin(maple: cut)
+            // The first frame is the session's Pip exactly, but that a blink he is in can end there: his eyes must be open
+            // for the surprise that comes next.
+            let was = session(cut)
+            var first = try #require(drawn(film.frame(at: 0, k: k, joining: join))).pose
+            faces.insert(first.body.face.main)
+            if PipMotionChecks.opens(was.body.face, first.body.face) { first.body.face = was.body.face }
+            #expect(first == was, "\(film) from \(cut)")
+            // From just before the cut until he is well into the film's own moves.
+            let shown = { (time: Double) -> PipScene in
+                guard time < 0 else { return snapScene(film, at: time, joining: join) }
+                var scene = PipScene(pose: session(cut + time))
+                scene.handingOver = 1
+                return scene
+            }
+            PipNoSnaps.check("\(film) from \(cut)", from: -3.0 / 120, through: 0.6, shown)
+            for step in -2 ..< 60 {
+                let (was, now) = (shown(Double(step) / 120).pose.body.face, shown(Double(step + 1) / 120).pose.body.face)
+                let changes = PipMotionChecks.closes(was, now) || PipMotionChecks.opens(was, now) || PipMotionChecks.faceStep(was, now) <= 0.2
+                #expect(changes, "\(film) from \(cut): his face jumps at \(Double(step) / 120)")
+            }
+        }
+        #expect(faces.contains(.happy) && faces.contains(.asDrawn))
+    }
+
+    @Test("From a dimmed session, where he is still, the end films take him as drawn", arguments: [VanFilm.end, .endEarly])
+    func stillJoins(film: VanFilm) throws {
+        let join = VanFilmJoin(maple: nil)
+        let first = film.frame(at: 0, k: k, joining: join)
+        #expect(first.tree?.catchClock == nil)
+        #expect(try #require(drawn(first)).pose == .rest)
+        PipNoSnaps.check("\(film) from still", from: 0, through: 0.6) { snapScene(film, at: $0, joining: join) }
+    }
+
+    @Test("In each film his face changes only by dissolving, or inside a blink that opens again")
+    func facesDissolve() {
+        for film in films {
+            let shown = Self.sampled[film]!.map { (time: $0.time, pip: drawn($0.frame)) }
+            for (a, b) in zip(shown, shown.dropFirst()) {
+                guard let was = a.pip, let now = b.pip, was.scene == now.scene else { continue }
+                let (from, to) = (was.pose.body.face, now.pose.body.face)
+                let changes = PipMotionChecks.closes(from, to) || PipMotionChecks.opens(from, to) || PipMotionChecks.faceStep(from, to) <= 0.2
+                #expect(changes, "\(film): his face jumps at \(b.time)")
+            }
+        }
+    }
+
+    @Test("After the fall the maple's Pip takes over where he stands, mid head shake, without a jump")
+    func fallHandOver() throws {
+        let tree = try #require(VanFilm.endEarly.frame(at: 2.5, k: k).tree)
+        #expect(abs(tree.x - VanFilm.landed.x) < 1e-9 && abs(tree.y - VanFilm.landed.y) < 1e-9)
+        let fallen = PipFall.pose(at: 2.5 - 1.0 / 120)
+        #expect(PipMapleChecks.jumps(fallen.body, tree.body, shaking: true).isEmpty)
+        #expect(abs(tree.body.head - PipFall.pose(at: 2.5).body.head) < 1e-9)
+        #expect(abs(tree.squash - fallen.squash) < 0.04)
+    }
+
+    @Test("He never tips over in the films: a maple pose has his body, and no lean")
+    func noLean() {
+        let labels = Mirror(reflecting: TreePipPose.atFork).children.compactMap(\.label)
+        #expect(!labels.contains("lean") && labels.contains("body"))
+        #expect(TreePipPose.atFork.body == .rest)
+    }
 }

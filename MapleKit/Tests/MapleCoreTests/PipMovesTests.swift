@@ -72,6 +72,8 @@ struct PipMovesTests {
     func faces() {
         let all = frames()
         #expect(PipMapleChecks.faces(all.map(\.pose.body.face)) == [.asDrawn, .surprised, .oops, .content])
+        // It starts as he is up again: his eyes begin to change at 1.35 s, inside the blink that changes them.
+        #expect(PipFall.pose(at: 1.34).body.face.main == .surprised && PipFall.pose(at: 1.35 + PipBlink.length).body.face.main == .oops)
         #expect(all.filter { $0.time > 1.45 && $0.time < 2.75 }.allSatisfy { $0.pose.body.face.main.sweat })
     }
 
@@ -83,6 +85,8 @@ struct PipMovesTests {
         #expect(mid.body.nearEar > 5 * degree && mid.body.farEar < -5 * degree)
         #expect(mid.body.gaze.y > 0.4)
         #expect(mid.body.face.main == .surprised)
+        // Quicker as he goes: half way through the drop he is a quarter of the way down.
+        #expect(abs(PipFall.pose(at: 0.65).y - 232.5) < 1e-6 && abs(PipFall.pose(at: 0.65).x - 100) < 1e-6)
         var last = -1.0
         for (time, pose) in frames() {
             #expect(pose.y >= last - 1e-9, "at \(time)")
@@ -94,12 +98,22 @@ struct PipMovesTests {
         }
     }
 
+    @Test("He wobbles in the fork before he slips: his head one way and then the other, his arms waving")
+    func wobble() {
+        let before = frames().filter { $0.time < 0.25 }.map(\.pose.body)
+        #expect(before.map(\.head).max()! > 3 * degree && before.map(\.head).min()! < -3 * degree)
+        #expect(before.map(\.nearArm).min()! < -8 * degree && before.map(\.farArm).max()! > 4 * degree)
+    }
+
     @Test("He lands in the big squash with the dust, and his belly springs back and wobbles before he stands still")
     func landing() {
         let all = frames()
         let landing = all.filter { $0.time >= 1.05 && $0.time <= 1.35 }.map(\.pose.squash)
         #expect(abs(landing.min()! - 0.75) < 0.002)
         #expect(abs(PipFall.pose(at: 1.2).squash - 0.75) < 1e-9)
+        // His head nods with the squash and his ears flop.
+        #expect(PipFall.pose(at: 1.2).body.head > 4 * degree)
+        #expect(all.contains { $0.time > 1.05 && $0.time < 1.45 && $0.pose.body.nearEar < -4 * degree && $0.pose.body.farEar > 4 * degree })
         let belly = all.filter { $0.time > 1.35 && $0.time < 1.85 }.map(\.pose.squash)
         #expect(belly.max()! > 1.03 && belly.min()! < 0.99)
         #expect(all.filter { $0.time >= 1.86 }.allSatisfy { $0.pose.squash == 1 })
