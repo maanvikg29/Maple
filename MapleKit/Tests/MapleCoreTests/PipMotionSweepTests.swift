@@ -166,10 +166,12 @@ struct PipMotionSweepTests {
 
     /// Where he was let go when a part of him stepped, before Task 23, in thousands of random drops: his ears as he
     /// landed from high up, his tail as he turned round and ran from the foot of the maple, his arms as he came down a
-    /// few px onto the bench, and his far arm on a climb of under 100 px.
+    /// few px onto the bench, and his far arm on a climb of under 100 px. The last two: his tail, let go a few px above
+    /// where a perch or the van's floor ends, as he came down up to 2 px to the side.
     private static let stepped: [(point: HomePoint, facesLeft: Bool)] = [
         (HomePoint(808, 526), false), (HomePoint(249, 196), false), (HomePoint(1265, 1744), false),
         (HomePoint(1265, 1746), false), (HomePoint(402.7, 922.6), true),
+        (HomePoint(1249.22, 785.94), false), (HomePoint(1068.03, 1595.97), false),
     ]
 
     @Test("Where a part of him once stepped on the way home, nothing does now", arguments: stepped.indices)

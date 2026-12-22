@@ -192,7 +192,9 @@ public enum PipCarry {
                 legs.append(PipLeg(.land(spot, hard: false), seconds: 0.18, facesLeft: facing))
             } else if height > 40 || (height > 1 && across <= 2) {
                 let hard = height > 40
-                if across > 2 {
+                // However little he comes down to the side, he comes down that way: straight down, he would jump across as
+                // he landed, and on a short drop his tail would flick at it.
+                if across > 0 {
                     let seconds = max(fallSeconds(height), across / 900)
                     legs.append(PipLeg(.drop(from: drop, to: spot), seconds: seconds, facesLeft: facing))
                 } else {
