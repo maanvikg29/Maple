@@ -19,6 +19,9 @@ struct VanPipLayer: View {
     /// Away from home in a film (`VanFilm`): his spot is empty, and his basket waits on the bench or is with him.
     var away = false
     var basketOnBench = true
+    /// In a film his basket waits on the bench turned as he holds it facing left, for that is how he takes it and sets it
+    /// down: its handle would flip in his paw otherwise. Home keeps it as it was drawn.
+    var benchFacesLeft = false
 
     /// The square all of his pieces were cut to, in the picture's pixels (`HOME_BOX` in the art script).
     private static let box = (x: 940.0, y: 1310.0, side: 440.0)
@@ -168,16 +171,18 @@ struct VanPipLayer: View {
             .position(at(prop.x, prop.y))
     }
 
-    /// His basket waiting on the bench: empty, the middle of its bottom on `PipHome.benchBasket…`, turned as he holds it
-    /// facing left, for that is how he takes it and sets it down (`PipBasketHold.waiting`).
+    /// His basket waiting on the bench, empty: placed by the top of its handle (`PipBasketHold.waiting`), which has the
+    /// middle of its bottom on `PipHome.benchBasket…` whichever way it is turned.
     private var benchBasket: some View {
         let unit = Self.square.unit
+        let handle = PipBasketHold.waiting(facesLeft: benchFacesLeft)
+        let side = benchFacesLeft ? -1.0 : 1.0
         let middle = (
-            x: PipHome.benchBasketX - (PipSquare.width / 2 - PipSquare.basketFoot.x) * unit,
-            y: PipHome.benchBasketY + (PipSquare.height / 2 - PipSquare.basketFoot.y) * unit
+            x: handle.x + side * (0.5 - PipSquare.grip.x) * PipSquare.width * unit,
+            y: handle.y + (0.5 - PipSquare.grip.y) * PipSquare.height * unit
         )
         return VanPipBasket(heap: 0, unit: length(unit))
-            .scaleEffect(x: -1)
+            .scaleEffect(x: side)
             .position(at(middle.x, middle.y))
     }
 

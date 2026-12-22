@@ -54,11 +54,25 @@ public enum PipBlink {
     public static func isClosed(at time: Double, avoiding changes: [Double] = []) -> Bool {
         guard time.isFinite else { return false }
         let t = clock(time)
-        let index = (t / stretch).rounded(.down)
-        let at = index * stretch + 1.5 + 1.5 * (0.5 + 0.5 * sin(index * 12.9898))
+        let at = start(in: (t / stretch).rounded(.down))
         guard t >= at, t < at + length else { return false }
-        let start = time - (t - at)
-        return !changes.contains { $0 > start - clear && $0 < start + length + clear }
+        return isClear(from: time - (t - at), of: changes)
+    }
+
+    /// When the blinks near `time` start: the one in its own stretch, and in the ones either side. For something that has
+    /// to know of a blink before it comes; `time` is on a clock that hasn't wrapped.
+    static func starts(around time: Double) -> [Double] {
+        let index = (time / stretch).rounded(.down)
+        return [index - 1, index, index + 1].map(start)
+    }
+
+    /// Whether the blink that starts at `start` is far enough from every face change in `changes` to happen.
+    static func isClear(from start: Double, of changes: [Double]) -> Bool {
+        !changes.contains { $0 > start - clear && $0 < start + length + clear }
+    }
+
+    private static func start(in index: Double) -> Double {
+        index * stretch + 1.5 + 1.5 * (0.5 + 0.5 * sin(index * 12.9898))
     }
 
     /// `mix` with its eyes closed when a regular blink lands, if they're open and it isn't dissolving.

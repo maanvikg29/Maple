@@ -12,8 +12,6 @@ enum PipSquare {
     static let nearHeel = UnitPoint(x: 238.0 / 610, y: 558.0 / 580)
     /// Where his paw holds the basket's handle (`GRIP` in `session_scene.py`): it hangs and tips from here.
     static let grip = place(PipBasketHold.grip)
-    /// The middle of the basket's bottom (`CX`, `BOTTOM`), in the square's units.
-    static let basketFoot = (x: 494.0, y: 555.0)
 
     /// A point of his close-up in the square.
     static func place(_ point: PipBendPoint) -> UnitPoint {

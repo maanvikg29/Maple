@@ -91,6 +91,13 @@ struct FocusRouteTests {
         }
     }
 
+    @Test("Pip's basket is as full in the running screen's last frame as in the film that follows a finished session")
+    func basketFullInTheLastFrame() throws {
+        let session = try running()
+        let last = FocusRoute.frameTime(session, now: session.plannedEnd.addingTimeInterval(0.3))
+        #expect(PipBasket.heap(fraction: session.countdownFraction(at: last)) == PipBasket.heap(fraction: 1))
+    }
+
     @Test("An unseen receipt comes before the start screen and Needs Screen Time")
     func receipt() {
         let id = UUID()

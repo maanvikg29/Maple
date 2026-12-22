@@ -109,9 +109,12 @@ public enum PipBasketHold {
     /// From the grip to the middle of the basket's foot, in close-up px, facing right, hanging straight.
     public static let hang = (x: 48.0, y: 260.0)
 
-    /// The top of the handle of the basket waiting on the bench (`PipHome.benchBasketX`), on home's picture. It stands as
-    /// he holds it facing left, its handle leaning toward him, since that is how he takes it and sets it down.
-    public static let waiting = (x: PipHome.benchBasketX + hang.x / 2, y: PipHome.benchBasketY - hang.y / 2)
+    /// The top of the handle of the basket waiting on the bench (`PipHome.benchBasketX`), on home's picture. Home has it as
+    /// it was drawn, turned as he holds it facing right. In the films it stands turned the other way (`facesLeft`), its
+    /// handle leaning toward him, since that is how he takes it and sets it down.
+    public static func waiting(facesLeft: Bool) -> (x: Double, y: Double) {
+        (PipHome.benchBasketX + (facesLeft ? 1 : -1) * hang.x / 2, PipHome.benchBasketY - hang.y / 2)
+    }
 
     /// Where the grip is on home's picture.
     public static func hold(_ pose: PipHomePose) -> (x: Double, y: Double) {
@@ -236,9 +239,6 @@ public struct PipScene: Sendable, Equatable {
         case carried(heap: Int, tip: Double)
         /// Not at home: with him in the maple.
         case away
-
-        /// Tipped this far or further, the basket in his paw is in front of his body (he is pouring from it).
-        public static let tipsInFront = 0.3
     }
 
     public var pose: PipHomePose
@@ -248,6 +248,9 @@ public struct PipScene: Sendable, Equatable {
     /// He is in the leaf basket: its front and the leaves heaped at it are drawn over him.
     public var inBasket: Bool
     public var basket: Basket
+    /// The basket in his paw is drawn in front of him, and the paw that holds it: while he tips it out. It changes over only
+    /// as it hangs straight, where hardly any of it is over him.
+    public var basketInFront = false
     /// Picked up and carried by a finger (`PipCarry.held`).
     public var isHeld: Bool
     /// How far his far paw is out to grip something an act puts in it (a caught leaf, a rake), 0 to 1.
@@ -276,12 +279,6 @@ public struct PipScene: Sendable, Equatable {
 
     /// As the picture has it.
     public static let rest = PipScene()
-
-    /// The basket in his paw is tipped far enough to be drawn in front of him.
-    public var basketInFront: Bool {
-        if case let .carried(_, tip) = basket { return abs(tip) >= Basket.tipsInFront }
-        return false
-    }
 
     /// How far his far paw is out (1), as the picture draws it gripping the ladle, rather than hanging at his side (0)
     /// (the owner, 29 Nov 2026: the hand comes out only when he holds the big spoon). Out with the ladle in his paw or
@@ -524,7 +521,7 @@ public enum PipIdle {
     }
 
     /// A slow swish with a quicker one on top. Small: the tail's edge behind his back is painted, not his.
-    private static func tail(_ t: Double) -> Double {
+    static func tail(_ t: Double) -> Double {
         0.034 * sin(2 * .pi * t / 2.7) + 0.012 * sin(2 * .pi * t / 0.95 + 1)
     }
 

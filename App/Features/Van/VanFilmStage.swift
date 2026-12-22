@@ -14,6 +14,8 @@ struct VanHomeScene: View {
     /// Pip is away in a film, and whether his basket waits on the bench.
     var away = false
     var basketOnBench = true
+    /// A film: his basket waits on the bench turned as he takes it and sets it down (`VanPipLayer.benchFacesLeft`).
+    var benchFacesLeft = false
 
     var body: some View {
         let canvas = VanCanvas.home
@@ -28,7 +30,7 @@ struct VanHomeScene: View {
             if let ambience {
                 VanAmbientLayer(part: .behind, time: ambience, canvas: canvas, size: size)
             }
-            VanPipLayer(scene: pip, canvas: canvas, size: size, inMaple: inMaple, away: away, basketOnBench: basketOnBench)
+            VanPipLayer(scene: pip, canvas: canvas, size: size, inMaple: inMaple, away: away, basketOnBench: basketOnBench, benchFacesLeft: benchFacesLeft)
             if let ambience {
                 VanAmbientLayer(part: .front, time: ambience, canvas: canvas, size: size)
             }
@@ -88,7 +90,8 @@ struct VanFilmStage: View {
             }
             if frame.dissolve < 1 {
                 VanHomeScene(
-                    size: size, ambience: VanFilm.homeMovesFrom + time, pip: frame.home ?? .rest, away: frame.home == nil, basketOnBench: frame.basketOnBench
+                    size: size, ambience: VanFilm.homeMovesFrom + time, pip: frame.home ?? .rest, away: frame.home == nil,
+                    basketOnBench: frame.basketOnBench, benchFacesLeft: true
                 )
                 .scaleEffect(camera.zoom)
                 .offset(x: (928 - camera.x) * homeScale * camera.zoom, y: (2018 - camera.y) * homeScale * camera.zoom)

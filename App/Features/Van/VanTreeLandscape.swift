@@ -73,11 +73,11 @@ struct VanTreePipCollecting: View, Animatable {
     var body: some View {
         // His square's units to points.
         let unit = VanTreePip.width * scale / PipSquare.width
-        let now = stillness >= 1 ? PipBasket.Catch.still : PipBasket.catching(at: time)
+        let now = PipBasket.catching(at: time, stillness: stillness)
         let breath = PipBasket.breath(at: time, stillness: stillness)
         VanTreePipFigure(
             feet: .still, heap: PipBasket.heap(fraction: fraction), body: PipBasket.body(at: time, stillness: stillness), unit: unit,
-            dip: now.dip * (1 - stillness), falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
+            dip: now.dip, falling: now.leaf.map { ($0, Int(time / PipBasket.period) % 3) }
         )
         .scaleEffect(x: 1 - (breath - 1) / 2, y: breath, anchor: VanTreePip.feet)
     }

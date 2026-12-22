@@ -361,9 +361,10 @@ struct VanFilmTests {
     @Test("His faces through each film, in order (spec §2.6)")
     func faces() {
         let expected: [VanFilm: [PipFace]] = [
-            .start: [.asDrawn, .happy, .cheeky, .focused, .content, .asDrawn],
-            .end: [.asDrawn, .happy, .focused, .happy, .content, .asDrawn],
-            .endEarly: [.asDrawn, .surprised, .oops, .content, .asDrawn],
+            // His own face, eyes open, as he takes his basket or sets it down: he looks at what he reaches for (§9).
+            .start: [.asDrawn, .happy, .asDrawn, .cheeky, .focused, .content, .asDrawn],
+            .end: [.asDrawn, .happy, .focused, .happy, .asDrawn, .content, .asDrawn],
+            .endEarly: [.asDrawn, .surprised, .oops, .asDrawn, .content, .asDrawn],
         ]
         for film in films {
             let mixes = Self.sampled[film]!.compactMap { drawn($0.frame)?.pose.body.face }
@@ -489,7 +490,8 @@ struct VanFilmTests {
             #expect(hypot(foot.x - waiting.x, foot.y - waiting.y) <= 6, "\(film) at \(after.time)")
             // Its handle too, not only its foot: it leans the way it does in his paw, and his paw is at its top.
             let grip = PipBasketHold.hold(held.pose)
-            #expect(hypot(grip.x - PipBasketHold.waiting.x, grip.y - PipBasketHold.waiting.y) <= 6, "\(film) at \(after.time)")
+            let handle = PipBasketHold.waiting(facesLeft: true)
+            #expect(hypot(grip.x - handle.x, grip.y - handle.y) <= 6, "\(film) at \(after.time)")
             // He is bent to it, standing on the bench, facing it.
             #expect(held.pose.body.chest > 2 * degree && held.pose.facesLeft && held.pose.lift < 0.5, "\(film) at \(after.time)")
             #expect(HomeGround.surface(x: held.pose.x, y: held.pose.y, slack: 10) == .perch(.bench), "\(film) at \(after.time)")
@@ -529,6 +531,150 @@ struct VanFilmTests {
         #expect(seen.count >= PipBasket.heapSlots - 1)
         // Swinging from his paw as he runs, it stays behind him as before.
         #expect(frames.filter { $0.time > 6.2 && carries($0.scene) }.allSatisfy { !$0.scene.basketInFront })
+    }
+
+    @Test("The basket comes in front of him, and goes behind him again, only while it hangs straight: tipped, a quarter of it would swap places in one frame",
+          arguments: [VanFilm.start, .end, .endEarly])
+    func changesLayerStraight(film: VanFilm) {
+        let frames = home(film)
+        var changes = 0
+        for (a, b) in zip(frames, frames.dropFirst()) where a.scene.basketInFront != b.scene.basketInFront {
+            changes += 1
+            for frame in [a, b] {
+                guard case let .carried(_, tip) = frame.scene.basket else { Issue.record("\(film) at \(frame.time): not in his paw"); continue }
+                #expect(abs(tip) <= 0.02, "\(film) at \(frame.time): tipped \(tip)")
+            }
+        }
+        #expect(changes == (film == .end ? 2 : 0))
+    }
+
+    /// How far the basket turns from one frame to the next at the quickest of its swing as he runs: 0.15 rad either way,
+    /// 2.4 times a second, seen 120 times a second, in degrees.
+    private static let quickestSwing = 0.15 * 2 * Double.pi * 2.4 / 120 * 180 / Double.pi
+
+    @Test("The basket's angle never snaps, in his paw or out of it: no frame is out of line with the ones either side of it")
+    func basketNeverSnaps() {
+        for film in films {
+            for shift in [0, 0.5 / 120] {
+                let all = shift == 0 ? Self.sampled[film]! : stride(from: shift, to: film.seconds, by: 1.0 / 120).map { ($0, film.frame(at: $0, k: k)) }
+                // In his paw at home; and in the maple, out of it or on its way back in.
+                let carried = all.map { item -> (time: Double, turn: Double)? in
+                    guard case let .carried(_, tip)? = item.frame.home?.basket else { return nil }
+                    return (item.time, tip / degree)
+                }
+                let pail = all.map { item in item.frame.pail.map { (time: item.time, turn: $0.turn / degree) } }
+                // In his paw, half of what the swing turns in its quickest frame. Falling it is flung and thuds down: all of it.
+                for (what, turns, limit) in [("in his paw", carried, Self.quickestSwing / 2), ("fallen", pail, Self.quickestSwing)] {
+                    for k in turns.indices.dropFirst().dropLast() {
+                        guard let a = turns[k - 1], let b = turns[k], let c = turns[k + 1] else { continue }
+                        let kink = abs(b.turn - (a.turn + c.turn) / 2)
+                        #expect(kink <= limit, "\(film), \(what), at \(b.time): \(kink)° against \(limit)°")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("He looks at what he reaches for: his eyes are open, and on the basket, from before his paw comes out until he has it, and as he lets it go")
+    func looksAtHisBasket() {
+        /// Where the basket is from his eyes, in his own picture (he faces right), and where he looks.
+        func check(_ body: PipBody, eyes: (x: Double, y: Double), basket: (x: Double, y: Double), left: Bool, _ what: String) {
+            let to = ((basket.x - eyes.x) * (left ? -1 : 1), basket.y - eyes.y)
+            let looking = hypot(body.gaze.x, body.gaze.y)
+            let along = (to.0 * body.gaze.x + to.1 * body.gaze.y) / max(1e-9, hypot(to.0, to.1) * looking)
+            #expect(looking >= 0.4 && along >= 0.8, "\(what): looks (\(body.gaze.x), \(body.gaze.y)) for (\(to.0), \(to.1))")
+            open(body, what)
+        }
+        func open(_ body: PipBody, _ what: String) {
+            let seen = !PipMotionChecks.drawn(body.face).keys.contains { !$0.eyesOpen }
+            #expect(seen, "\(what): his eyes are shut, \(body.face)")
+        }
+        let eyes = PipBendPoint(530, 309)
+        // When his paw moves or the basket changes hands doesn't depend on the clocks: found once, with a frame either side.
+        let busy = films.reduce(into: [VanFilm: Set<Int>]()) { found, film in
+            let all = Self.sampled[film]!
+            for index in all.indices.dropFirst() {
+                let (a, b) = (all[index - 1].frame, all[index].frame)
+                let atHome = a.home.map(carries) != b.home.map(carries) || a.home?.handOut != b.home?.handOut
+                let inMaple = a.treeHeap != b.treeHeap || a.treeHandOut != b.treeHandOut || (a.pail == nil) != (b.pail == nil)
+                let flung = all[index - 1].time < PipFall.letGo && all[index].time >= PipFall.letGo
+                if atHome || inMaple || flung { found[film, default: []].formUnion([index - 2, index - 1, index, index + 1]) }
+            }
+        }
+        // On any clock: his blinks and the session's come from it.
+        let blink = PipBlink.starts(around: 787_000_000)[1]
+        for clock in [0.0, 1.3, 2.7, 4.1, 5.5, 6.9, 8.3, 9.7, -1, -2] {
+            for film in films {
+                var join = VanFilmJoin(maple: clock, home: clock == 0 ? nil : 787_000_000 + clock)
+                // And clocks that would have him blink just as his paw comes out for the fallen basket, or goes back from
+                // the one he has set down on the bench.
+                if clock == -1 { join.maple = PipBlink.starts(around: 7)[1] - 3.27 }
+                if clock == -2 { join.home = blink - (film.seconds - 0.7) }
+                let all = busy[film]!.sorted().map { Double($0) / 120 }.filter { $0 >= 0 && $0 < film.seconds }
+                    .map { (time: $0, frame: film.frame(at: $0, k: k, joining: join)) }
+                var (reaches, hands) = (0, 0)
+                for (a, b) in zip(all, all.dropFirst()) where b.time - a.time < 1.5 / 120 {
+                    let what = "\(film) from \(clock) at \(b.time)"
+                    if let was = a.frame.home, let now = b.frame.home {
+                        let given = carries(was) != carries(now)
+                        guard given || abs(was.handOut - now.handOut) > 1e-9 else { continue }
+                        // Away from the bench it is the ladle he lets go of or takes hold of again: his eyes are open. (On his
+                        // own clock a passing face of home's can shut them.)
+                        guard now.pose.facesLeft else { if clock == 0 { open(was.pose.body, what) }; continue }
+                        if given { hands += 1 } else { reaches += 1 }
+                        let hold = PipBasketHold.waiting(facesLeft: true)
+                        // From before his paw moves: the frame a change starts from.
+                        let his = given ? now.pose : was.pose
+                        check(his.body, eyes: his.place(eyes, limb: .none), basket: (hold.x - 12, hold.y + 65), left: his.facesLeft, what)
+                    } else if let was = a.frame.treeHandOut, let now = b.frame.treeHandOut {
+                        let given = (a.frame.treeHeap == nil) != (b.frame.treeHeap == nil) || (a.time < PipFall.letGo && b.time >= PipFall.letGo)
+                        guard given || abs(was - now) > 1e-9 else { continue }
+                        if let tree = given ? b.frame.tree : a.frame.tree {
+                            if given { hands += 1 } else { reaches += 1 }
+                            let pail = b.frame.pail ?? VanFilm.earlyPailInPaw
+                            check(
+                                tree.body, eyes: (tree.x + 0.61 * 30, tree.y - 0.61 * 381),
+                                basket: (440 + PipFall.pailX + pail.x, 668 + PipFall.pailY + pail.y), left: tree.facesLeft, what
+                            )
+                        } else if let fall = b.frame.fall, let pail = b.frame.pail {
+                            // His paw comes in empty as he lands, reaching for nothing.
+                            guard given else { if let before = a.frame.fall { open(before.body, what) }; continue }
+                            hands += 1
+                            check(
+                                fall.body, eyes: (fall.x + 0.61 * 30, fall.y - 0.61 * 381), basket: (PipFall.pailX + pail.x, PipFall.pailY + pail.y),
+                                left: false, what
+                            )
+                        }
+                    }
+                }
+                #expect(hands == (film == .endEarly ? 3 : 1) && reaches > 5, "\(film): \(hands) hand-overs, \(reaches) frames of reaching")
+            }
+        }
+    }
+
+    @Test("Each face in a film shows for at least 0.35 s, or not at all (spec §9)")
+    func facesLastLongEnough() {
+        for film in films {
+            // Half a second past its end too: what follows it goes on with its last face.
+            var runs: [(face: PipFace, from: Double, to: Double)] = []
+            let after = stride(from: film.seconds, through: film.seconds + 0.5, by: 1.0 / 120).map { (time: $0, frame: film.frame(at: $0, k: k)) }
+            for (time, frame) in Self.sampled[film]! + after {
+                guard let face = drawn(frame)?.pose.body.face.main else { continue }
+                // A blink, or the blink his eyes change inside, is part of the face it shuts.
+                if let last = runs.last, last.face == face || last.face.blinking == face {
+                    runs[runs.count - 1].to = time
+                } else if let last = runs.last, last.face.blinking == last.face, face.blinking == last.face, last.to - last.from < 0.2 {
+                    runs[runs.count - 1] = (face, last.from, time)
+                } else {
+                    runs.append((face, time, time))
+                }
+            }
+            for run in runs.dropFirst() {
+                #expect(run.to - run.from >= 0.35 - 1.5 / 120, "\(film): \(run.face) for \(run.to - run.from) s from \(run.from)")
+            }
+            // He starts with the face of whatever showed before the film.
+            #expect(runs.first?.face == .asDrawn)
+        }
     }
 
     @Test("None of home's falling leaves drifts over his face or his basket in the films: over the tip there was one all the way through")

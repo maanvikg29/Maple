@@ -124,12 +124,12 @@ public enum PipFall {
     private static let up = 1.35
     private static let settled = 2.4
     /// He has shaken it off.
-    private static let shaken = 2.8
+    static let shaken = 2.8
     private static let pailLands = 1.2
     private static let pailSettles = 0.45
 
     /// His faces: as drawn, surprised as he wobbles and drops, oops once he is down, content once he has shaken it off.
-    /// The early end's film goes on with them (`VanFilm.endEarly`).
+    /// The early end's film has them too, but for the last (`VanFilm.endEarly`): there he has his basket to find first.
     static let faces = PipFaceTrack([(0, .asDrawn), (0.15, .surprised), (up, .oops), (shaken, .content)])
 
     public static func pose(at time: Double) -> PipPose {

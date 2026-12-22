@@ -11,12 +11,12 @@ public enum PipBasket {
     /// How many leaves the basket shows heaped in it when it is full (`HEAP` in the art script).
     public static let heapSlots = 8
 
-    /// How many leaves are heaped in the basket `fraction` of the way through the session: one as it starts, all of
-    /// them at its end. A picture of the time gone, never a count of the leaves earned (the timer never shows one).
+    /// How many leaves are heaped in the basket `fraction` of the way through the session: one as it starts, one more each
+    /// eighth, all of them for the last one, so that the end film's full basket is the one he already has. A picture of the time gone, never a count of the leaves earned (the timer never shows one).
     public static func heap(fraction: Double) -> Int {
         guard fraction.isFinite else { return 1 }
         let done = min(1, max(0, fraction))
-        return 1 + Int((done * Double(heapSlots - 1)).rounded(.down))
+        return min(heapSlots, 1 + Int((done * Double(heapSlots)).rounded(.down)))
     }
 
     /// The middle of the basket's mouth, where a caught leaf goes in.
@@ -35,8 +35,10 @@ public enum PipBasket {
     static let eyes = (x: 340.0, y: 174.0)
     /// The most his head turns up or down, with a leaf or with a look (spec §2.6: up to 6°).
     public static let headReach = 6 * Double.pi / 180
-    /// His head follows his eyes this far behind.
+    /// His head follows his eyes this far behind, over `headTurn` for a look of his own, and his ears his head.
     static let headLag = 0.15
+    private static let headTurn = 0.3
+    private static let earLag = 0.1
     /// How long each catch makes him happy.
     public static let happySeconds = 0.6
     /// One breath, as at home.
@@ -55,7 +57,7 @@ public enum PipBasket {
         /// The leaf on its way down, if one is.
         public let leaf: Leaf?
         /// Where his eyes are as they follow the leaf (`PipGaze`, in his own picture): on it from the moment it leaves
-        /// the canopy until a moment after it lands, ahead otherwise.
+        /// the canopy until he has smiled at it, ahead otherwise. They wait wherever they are while they are shut.
         public let look: PipGaze
         /// How far his head turns with the leaf, 0.15 s behind his eyes, in radians: up is negative.
         public let headTilt: Double
@@ -77,14 +79,25 @@ public enum PipBasket {
             let opacity = min(1, q / 0.12) * min(1, (1 - q) / 0.12)
             leaf = Leaf(x: place.x, y: place.y, turn: 2.2 * q + 0.4 * sin(5 * q), opacity: opacity, progress: q)
         }
-        let seeing = following(p)
-        let toward = direction(p)
-        let behind = phase(time - headLag)
+        let eyes = held(clock(time))
+        let seen = phase(eyes)
+        let seeing = following(seen)
+        let toward = direction(seen)
         let dip = p >= falling && p < falling + 0.14 ? 7 * sin(.pi * (p - falling) / 0.14) : 0
         return Catch(
             leaf: leaf, look: PipGaze(x: toward.x * seeing, y: toward.y * seeing),
-            headTilt: headReach * direction(behind).y * following(behind), dip: dip
+            headTilt: headFollows(eyes, lag: headLag).turn, dip: dip
         )
+    }
+
+    /// The catch as he goes still (`body(at:stillness:)`): the leaf on its way fades and the dip eases out with him, and
+    /// they come back as he wakes.
+    public static func catching(at time: Double, stillness: Double) -> Catch {
+        guard stillness < 1 else { return .still }
+        let now = catching(at: time)
+        let left = 1 - max(0, stillness)
+        let leaf = now.leaf.map { Leaf(x: $0.x, y: $0.y, turn: $0.turn, opacity: $0.opacity * left, progress: $0.progress) }
+        return Catch(leaf: leaf, look: now.look, headTilt: now.headTilt, dip: now.dip * left)
     }
 
     // MARK: Pip
@@ -92,6 +105,7 @@ public enum PipBasket {
     /// Pip himself at `time`, on the catches' clock.
     /// - His eyes and head are on each leaf, and he is happy for `happySeconds` from the moment it lands.
     /// - Between catches his eyes go to a new spot every 2 to 5 s, and his head follows every second look.
+    /// - While he smiles or blinks his eyes are shut, and his gaze and head wait until they are open again (spec §9).
     /// - His ears perk as he looks up and droop as he looks down, a moment after his head.
     /// - His head rises and falls a little with each breath, his tail swishes as at home (`PipIdle`), and he blinks.
     /// - His chest and arms stay as drawn.
@@ -101,18 +115,18 @@ public enum PipBasket {
         let t = clock(time)
         let degree = PipCurve.degree
         let now = catching(at: t)
-        let seeing = following(phase(t))
+        let seeing = following(phase(held(t)))
         let idle = look(at: t).gaze
         var body = PipBody()
         body.gaze = PipGaze(x: idle.x * (1 - seeing) + now.look.x, y: idle.y * (1 - seeing) + now.look.y).clamped()
-        body.head = turned(at: t) - 0.5 * degree * sin(2 * .pi * t / breathSeconds)
+        body.head = turned(at: t, behind: 0) - 0.5 * degree * sin(2 * .pi * t / breathSeconds)
         // His ears perk as he looks up and droop as he looks down, a moment after his head, as at home.
-        let perk = -turned(at: t - 0.1) / headReach
+        let perk = -turned(at: t, behind: earLag) / headReach
         body.nearEar = 5 * degree * perk
         body.farEar = -5 * degree * perk
-        body.tail = PipIdle.body(at: t).tail
+        body.tail = PipIdle.tail(t)
         let track = PipFaceTrack(faceKeys(around: t))
-        body.face = PipBlink.applied(to: track.mix(at: t), at: t, avoiding: track.changes)
+        body.face = PipBlink.applied(to: track.mix(at: t), at: t, avoiding: watching(around: t))
         return body
     }
 
@@ -136,10 +150,54 @@ public enum PipBasket {
         stillness < 1 ? 1 + (breath(at: time) - 1) * (1 - max(0, stillness)) : 1
     }
 
-    /// His head's turn at `time`, without his breath: after his own looks, and with the leaf while he follows one.
-    private static func turned(at time: Double) -> Double {
-        let t = clock(time)
-        return look(at: t).head * (1 - following(phase(t - headLag))) + catching(at: t).headTilt
+    /// His head's turn at `t` on the catches' clock, or what it was `behind` seconds before, without his breath: after his
+    /// own looks, and with the leaf while he follows one.
+    private static func turned(at t: Double, behind: Double) -> Double {
+        let leaf = headFollows(held(t), lag: headLag + behind)
+        return look(at: clock(t - behind)).head * (1 - leaf.following) + leaf.turn
+    }
+
+    /// How much his head follows the leaf, `lag` behind his eyes, and its turn with it. It waits while he smiles at the
+    /// catch, and comes the last little way once his eyes are open again.
+    private static func headFollows(_ t: Double, lag: Double) -> (following: Double, turn: Double) {
+        let following = following(phase(t - lag))
+        let since = (phase(t) - falling) * period
+        var toward = direction(phase(t - lag)).y
+        if since >= 0, since < smiling + 0.3 {
+            let smiles = direction(falling - lag / period).y
+            toward = PipCurve.mix(smiles, direction(falling).y, PipCurve.ease(PipCurve.part(since, smiling, smiling + 0.3)))
+        }
+        return (following, headReach * toward * following)
+    }
+
+    // MARK: His eyes shut
+
+    /// How long his eyes are shut for the smile at each catch, until they are open again.
+    private static let smiling = happySeconds + PipFaceTrack.dissolve
+    /// How long his eyes and head take to catch up with the leaf after a blink.
+    private static let catchUp = 0.5
+
+    /// Moments no blink comes near (`PipBlink`), in the catch `time` is in: his face changing, the leaf setting off, when his
+    /// eyes and head go to it, and the last of its way into the basket.
+    private static func watching(around time: Double) -> [Double] {
+        let start = (time / period).rounded(.down) * period
+        let lands = start + period * falling
+        return [start, start + 0.35, lands - 0.2, lands, lands + happySeconds, start + period]
+    }
+
+    /// The blinks near `t` (on the catches' clock), from when his eyes shut until they are open again.
+    private static func blinks(around t: Double) -> [(shut: Double, open: Double)] {
+        PipBlink.starts(around: t)
+            .filter { PipBlink.isClear(from: $0, of: watching(around: $0)) }
+            .map { (shut: $0, open: $0 + PipBlink.length) }
+    }
+
+    /// The moment his eyes and head follow the leaf at: now, but while he blinks the moment his eyes shut, and then back to
+    /// now over `catchUp`.
+    private static func held(_ t: Double) -> Double {
+        guard let blink = blinks(around: t).last(where: { $0.shut < t }), t < blink.open + catchUp else { return t }
+        guard t > blink.open else { return blink.shut }
+        return t - PipBlink.length * (1 - PipCurve.smoother(PipCurve.part(t, blink.open, blink.open + catchUp)))
     }
 
     /// His faces in the catch `time` is in, on the catches' clock: as drawn, happy for `happySeconds` from the moment the
@@ -163,8 +221,11 @@ public enum PipBasket {
     private static let lookEvery = 3.5
     private static let lookSpread = 1.5
 
+    /// When look `k` starts. One that a blink would fall in waits until his eyes are open again, by at most 0.7 s.
     private static func lookStart(_ k: Int) -> Double {
-        Double(k) * lookEvery + lookSpread * PipCurve.unit(k, 61)
+        let planned = Double(k) * lookEvery + lookSpread * PipCurve.unit(k, 61)
+        let takes = headLag + headTurn + earLag
+        return blinks(around: planned).first { planned > $0.shut - takes && planned < $0.open }?.open ?? planned
     }
 
     /// Even looks take an even spot and odd looks an odd one, so no two looks in a row are the same.
@@ -187,7 +248,7 @@ public enum PipBasket {
         let from = spot(k - 1)
         let to = spot(k)
         let gaze = PipGaze(x: PipCurve.mix(from.x, to.x, eyes), y: PipCurve.mix(from.y, to.y, eyes))
-        let turning = PipCurve.ease(PipCurve.part(t, start + headLag, start + headLag + 0.3))
+        let turning = PipCurve.ease(PipCurve.part(t, start + headLag, start + headLag + headTurn))
         return (gaze, PipCurve.mix(headAfter(k - 1), headAfter(k), turning))
     }
 
@@ -220,9 +281,10 @@ public enum PipBasket {
     }
 
     /// How much he follows the leaf `p` through its catch: his eyes go to it as it leaves the canopy, stay with it into
-    /// the basket, and leave it a moment after it lands.
+    /// the basket, and leave it once he has smiled at it and they are open again.
     static func following(_ p: Double) -> Double {
-        smoothstep(0, 0.08, p) * (1 - smoothstep(0.52, 0.64, p))
+        let smiled = falling + smiling / period
+        return smoothstep(0, 0.08, p) * (1 - smoothstep(smiled, smiled + 0.12, p))
     }
 
     private static func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {

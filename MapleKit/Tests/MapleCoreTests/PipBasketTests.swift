@@ -21,6 +21,19 @@ struct PipBasketTests {
         }
     }
 
+    @Test("A finished session's last frame, held a moment short of its end (`FocusRoute.frameTime`), already has the full basket the end film begins with")
+    func fullByTheEnd() {
+        for minutes in [1.0, 25, 50, 180] {
+            let last = 1 - 0.001 / (minutes * 60)
+            #expect(PipBasket.heap(fraction: last) == PipBasket.heap(fraction: 1), "\(minutes) minutes")
+        }
+        // Each leaf shows for as long as the next: none is only there at the very end.
+        let counts = (0 ..< 800).map { PipBasket.heap(fraction: (Double($0) + 0.5) / 800) }
+        for leaves in 1 ... PipBasket.heapSlots {
+            #expect(counts.filter { $0 == leaves }.count == 100, "\(leaves)")
+        }
+    }
+
     @Test("Every few seconds a leaf comes down into the basket: it starts up in the canopy and ends in the basket's mouth")
     func catches() {
         // The owner, 28 Nov 2026: "where is the animation of pip collecting the leafs".
@@ -131,6 +144,42 @@ struct PipBasketTests {
         #expect(PipBasket.body(at: 3.3).face.main == .happy)
         #expect(PipBasket.body(at: 3.3, stillness: 0.5).face == PipFaceMix(from: .happy, to: .asDrawn, amount: 0.5))
         #expect(PipBasket.body(at: 3.3, stillness: .nan) == .rest)
+    }
+
+    @Test("As the screen dims the leaf on its way fades out with him, and fades in again as he wakes: none hangs there and vanishes")
+    func leafFadesAsHeGoesStill() throws {
+        for time in [0.6, 1.5, 2.4] {
+            let shown = try #require(PipBasket.catching(at: time).leaf).opacity
+            #expect(shown > 0.9)
+            let fading = (0 ... 72).map { PipBasket.catching(at: time, stillness: PipCurve.ease(Double($0) / 72)).leaf?.opacity ?? 0 }
+            #expect(fading.first == shown && fading.last == 0, "at \(time)")
+            #expect(zip(fading, fading.dropFirst()).allSatisfy { $0 >= $1 && $0 - $1 < 0.05 }, "at \(time)")
+        }
+        #expect(PipBasket.catching(at: 0.6, stillness: 1) == .still)
+        #expect(PipBasket.catching(at: 0.6, stillness: 0) == PipBasket.catching(at: 0.6))
+    }
+
+    @Test("He never looks round with his eyes shut: smiling at a catch or blinking, his gaze and head wait until they are open again, over 10 minutes")
+    func looksOnlyWithOpenEyes() {
+        let breath = { (t: Double) in -0.5 * degree * sin(2 * .pi * t / PipBasket.breathSeconds) }
+        // Any part of either face with his eyes closed: closing, closed or opening.
+        let shut = { (face: PipFaceMix) in PipMotionChecks.drawn(face).keys.contains(where: \.eyesClosed) }
+        var (smiles, blinks, moved, worst) = (0, 0, 0, 0.0)
+        var before = PipBasket.body(at: 0)
+        for step in 1 ... 600 * 120 {
+            let (was, time) = (Double(step - 1) / 120, Double(step) / 120)
+            let now = PipBasket.body(at: time)
+            if shut(now.face), !shut(before.face) { if now.face.to == .happy { smiles += 1 } else { blinks += 1 } }
+            if shut(before.face), shut(now.face) {
+                let head = abs((now.head - breath(time)) - (before.head - breath(was))) / degree
+                let gaze = hypot(now.gaze.x - before.gaze.x, now.gaze.y - before.gaze.y)
+                if head > 1e-6 || gaze > 1e-6 { moved += 1 }
+                worst = max(worst, head, gaze)
+            }
+            before = now
+        }
+        #expect(smiles == 100 && blinks > 60, "\(smiles) smiles, \(blinks) blinks")
+        #expect(moved == 0, "he looks round in \(moved) frames, by up to \(worst) in one")
     }
 
     @Test("In the maple his body stays inside its limits, his chest still, and nothing jumps, kinks or steps, by the measure of everything he does at home")
