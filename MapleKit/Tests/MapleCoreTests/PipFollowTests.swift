@@ -275,4 +275,34 @@ struct PipFollowTests {
             }
         }
     }
+
+    @Test("Every frame reads as many moments of the move before it, however its time rounds, so nothing flickers")
+    func sameMomentsEveryFrame() {
+        // From 0.8 s on there is a whole window to look back over. Two grids half a frame apart, as a screen may draw it.
+        let reads = (120 ..< 600).flatMap { [Double($0) / 120, (Double($0) + 0.5) / 120] }.map { time -> Int in
+            var calls = 0
+            _ = PipFollow.through(at: time, since: 0) { t in
+                calls += 1
+                return PipFollow.Motion(x: t)
+            }
+            return calls
+        }
+        #expect(Set(reads).count == 1, "\(Set(reads).sorted())")
+    }
+
+    @Test("Landing at full speed flings his ears nearly to their limit, and they get there without a step")
+    func hardLandingEars() {
+        // Down 1500 px, from rest, then still: 3000 px/s as he lands.
+        func ear(_ time: Double) -> Double {
+            PipFollow.through(at: time, since: 0) { t in PipFollow.Motion(lift: max(0, 1500 - 1500 * t * t)) }.body.nearEar / degree
+        }
+        for shift in [0, 0.5 / 120] {
+            let shown = stride(from: 0.6 + shift, through: 1.6, by: 1.0 / 120).map(ear)
+            let changes = zip(shown, shown.dropFirst()).map { $1 - $0 }
+            // As `PipNoSnaps` has it: how far a change is from the ones either side of it.
+            let worst = (1 ..< changes.count - 1).map { abs(changes[$0] - (changes[$0 - 1] + changes[$0 + 1]) / 2) }.max()!
+            #expect(worst < 0.9 * PipNoSnaps.stepLimit, "\(worst)°")
+            #expect(shown.min()! < -0.9 * PipLimits.ear / degree, "\(shown.min()!)°")
+        }
+    }
 }

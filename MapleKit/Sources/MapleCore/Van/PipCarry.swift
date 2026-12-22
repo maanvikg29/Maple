@@ -82,6 +82,8 @@ public enum PipCarry {
         public let seconds: Double
         /// His faces on the way.
         let faces: PipFaceTrack
+        /// When a face on the way has his eyes shut.
+        private let shut: [Shut]
         /// How long he takes to get down to where he sets off home from (on the trunk, a perch, in the air), and that
         /// place's height in the picture.
         private let downSeconds: Double
@@ -157,7 +159,16 @@ public enum PipCarry {
             legs.append(PipLeg(.settle, seconds: 0.25, facesLeft: false))
             self.legs = legs
             seconds = legs.reduce(0) { $0 + $1.seconds }
-            faces = Self.faces(along: legs)
+            let faces = Self.faces(along: legs)
+            self.faces = faces
+            shut = faces.keys.indices.filter { faces.keys[$0].face.eyesClosed }.map { index in
+                Shut(from: faces.keys[index].time, to: index + 1 < faces.keys.count ? faces.keys[index + 1].time : .infinity)
+            }
+        }
+
+        private struct Shut: Sendable, Equatable {
+            let from: Double
+            let to: Double
         }
 
         /// Down from where he was let go to `spot`, where he can stand: a fall (across too, when straight below is
@@ -209,11 +220,14 @@ public enum PipCarry {
             guard time.isFinite, time < seconds else { return .rest }
             var pose = rawPose(at: max(0, time))
             let moved = PipFollow.pose(at: max(0, time), since: 0, until: seconds) { t in
-                var raw = rawPose(at: t)
+                // Without his face: over 200 moments of the move are read for each frame, and none of them needs it.
+                var raw = moves(at: t)
                 if t < downSeconds { raw.lift = downTo - (raw.y - raw.lift) }
                 return raw
             }
+            let face = pose.body.face
             pose.body = moved.body
+            pose.body.face = face
             pose.stretchX = moved.stretchX
             pose.stretchY = moved.stretchY
             // His paws hang all the way, as they do while he is held. He takes hold of the ladle as he settles, once he
@@ -223,6 +237,13 @@ public enum PipCarry {
 
         /// The way's moves as designed, before follow-through, with his face.
         func rawPose(at time: Double) -> PipHomePose {
+            var pose = moves(at: time)
+            if time.isFinite, time < seconds { pose.body.face = faces.mix(at: max(0, time)) }
+            return pose
+        }
+
+        /// The way's moves as designed, without his face.
+        private func moves(at time: Double) -> PipHomePose {
             guard time.isFinite, time < seconds else { return .rest }
             var t = max(0, time)
             var pose = PipHomePose.rest
@@ -233,7 +254,6 @@ public enum PipCarry {
                 }
                 t -= leg.seconds
             }
-            pose.body.face = faces.mix(at: max(0, time))
             let open = eyesOpen(at: max(0, time))
             pose.body.gaze = PipGaze(x: pose.body.gaze.x * open, y: pose.body.gaze.y * open)
             return pose
@@ -243,10 +263,9 @@ public enum PipCarry {
         /// look out again once they open, as on his walks (spec §9: he never looks round with his eyes shut).
         private func eyesOpen(at time: Double) -> Double {
             var open = 1.0
-            for (index, key) in faces.keys.enumerated() where key.face.eyesClosed {
-                let opens = index + 1 < faces.keys.count ? faces.keys[index + 1].time : .infinity
-                open *= 1 - PipCurve.ease(PipCurve.part(time, key.time - 0.1, key.time))
-                    * (1 - PipCurve.ease(PipCurve.part(time, opens + 0.05, opens + 0.15)))
+            for closed in shut {
+                open *= 1 - PipCurve.ease(PipCurve.part(time, closed.from - 0.1, closed.from))
+                    * (1 - PipCurve.ease(PipCurve.part(time, closed.to + 0.05, closed.to + 0.15)))
             }
             return open
         }
@@ -496,7 +515,9 @@ struct PipLeg: Sendable, Equatable {
                 pose.shadow = 0
                 // Round a corner of the way he turns his head over a few frames, not in one.
                 let down = way.count > 1 ? Self.downward(way, at: distance) : length > 0 ? (to.y - from.y) / length : 0
-                PipGaits.climb(&pose, phase: phase, down: down, ramp: Self.ramp(distance, total, over: 50))
+                // On a climb too short for a full reach he reaches less far, or his arms would snap up and down again.
+                let reach = min(1, total / 120)
+                PipGaits.climb(&pose, phase: phase, down: down, ramp: reach * Self.ramp(distance, total, over: 50))
             case .run:
                 // Over most of a stride, so his pumping arm swings up into it rather than jerking.
                 PipGaits.run(&pose, phase: phase, ramp: Self.ramp(distance, total, over: 70))
@@ -531,11 +552,13 @@ struct PipLeg: Sendable, Equatable {
     }
 
     /// A falling body, feet first: arms up, ears trailing up, stretched a little, looking down at where he'll land.
-    /// It eases in over the fall's first moment and out over its last (less of it for a short drop), so the legs
-    /// either side meet it at rest.
+    /// It eases in over the fall's first moment and out over its last, so the legs either side meet it at rest. A short
+    /// drop has less of it, and one of a few px, over in a frame or two, next to none: he would only twitch.
     private static func falling(_ pose: inout PipHomePose, t: Double, seconds: Double) {
         let degree = PipCurve.degree
-        let held = PipCurve.window(t, 0, seconds, edge: min(0.12, seconds / 2)) * min(1, seconds / 0.3)
+        let part = min(1, seconds / 0.3)
+        let most = min(part, PipCurve.smoother(part))
+        let held = PipCurve.window(t, 0, seconds, edge: min(0.12, seconds / 2)) * most
         pose.stretchY = 1 + 0.05 * held
         pose.stretchX = 1 - 0.03 * held
         pose.body.nearArm = -20 * degree * held

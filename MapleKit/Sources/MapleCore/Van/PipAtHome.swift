@@ -8,7 +8,7 @@ public enum PipHome {
     /// His reaching paw, from his feet: where the ladle's handle is, and where a rake is held.
     public static let pawX = 71.0
     public static let pawY = -135.0
-    /// The middle of him, from his feet: what he turns about.
+    /// The middle of him, from his feet: a touch this close to it catches his eye (`PipAttention`).
     public static let middleX = -7.0
     public static let middleY = -115.0
     /// The middle of his head, from his feet.
@@ -33,17 +33,15 @@ public enum PipHome {
 
 /// How Pip stands on home's picture at one moment. Pure.
 ///
-/// An act can move him, lift him, turn him, squash and stretch him, flip him and make him smaller, step his two feet,
-/// which are cut apart from him, and bend him (`body`: his head, chest, ears, arms and tail, where his eyes look, and
-/// his face).
+/// An act can move him, lift him, squash and stretch him, flip him and make him smaller, step his two feet, which are
+/// cut apart from him, and bend him (`body`: his head, chest, ears, arms and tail, where his eyes look, and his face).
+/// He never turns as a whole; he bends instead (the owner, 29 Nov 2026: "remove pip doing rotation").
 public struct PipHomePose: Sendable, Equatable {
     /// Where his feet are on the ground, in the picture's pixels.
     public var x: Double
     public var y: Double
     /// Off the ground by this much; his shadow stays down.
     public var lift = 0.0
-    /// Turned about his middle, in radians, clockwise.
-    public var turn = 0.0
     /// Wider and taller than himself, from his feet: 1 is as drawn.
     public var stretchX = 1.0
     public var stretchY = 1.0
@@ -107,8 +105,7 @@ public enum PipPaw: Sendable, Equatable {
 extension PipHomePose {
     /// A point of his drawing (his close-up's pixels, `pip-from-van.jpg`), where it is on home's picture now. It is
     /// bent with his body (`PipBend`, through `limb`'s layer), stretched from his feet, sized, flipped and placed with
-    /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home. A whole-body `turn` is
-    /// not counted. That is harmless while the acts that place things with it set no turn, and Task 23 removes `turn`.
+    /// him. His feet are at (490, 680) in the close-up, which is drawn at half size at home.
     public func place(_ point: PipBendPoint, limb: PipLimb) -> (x: Double, y: Double) {
         let bent = PipBend(body: body, limb: limb).forward(point)
         let across = (bent.x - 490) / 2 * size * stretchX

@@ -35,8 +35,10 @@ public enum PipFollow {
     public static let squashLimit = 0.14
     public static let stretchLimit = 0.08
 
-    /// Radians his ears and arms are flung for each px/s² he speeds up going up (up flings them down).
+    /// Radians his ears and arms are flung for each px/s² he speeds up going up (up flings them down), his ears up to
+    /// `earMost`: a landing at full speed would throw them at their limit so fast that they stopped there in a frame.
     static let earFling = 1.2e-5
+    static let earMost = 24 * PipCurve.degree
     static let armFling = 0.6e-5
     /// Radians his tail swings for each px/s² he speeds up going forward (it swings back), up to `tailMost`.
     static let tailFling = 3e-5
@@ -60,7 +62,7 @@ public enum PipFollow {
         // Under half a spring step since the start no spring has moved yet: he is the move itself. (It also keeps
         // the samples either side of each moment to a few dozen however close to `since` a frame lands.)
         guard time - begin >= PipSpring.step / 2 else { return now }
-        let count = max(1, Int(((time - begin) / PipSpring.step).rounded(.up)))
+        let count = PipSpring.steps(over: time - begin)
         let h = (time - begin) / Double(count)
         let pad = max(1, Int((reach / h).rounded()))
         let span = Double(pad) * h
@@ -95,11 +97,12 @@ public enum PipFollow {
         let targets = (0 ... count).map { k -> [Double] in
             let s = samples[k + pad]
             let up = speedingUp(k) { $0.lift }
+            let ears = min(earMost, max(-earMost, earFling * up))
             let forward = s.facing * speedingUp(k) { $0.x }
             // Each spring follows what carries its part, plus the fling; the part's own move is added afterwards.
             return [
-                s.body.head - earFling * up,
-                s.body.head + earFling * up,
+                s.body.head - ears,
+                s.body.head + ears,
                 s.body.chest + armFling * up,
                 s.body.chest + armFling * up,
                 -min(tailMost, max(-tailMost, tailFling * forward)),

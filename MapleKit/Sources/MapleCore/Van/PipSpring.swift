@@ -27,6 +27,13 @@ public struct PipSpring: Sendable, Equatable {
     public static let window = 0.8
     public static let step = 1.0 / 240
 
+    /// How many steps `seconds` takes, each at most `step` long. A whole number of steps is that many however the
+    /// seconds round: one frame taking 192 and the next 193 read the move at different moments, and what followed it
+    /// flickered between them.
+    static func steps(over seconds: Double) -> Int {
+        max(1, Int((seconds / step - 1e-6).rounded(.up)))
+    }
+
     /// Where each spring is at `time`, following its own target: `target(s)` gives every target at time `s`, in the
     /// springs' order. It never looks back before `since` (an act's start), where it begins in step with its targets.
     /// A value that isn't a number counts as 0.
@@ -34,7 +41,7 @@ public struct PipSpring: Sendable, Equatable {
         guard time.isFinite else { return target(time.isNaN ? 0 : time).map(sane) }
         let begin = max(time - window, since.isFinite ? since : time - window)
         guard begin < time else { return target(time).map(sane) }
-        let count = max(1, Int(((time - begin) / step).rounded(.up)))
+        let count = steps(over: time - begin)
         let h = (time - begin) / Double(count)
         return run(springs, targets: (0 ... count).map { target(begin + Double($0) * h) }, step: h)
     }

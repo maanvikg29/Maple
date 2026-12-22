@@ -112,10 +112,6 @@ struct VanPipLayer: View {
 
     private func pip(_ pose: PipHomePose) -> some View {
         let facing = pose.facesLeft ? -1.0 : 1.0
-        // What he turns about: his middle, wherever his size and facing have put it.
-        let middle = unit(
-            PipHome.standX + PipHome.middleX * pose.size * facing, PipHome.standY + PipHome.middleY * pose.size * pose.stretchY
-        )
         let carried: (heap: Int, tip: Double)? = switch scene.basket {
         case let .carried(heap, tip): (heap, tip)
         case .bench, .away: nil
@@ -126,7 +122,6 @@ struct VanPipLayer: View {
         .scaleEffect(
             x: pose.size * pose.stretchX * facing, y: pose.size * pose.stretchY, anchor: unit(PipHome.standX, PipHome.standY)
         )
-        .rotationEffect(.radians(pose.turn), anchor: middle)
         .position(at(boxMiddle.x + pose.x - PipHome.standX, boxMiddle.y + pose.y - PipHome.standY - pose.lift))
     }
 

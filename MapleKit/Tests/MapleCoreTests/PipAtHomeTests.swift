@@ -36,7 +36,7 @@ struct PipAtHomeTests {
     func rest() {
         let scene = PipScene.rest
         #expect(scene.pose.x == PipHome.standX && scene.pose.y == PipHome.standY)
-        #expect(scene.pose.lift == 0 && scene.pose.turn == 0 && scene.pose.size == 1)
+        #expect(scene.pose.lift == 0 && scene.pose.size == 1)
         #expect(scene.pose.stretchX == 1 && scene.pose.stretchY == 1)
         #expect(scene.pose.body == .rest)
         #expect(!scene.pose.body.face.main.eyesClosed && !scene.pose.facesLeft && scene.pose.shadow == 1)
@@ -201,7 +201,6 @@ struct PipAtHomeTests {
             let b = after.scene.pose
             let moved = hypot(b.x - a.x, (b.y - b.lift) - (a.y - a.lift))
             #expect(moved < 14, "\(act) at \(after.time): moved \(moved)")
-            #expect(abs(b.turn - a.turn) < 0.2, "\(act) at \(after.time)")
             #expect(abs(b.size - a.size) < 0.03, "\(act) at \(after.time)")
             #expect(abs(b.stretchY - a.stretchY) < 0.04, "\(act) at \(after.time)")
         }
@@ -304,13 +303,6 @@ struct PipAtHomeTests {
             if hypot(later.x - b.x, later.y - b.y) < 1e-9 { found.append(frames[index].time) }
         }
         return found
-    }
-
-    @Test("Walking, he no longer rocks: no whole-body turn on a stroll or pottering")
-    func walkNoRock() {
-        for act in [PipAct.stroll, .potter] {
-            #expect(stride(from: 0.0, through: act.seconds, by: 1.0 / 60).allSatisfy { act.pose(at: $0).turn == 0 }, "\(act)")
-        }
     }
 
     @Test("Walking, his body dips as each foot lands, and his head bobs a moment after it")
@@ -479,7 +471,6 @@ struct PipAtHomeTests {
     func dance() {
         let frames = frames(of: .dance)
         #expect(frames.map(\.scene.pose.body.chest).min()! < -0.05 && frames.map(\.scene.pose.body.chest).max()! > 0.05)
-        #expect(frames.allSatisfy { $0.scene.pose.turn == 0 })
         #expect(frames.allSatisfy { abs($0.scene.pose.x - PipHome.standX) < 40 && $0.scene.pose.y == PipHome.standY })
         #expect(frames.map(\.scene.pose.lift).max()! > 8)
         #expect(frames.map { shown($0.scene, .note).count }.max()! >= 2)
@@ -568,7 +559,7 @@ struct PipAtHomeTests {
         let act = PipAct.nap
         let frames = frames(of: act)
         // He stays at his spot, upright: no lying down by the cat any more.
-        #expect(frames.allSatisfy { $0.scene.pose.x == PipHome.standX && $0.scene.pose.y == PipHome.standY && $0.scene.pose.turn == 0 })
+        #expect(frames.allSatisfy { $0.scene.pose.x == PipHome.standX && $0.scene.pose.y == PipHome.standY })
         // The yawn: arms up, chest and head back, ^ ^ eyes and an o mouth.
         let yawn = act.pose(at: 0.45)
         #expect(yawn.body.nearArm < -15 * degree && yawn.body.chest < -3 * degree && yawn.body.head < -4 * degree)
@@ -647,9 +638,8 @@ struct PipAtHomeTests {
         }
         // Standing at home he is never behind the basket's front, and he is his own size.
         #expect(frames.filter { $0.scene.pose.x > 900 }.allSatisfy { !$0.scene.inBasket })
-        // The leap is high, and he stays upright in it: no somersault (the owner, 29 Nov 2026: "remove pip doing rotation").
+        // The leap is high. He can't somersault in it: nothing turns him as a whole any more.
         #expect(frames.map(\.scene.pose.lift).max()! > 250)
-        #expect(frames.map { abs($0.scene.pose.turn) }.max()! < 0.2)
         // Popped up, a leaf sits on his head.
         let up = inside.filter { $0.scene.pose.y < PipHome.basketY + 5 && $0.scene.pose.lift == 0 }
         #expect(!up.isEmpty)
@@ -684,7 +674,6 @@ struct PipAtHomeTests {
         #expect(PipAct.ladleTwirl.pose(at: 1.45).body.head > 3 * degree)
         let busy = stride(from: 0.5, through: 2.2, by: 1.0 / 120).map { PipAct.ladleTwirl.pose(at: $0) }
         // His far paw turns it (spec §2.5: "His paw turns the ladle"): his arm circles twice, with the ladle.
-        #expect(busy.allSatisfy { $0.turn == 0 })
         let arms = busy.map(\.body.farArm)
         #expect(arms.max()! > 10 * degree && arms.min()! < -10 * degree)
         // Out to the side at a quarter turn (0.74 s), and through the middle when the bowl is straight up (0.953 s)
@@ -712,7 +701,7 @@ struct PipAtHomeTests {
         let arms = sweeping.map(\.pose.body.farArm)
         #expect(arms.max()! - arms.min()! > 20 * degree)
         #expect(sweeping.allSatisfy { $0.pose.body.head > 4 * degree && $0.pose.body.gaze.y > 0.5 })
-        #expect(sweeping.allSatisfy { $0.handOut == 1 && $0.pose.turn == 0 })
+        #expect(sweeping.allSatisfy { $0.handOut == 1 })
         #expect(PipAct.rake.pose(at: 3).body.face.main == .focused)
         #expect(PipAct.rake.pose(at: 6.0).body.face.main == .content)
     }
@@ -792,7 +781,6 @@ struct PipAtHomeTests {
         let busy = stride(from: 1.0, through: 3.8, by: 1.0 / 120).map { PipAct.juggle.pose(at: $0).body }
         #expect(busy.map(\.nearArm).min()! < -10 * degree && busy.map(\.farArm).min()! < -6 * degree)
         #expect(busy.allSatisfy { $0.face.main == .focused || $0.face.main.eyesClosed })
-        #expect(stride(from: 0.0, through: PipAct.juggle.seconds, by: 1.0 / 60).allSatisfy { PipAct.juggle.pose(at: $0).turn == 0 })
     }
 
     @Test("The leaf jump: he leans right back and looks up, follows the leaf down, jumps arms up, wiggles his head when he has it")
@@ -806,7 +794,6 @@ struct PipAtHomeTests {
         #expect(wiggle.map(\.nearEar).max()! - wiggle.map(\.nearEar).min()! > 8 * degree)
         #expect(PipAct.leafJump.pose(at: 1.9).body.face.main == .surprised)
         #expect(PipAct.leafJump.pose(at: 2.6).body.face.main == .happy)
-        #expect(stride(from: 0.0, through: PipAct.leafJump.seconds, by: 1.0 / 60).allSatisfy { PipAct.leafJump.pose(at: $0).turn == 0 })
     }
 
     @Test("He holds the caught leaf in his reaching paw, which comes out to grip it and goes back after")
@@ -835,7 +822,6 @@ struct PipAtHomeTests {
         let looking = stride(from: 2.8, through: 4.1, by: 1.0 / 120).map { PipAct.basket.scene(at: $0) }
         #expect(looking.map(\.pose.body.head).max()! - looking.map(\.pose.body.head).min()! > 5 * degree)
         #expect(looking.map(\.pose.body.gaze.x).max()! - looking.map(\.pose.body.gaze.x).min()! > 1)
-        #expect(looking.allSatisfy { $0.pose.turn == 0 })
         for scene in looking {
             let leaf = leaves(scene)[0]
             #expect(abs(leaf.turn - (0.3 + scene.pose.body.head)) < 1e-9)

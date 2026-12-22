@@ -185,7 +185,7 @@ struct PipCarryTests {
         let frames = stride(from: 0.0, through: 3, by: 1.0 / 30).map {
             PipCarry.held(feetX: 900, feetY: 800, facesLeft: false, time: $0)
         }
-        #expect(frames.allSatisfy { $0.pose.turn == 0 && $0.pose.body.chest == 0 && $0.pose.body.head == 0 })
+        #expect(frames.allSatisfy { $0.pose.body.chest == 0 && $0.pose.body.head == 0 })
     }
 
     @Test("Held still under a finger he doesn't freeze: he wriggles and his tail swishes, as well as kicking")
@@ -417,7 +417,6 @@ struct PipCarryTests {
             let plan = PipCarry.Return(x: drop.x, y: drop.y, facesLeft: false)
             for frame in frames(plan) {
                 #expect(frame.pose.body.chest >= 0 && frame.pose.body.chest <= 3 * degree + 1e-9, "\(drop) at \(frame.time)")
-                #expect(frame.pose.turn == 0, "\(drop) at \(frame.time)")
             }
             #expect(plan.scene(at: plan.seconds - 0.3).pose.body.chest == 0, "\(drop)")
         }
@@ -477,7 +476,7 @@ struct PipCarryTests {
             return frame.pose.lift > 30 && feetY > foot.y - 5 && frame.pose.shadow > 0.2 && frame.pose.shadow < 0.8
         }
         #expect(!leap.isEmpty)
-        #expect(leap.allSatisfy { $0.pose.turn == 0 && $0.pose.body.farArm < -5 * degree && $0.pose.body.nearEar > 2 * degree })
+        #expect(leap.allSatisfy { $0.pose.body.farArm < -5 * degree && $0.pose.body.nearEar > 2 * degree })
     }
 
     /// The way's moves as designed (before follow-through), at 120 a second.
