@@ -15,7 +15,8 @@ prints:
 - a last line, `frames <n>, still <n>, most <change>`.
 It writes <name>-sheet.jpg next to the frames folder (every fourth frame, eight across, each with its time) and, with
 `--gif`, <name>.gif (every second frame, at its real speed). Both show the box only, when there is one. A GIF's frames
-share one palette of 128 colours, so what holds still costs nothing: a few seconds of Pip over a held picture take a few
+share one palette of 128 colours, and a pixel that changed by 10 levels or less keeps the colour it had, so a slow fade
+goes in small steps. What holds still costs nothing: a few seconds of Pip over a held picture take a few
 hundred KB, and a film, where the camera moves, about half a megabyte a second.
 
 `--beside <frames folder>` writes <name>.gif as two clips side by side, for comparing a build with the one before it:

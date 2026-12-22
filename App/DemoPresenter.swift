@@ -1,5 +1,6 @@
 #if DEBUG
 import MapleCore
+import MapleDesign
 import SwiftUI
 
 /// DEBUG only: opens the app-level screens named by `-MapleDemoPresent` on launch, so each can be screenshotted
@@ -30,6 +31,8 @@ private struct DemoPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Home holds its frame under a cover, as under its own (`HomeView`), so a film here costs what a real one does.
+            .environment(\.treeScenesPaused, cover != nil)
             .fullScreenCover(item: $cover) { presentation in
                 switch presentation {
                 case .reveal: RevealFlow()

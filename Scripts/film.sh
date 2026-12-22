@@ -10,6 +10,7 @@
 # 4. Prints how much the frames change inside the box (Scripts/frame_changes.py: still stretches, then the biggest
 #    changes) and writes <out-dir>/<name>-sheet.jpg, of the box only when there is one. The box is in the frames'
 #    pixels, half the screenshot's.
+# A relative <out-dir> is taken from the repo's root.
 #
 # Exit 0: filmed and measured. Exit 1: a step failed (the message says which). Exit 64: wrong usage.
 set -euo pipefail
@@ -50,10 +51,13 @@ SIMULATOR="$SIMULATOR" zsh Scripts/shoot.sh "$NAME" "$OUT" --no-build --wait 0 -
   || { print -u2 "film.sh: the launch failed (Scripts/shoot.sh)"; exit 1; }
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$NAME.mp4" > "$OUT/$NAME.record.log" 2>&1 &
 RECORDER=$!
+# Stopped part way (Ctrl-C, or killed), it doesn't leave its recorder running.
+trap 'kill -INT $RECORDER 2> /dev/null; exit 1' INT TERM
 sleep "$LENGTH"
 # Ctrl-C ends the recording and writes the file; a recorder that already stopped has left its reason in the log.
 kill -INT $RECORDER 2> /dev/null || true
 wait $RECORDER || true
+trap - INT TERM
 [[ -s $OUT/$NAME.mp4 ]] || { print -u2 "film.sh: no video; see $OUT/$NAME.record.log"; exit 1; }
 rm -rf "$OUT/$NAME-frames"
 xcrun swift Scripts/video_frames.swift "$OUT/$NAME.mp4" "$OUT/$NAME-frames" 0.05 603 > /dev/null \

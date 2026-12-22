@@ -74,7 +74,7 @@ struct HomeView: View {
         }
         // Under a full-screen cover (the reveal, the Tree view) the scene and the sky hold their frame.
         // Paused under a cover, and under Profile's full-height sheet, which hides home too.
-        .environment(\.treeScenesPaused, cover != nil || sheet == .profile)
+        .transformEnvironment(\.treeScenesPaused) { $0 = $0 || cover != nil || sheet == .profile }
         .background(theme.colors.background)
         .toolbarVisibility(.hidden, for: .navigationBar)
         .navigationDestination(item: $pushedLeaf) { speciesID in

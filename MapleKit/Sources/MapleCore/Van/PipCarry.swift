@@ -112,6 +112,8 @@ public enum PipCarry {
                     // Below where the bark shows he leaps from where he is.
                     foot = drop
                 }
+                // He turns to face the way he leaps, as he does off a perch.
+                if abs(HomeGround.leapTo.x - foot.x) > 2 { facing = HomeGround.leapTo.x < foot.x }
                 let leap = max(0.45, sqrt(max(0, HomeGround.leapTo.y - foot.y) / 1800))
                 legs.append(PipLeg(.leap(from: foot, to: HomeGround.leapTo), seconds: leap, facesLeft: facing))
                 legs.append(PipLeg(.land(HomeGround.leapTo, hard: true), seconds: 0.5, facesLeft: facing))
@@ -410,8 +412,8 @@ struct PipLeg: Sendable, Equatable {
     }
 
     /// `legs`, from facing the way he was, without the turns that would be over in less than `briefest`: the whole of
-    /// him is mirrored as he turns, so there and straight back again is a flicker. For a few steps that short he goes
-    /// on facing as he did.
+    /// him is mirrored as he turns, so there and straight back again is a flicker. For that long he goes on facing as he
+    /// did, even if it means a short slide backward (up to 0.19 s and about 85 px).
     static func withoutBriefTurns(_ legs: [PipLeg], facingLeft: Bool, briefest: Double = 0.2) -> [PipLeg] {
         var legs = legs
         var facing = facingLeft

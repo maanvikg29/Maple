@@ -659,6 +659,34 @@ struct PipCarryTests {
         }
     }
 
+    @Test("He faces the way he goes home: he never moves backward for a fifth of a second, on the ground or in the air")
+    func facesWhereHeGoes() {
+        for x in stride(from: 40.0, through: 1820, by: 90) {
+            for y in stride(from: 560.0, through: 2140, by: 100) {
+                for heldFacingLeft in [false, true] {
+                    let plan = PipCarry.Return(x: x, y: y, facesLeft: heldFacingLeft)
+                    let step = 1.0 / 60
+                    var last = plan.feet(at: 0)
+                    var backward = (seconds: 0.0, px: 0.0)
+                    var worst = (seconds: 0.0, px: 0.0)
+                    for time in stride(from: step, through: plan.seconds, by: step) {
+                        let feet = plan.feet(at: time)
+                        let across = feet.x - last.x
+                        last = feet
+                        guard abs(across) > 0.5, plan.rawPose(at: time - step / 2).facesLeft == (across > 0) else {
+                            backward = (0, 0)
+                            continue
+                        }
+                        backward = (backward.seconds + step, backward.px + abs(across))
+                        if backward.seconds > worst.seconds { worst = backward }
+                    }
+                    // (The few px he comes across onto the trunk or a landing are no walk.)
+                    #expect(worst.seconds < 0.22 || worst.px < 25, "let go at (\(x), \(y)), facing left \(heldFacingLeft): \(worst)")
+                }
+            }
+        }
+    }
+
     @Test("On no way home does he reach for the hanging ladle while he faces away from it, and he has hold of it at the end")
     func neverReachesBehindHim() {
         for (point, facesLeft) in waysHome {
