@@ -131,19 +131,23 @@ struct VanFilmStage: View {
                 }
                 if frame.pailOnGround {
                     let pail = PipFall.pail(at: tumble)
-                    Image("VanTreeBasket")
-                        .resizable()
-                        .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
+                    // As the session drew it, holding what hasn't spilt yet.
+                    // Task 25: `VanFilmPlayer` says it was full (1) however long the session ran; pass the real fraction.
+                    let left = PipFall.heapLeft(at: tumble, from: PipBasket.heap(fraction: settledFraction))
+                    VanPipBasket(heap: left, unit: VanTreePip.width / PipSquare.width * scale)
                         .rotationEffect(.radians(pail.turn), anchor: VanTreePip.pailMiddle)
                         .position(place(pail.x, pail.y))
                 }
                 if frame.tumbling {
-                    // His paw is empty: the basket has flown.
+                    // His paw holds the basket until it flies (`PipFall.pawOut`), then is empty. He falls feet first and
+                    // never turns over (`PipFall`), and squashes about his feet, as the films' maple Pip does.
                     let pose = PipFall.pose(at: tumble)
-                    VanTreePipFigure(feet: .still, heap: nil, body: .rest, unit: VanTreePip.width / PipSquare.width * scale)
-                        .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
-                        .rotationEffect(.radians(pose.turn))
-                        .position(place(pose.x, pose.y))
+                    VanTreePipFigure(
+                        feet: pose.feet, heap: nil, body: pose.body, unit: VanTreePip.width / PipSquare.width * scale,
+                        handOut: PipFall.pawOut(at: tumble)
+                    )
+                    .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: VanTreePip.feet)
+                    .position(place(pose.x, pose.y))
                 }
             }
             if let pip = frame.tree {

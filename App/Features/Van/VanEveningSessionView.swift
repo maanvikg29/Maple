@@ -64,7 +64,6 @@ struct VanEveningSessionView: View {
                         VanTreeLandscape(canvas: canvas, size: proxy.size, time: 0)
                         VanTreePipFigure(feet: .still, heap: nil, body: Self.asleep, unit: VanTreePip.width / PipSquare.width * scale)
                             .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
-                            .rotationEffect(.radians(pose.turn))
                             .position(place(pose.x, pose.y))
                         Self.night
                             .blendMode(.multiply)
