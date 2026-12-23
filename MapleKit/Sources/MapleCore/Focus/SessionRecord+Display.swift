@@ -18,6 +18,19 @@ extension SessionRecord {
         return max(0, plannedEnd.timeIntervalSince(date))
     }
 
+    /// How far through its planned length the session is at `date`, 0 to 1: Pip's basket fills with it. A break never
+    /// moves the planned end, so it doesn't move this either.
+    public func countdownFraction(at date: Date) -> Double {
+        let length = plannedEnd.timeIntervalSince(countdownStart)
+        guard length > 0 else { return 1 }
+        return min(1, max(0, date.timeIntervalSince(countdownStart) / length))
+    }
+
+    /// How far it got by its end (its planned end, when none was written): how full Pip's basket is as he falls.
+    public var fractionAtEnd: Double {
+        countdownFraction(at: end?.placed ?? plannedEnd)
+    }
+
     /// The preset's one break is running at `date`: started, not ended by "Back to studying", and not yet run out (it
     /// stops at the planned end).
     public func isInBreak(at date: Date) -> Bool {

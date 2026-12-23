@@ -18,7 +18,8 @@ BINARIES=("$APP/Maple" "$APP/PlugIns/MapleWidgets.appex/MapleWidgets")
 # ReminderDemo, SleepDemo, FocusDemo, FocusDemoPresenter and LiveActivityDemo. A bare `Preview` would also hit
 # SharePreview and similar real names, so the preview types are named. `LedgerInspect` covers LedgerInspection and
 # LedgerInspector; FakeAppPicker and PickerChoice are the DEBUG fake app picker's.
-FORBIDDEN='PreviewBlockingService|PreviewLeafShareProvider|RecordingLiveActivityController|Demo|DesignSystemView|LedgerInspect|FakeAppPicker|PickerChoice'
+# PipPoseBench is Pip's DEBUG bench of limit poses.
+FORBIDDEN='PreviewBlockingService|PreviewLeafShareProvider|RecordingLiveActivityController|Demo|DesignSystemView|LedgerInspect|PipPoseBench|FakeAppPicker|PickerChoice'
 FOUND=""
 for BINARY in "${BINARIES[@]}"; do
   [[ -f "$BINARY" ]] || { echo "No binary at $BINARY" >&2; exit 2; }

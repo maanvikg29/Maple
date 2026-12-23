@@ -1,5 +1,6 @@
 import MapleCore
 import MapleDesign
+import MapleServices
 import SwiftUI
 
 /// Home's picture, its moving parts and Pip, drawn at its fit: home itself (`VanHomeView`) and Pip's films
@@ -14,6 +15,8 @@ struct VanHomeScene: View {
     /// Pip is away in a film, and whether his basket waits on the bench.
     var away = false
     var basketOnBench = true
+    /// A film: his basket waits on the bench turned as he takes it and sets it down (`VanPipLayer.benchFacesLeft`).
+    var benchFacesLeft = false
 
     var body: some View {
         let canvas = VanCanvas.home
@@ -28,7 +31,7 @@ struct VanHomeScene: View {
             if let ambience {
                 VanAmbientLayer(part: .behind, time: ambience, canvas: canvas, size: size)
             }
-            VanPipLayer(scene: pip, canvas: canvas, size: size, inMaple: inMaple, away: away, basketOnBench: basketOnBench)
+            VanPipLayer(scene: pip, canvas: canvas, size: size, inMaple: inMaple, away: away, basketOnBench: basketOnBench, benchFacesLeft: benchFacesLeft)
             if let ambience {
                 VanAmbientLayer(part: .front, time: ambience, canvas: canvas, size: size)
             }
@@ -41,10 +44,12 @@ struct VanHomeScene: View {
 /// over it fading out as the scenes melt into each other (their canopies are the same pixels), and the leaf counter.
 struct VanFilmStage: View {
     let film: VanFilm
-    /// Seconds into the film: the clouds, the lights, the falling leaves, and Pip's breathing and blinks.
+    /// Seconds into the film: the clouds, the lights and the falling leaves.
     let time: Double
     /// How far through the session: the leaves in his basket once he is settled in the fork.
     var settledFraction = 0.0
+    /// What showed before the film, for it to take Pip from.
+    var join = VanFilmJoin(maple: nil)
     /// The leaf counter in the end film: the leaves before the session, and with its leaves tipped in.
     var leaves: (before: Int, after: Int)?
     /// Calm (`VanTreeSessionView`): no falling leaves in the maple, and its clouds stand still.
@@ -55,13 +60,16 @@ struct VanFilmStage: View {
     var body: some View {
         ZStack {
             GeometryReader { proxy in
-                picture(film.frame(at: time, k: Self.k(proxy.size)), size: proxy.size)
+                picture(film.frame(at: time, k: Self.k(proxy.size), joining: join), size: proxy.size)
             }
             .ignoresSafeArea()
+            // Every frame comes from the film's own clock. An animation from outside, such as the session's words fading
+            // in as he turns round in the fork, would otherwise ease his turn too, and he'd pass through edge-on.
+            .transaction { $0.animation = nil }
             // The counter where home has it, under the status bar.
             if let leaves {
                 GeometryReader { proxy in
-                    let frame = film.frame(at: time, k: Self.k(proxy.size))
+                    let frame = film.frame(at: time, k: Self.k(proxy.size), joining: join)
                     let count = leaves.before + Int((frame.counter * Double(leaves.after - leaves.before)).rounded())
                     VanCounter(value: "\(count)", icon: "VanIconBasket", label: "leaves", compact: false, spoken: count == 1 ? "1 leaf" : nil)
                         .contentTransition(.numericText(value: Double(count)))
@@ -86,7 +94,8 @@ struct VanFilmStage: View {
             }
             if frame.dissolve < 1 {
                 VanHomeScene(
-                    size: size, ambience: time, pip: livened(frame.home), away: frame.home == nil, basketOnBench: frame.basketOnBench
+                    size: size, ambience: VanFilm.homeMovesFrom + time, pip: frame.home ?? .rest, away: frame.home == nil,
+                    basketOnBench: frame.basketOnBench, benchFacesLeft: true
                 )
                 .scaleEffect(camera.zoom)
                 .offset(x: (928 - camera.x) * homeScale * camera.zoom, y: (2018 - camera.y) * homeScale * camera.zoom)
@@ -101,12 +110,6 @@ struct VanFilmStage: View {
     static func k(_ size: CGSize) -> Double {
         let home = VanCanvas.home.scale(width: size.width, height: size.height)
         return home > 0 ? VanCanvas.tree.scale(width: size.width, height: size.height) / home : 1
-    }
-
-    private func livened(_ scene: PipScene?) -> PipScene {
-        guard var scene else { return .rest }
-        PipIdle.liven(&scene.pose, at: time)
-        return scene
     }
 
     /// The session's maple scene at its own fit, with Pip in it as the frame has him.
@@ -129,26 +132,27 @@ struct VanFilmStage: View {
                         .opacity(puff.opacity)
                         .position(place(puff.x, puff.y))
                 }
-                if frame.pailOnGround {
-                    let pail = PipFall.pail(at: tumble)
-                    Image("VanTreeBasket")
-                        .resizable()
-                        .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
+                if let pail = frame.pail {
+                    // As the session drew it, holding what hasn't spilt yet.
+                    let left = PipFall.heapLeft(at: tumble, from: PipBasket.heap(fraction: settledFraction))
+                    VanPipBasket(heap: left, unit: VanTreePip.width / PipSquare.width * scale)
+                        .scaleEffect(x: 1 + (1 - pail.squash) * 0.5, y: pail.squash, anchor: VanTreePip.pailMiddle)
                         .rotationEffect(.radians(pail.turn), anchor: VanTreePip.pailMiddle)
                         .position(place(pail.x, pail.y))
                 }
-                if frame.tumbling {
-                    let pose = PipFall.pose(at: tumble)
-                    Image("VanTreePipRest")
-                        .resizable()
-                        .frame(width: VanTreePip.width * scale, height: VanTreePip.height * scale)
-                        .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: .bottom)
-                        .rotationEffect(.radians(pose.turn))
-                        .position(place(pose.x, pose.y))
+                if let pose = frame.fall {
+                    // His paw holds the basket until it flies, then is empty, up in the air (`PipFall.pawOut`). He falls feet first and
+                    // never turns over (`PipFall`), and squashes about his feet, as the films' maple Pip does.
+                    VanTreePipFigure(
+                        feet: pose.feet, heap: nil, body: pose.body, unit: VanTreePip.width / PipSquare.width * scale,
+                        handOut: frame.treeHandOut
+                    )
+                    .scaleEffect(x: 1 + (1 - pose.squash) * 0.5, y: pose.squash, anchor: VanTreePip.feet)
+                    .position(place(pose.x, pose.y))
                 }
             }
             if let pip = frame.tree {
-                treePip(pip, heap: frame.treeHeap, canvas: canvas, scale: scale, size: size)
+                treePip(pip, heap: frame.treeHeap, handOut: frame.treeHandOut, canvas: canvas, scale: scale, size: size)
             }
             if let tumble = frame.tumble {
                 // The basket's leaves, out of its mouth, fluttering down and lying on the grass.
@@ -167,18 +171,17 @@ struct VanFilmStage: View {
     }
 
     @ViewBuilder
-    private func treePip(_ pose: TreePipPose, heap: Int?, canvas: VanCanvas, scale: Double, size: CGSize) -> some View {
-        let idle = PipIdle.pose(at: time)
+    private func treePip(
+        _ pose: TreePipPose, heap: Int?, handOut: Double?, canvas: VanCanvas, scale: Double, size: CGSize
+    ) -> some View {
         if pose.settled {
-            VanTreePipCollecting(fraction: settledFraction, time: time, still: false, idle: idle, scale: scale)
+            // The session's Pip, where its catches are: the start film hands him over there, and the end films take him.
+            VanTreePipCollecting(fraction: settledFraction, time: pose.catchClock ?? 0, still: pose.catchClock == nil, scale: scale)
                 .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: size))
         } else {
             let square = VanTreePip.width / PipSquare.width
-            VanTreePipFigure(feet: pose.feet, heap: heap, blinking: idle.asleep, unit: square * scale)
-                .scaleEffect(
-                    x: (pose.facesLeft ? -1 : 1) * (1 + (1 - pose.squash) * 0.5), y: pose.squash * idle.stretchY, anchor: VanTreePip.feet
-                )
-                .rotationEffect(.radians(pose.lean), anchor: VanTreePip.feet)
+            VanTreePipFigure(feet: pose.feet, heap: heap, body: pose.body, unit: square * scale, handOut: handOut)
+                .scaleEffect(x: (pose.facesLeft ? -1 : 1) * (1 + (1 - pose.squash) * 0.5), y: pose.squash, anchor: VanTreePip.feet)
                 .position(canvas.point(
                     pose.x + (0.5 - VanTreePip.feet.x) * VanTreePip.width, pose.y + (0.5 - VanTreePip.feet.y) * VanTreePip.height, in: size
                 ))
@@ -190,18 +193,32 @@ struct VanFilmStage: View {
 struct VanFilmPlayer: View {
     let film: VanFilm
     var leaves: (before: Int, after: Int)?
+    /// How far through the session the maple's Pip is; nil for none yet in the start film, and all of it in an end film.
+    var settledFraction: Double?
+    /// When the clock of the session's catches read 0, for an end film to take Pip from them; nil from a still Pip.
+    var catchesFrom: Date?
     let onDone: () -> Void
     /// DEBUG `-MapleDemoFilm <film>:<seconds>`: one frame, held.
     var heldAt: Double?
 
+    @Environment(CollectionStore.self) private var collection
+    @Environment(\.mapleClock) private var clock
     @State private var began = Date()
     @State private var finished = false
 
     var body: some View {
+        let isEvening = collection.phase(at: clock.now()).isEvening
         ZStack {
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: finished || heldAt != nil)) { timeline in
                 let time = heldAt ?? (finished ? film.seconds : timeline.date.timeIntervalSince(began))
-                VanFilmStage(film: film, time: time, settledFraction: film == .start ? 0 : 1, leaves: leaves)
+                VanFilmStage(
+                    film: film, time: time, settledFraction: settledFraction ?? (film == .start ? 0 : 1),
+                    join: VanFilmJoin(
+                        maple: catchesFrom.map { began.timeIntervalSince($0) }, home: heldAt == nil ? began.timeIntervalSinceReferenceDate : nil,
+                        evening: isEvening
+                    ),
+                    leaves: leaves
+                )
             }
             VanStatusShade()
         }

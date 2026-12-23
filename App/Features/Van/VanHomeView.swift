@@ -7,9 +7,11 @@ import SwiftUI
 /// button (syrup van design §5.1). Everything is done from here: the pot on the stove cooks a leaf, and the round
 /// buttons beside the timer's open the study record and the machines.
 ///
-/// Pip is alive in the picture (`PipStage`): he breathes and his tail swishes, a tap makes him hop, cooking and a
-/// finished session make him dance, and now and then he does something of his own. While a session runs, and with
-/// Reduce Motion, he keeps to his place.
+/// Pip is alive in the picture (`PipStage`). He breathes, looks about and blinks, and now and then he does something of
+/// his own. A tap on him makes him hop; a touch near him, or a leaf falling past, catches his eye; cooking and a
+/// finished session make him dance. In the evening his face is sleepier. While a session runs he keeps to his place.
+/// With Reduce Motion he keeps still and only his face answers, fading softly: a smile for 1.5 s when he is tapped,
+/// and sleepy in the evening (spec `2026-11-30-pip-alive-design.md` §2.9).
 struct VanHomeView: View {
     let model: VanHomeModel
     let now: Date
@@ -26,6 +28,8 @@ struct VanHomeView: View {
     /// A session runs (an evening's too, during which he stays at his spot): he does nothing of his own, and can't be
     /// picked up.
     let isSessionRunning: Bool
+    /// The clock is in the evening, wind-down or the night (`NowPhase.isEvening`): his idle faces are sleepier.
+    let isEvening: Bool
     let onEnter: () -> Void
     let onCook: () -> Void
     let onMachines: () -> Void
@@ -62,6 +66,14 @@ struct VanHomeView: View {
     /// Not in Low Power Mode either, where the picture holds still and couldn't show him getting home.
     private var pipPlays: Bool { !reduceMotion && !holdsStill && !isSessionRunning && heldPip == nil }
 
+    /// With Reduce Motion he can't hop, but a tap on him still makes him smile.
+    private var pipSmiles: Bool { reduceMotion && !isCovered && !isSessionRunning && heldPip == nil }
+
+    /// With Reduce Motion, when his face next fades from one to another (or is fading now): the picture is drawn only
+    /// for that.
+    private var stillFade: Range<Double>? { reduceMotion && !isCovered ? pip.nextStillFade(after: Self.moment()) : nil }
+    @State private var isStillFading = false
+
     /// The gesture's base view (`VanView.following`), and the pinch and the drag so far, each from its own start.
     private struct Looking: Equatable {
         var base: VanView
@@ -96,11 +108,16 @@ struct VanHomeView: View {
                 let shown = view.shown(width: proxy.size.width, height: proxy.size.height)
                 ZStack {
                     // The picture, alive: its smoke, flags, fire, lights and cat, Pip, and the maple's leaves coming
-                    // down over everything. With Reduce Motion the picture is as it is, and Pip with it.
-                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || heldPip != nil || holdsStill)) { timeline in
+                    // down over everything. With Reduce Motion the picture is as it is, and Pip with it, except his
+                    // face, which fades as it changes: the picture runs only for the fade, and the timeline's date is
+                    // old when it holds, so the moment is now.
+                    TimelineView(
+                        .animation(minimumInterval: 1.0 / 60, paused: reduceMotion ? !isStillFading : heldPip != nil || holdsStill)
+                    ) { timeline in
                         VanHomeScene(
                             size: proxy.size, ambience: reduceMotion ? nil : heldAmbience ?? timeline.date.timeIntervalSince(appeared),
-                            pip: heldPip ?? pip.scene(at: timeline.date.timeIntervalSinceReferenceDate, still: reduceMotion), inMaple: inMaple
+                            pip: heldPip ?? shownPip(at: timeline.date),
+                            inMaple: inMaple
                         )
                     }
                     // For VoiceOver, which can't tap a place in a picture: the pot and Pip. (The timer and the machines
@@ -110,8 +127,8 @@ struct VanHomeView: View {
                         width: length(210), height: length(180), action: onCook
                     )
                     .position(canvas.point(764, 1220, in: proxy.size))
-                    if pipPlays {
-                        spoken("Pip", hint: "Makes him hop", width: length(220), height: length(260)) { pip.tapped(at: Self.moment()) }
+                    if pipPlays || pipSmiles {
+                        spoken("Pip", hint: pipPlays ? "Makes him hop" : "Makes him smile", width: length(220), height: length(260), action: tapPip)
                             .position(canvas.point(PipHome.standX - 25, PipHome.standY - 125, in: proxy.size))
                     }
                 }
@@ -120,18 +137,7 @@ struct VanHomeView: View {
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture().onEnded { tap in
                     let at = canvas.source(x: tap.location.x, y: tap.location.y, width: proxy.size.width, height: proxy.size.height)
-                    // Pip first, wherever he has got to: he can stand in front of the pot.
-                    let moment = Self.moment()
-                    if pipPlays, pip.scene(at: moment).pose.contains(x: at.x, y: at.y) {
-                        pip.tapped(at: moment)
-                        return
-                    }
-                    // Only the pot and the boiler; the timer has its own button, so a stray tap never opens it.
-                    switch VanHomeTarget.at(x: at.x, y: at.y) {
-                    case .pot: onCook()
-                    case .machines: onMachines()
-                    case nil: break
-                    }
+                    tapPicture(at: HomePoint(at.x, at.y))
                 })
                 .scaleEffect(shown.zoom)
                 .offset(x: shown.x, y: shown.y)
@@ -143,6 +149,10 @@ struct VanHomeView: View {
                     if !down { finishDragging(in: proxy.size) }
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: cooked)
+                #if DEBUG
+                // At each size, not as it appears: home is first laid out much smaller than the screen.
+                .onChange(of: proxy.size, initial: true) { _, size in showDemoZoom(in: size, canvas: canvas) }
+                #endif
             }
             .ignoresSafeArea()
             VanStatusShade()
@@ -173,17 +183,80 @@ struct VanHomeView: View {
                 try? await Task.sleep(for: .seconds(next.act.seconds))
             }
         }
-        #if DEBUG
-        .onAppear(perform: showDemoPip)
-        #endif
+        .task(id: stillFade) {
+            isStillFading = false
+            guard let fade = stillFade else { return }
+            try? await Task.sleep(for: .seconds(max(0, fade.lowerBound - Self.moment())))
+            guard !Task.isCancelled else { return }
+            isStillFading = true
+            // A moment past its end, so the last frame drawn has the new face whole.
+            try? await Task.sleep(for: .seconds(max(0, fade.upperBound - Self.moment()) + 0.05))
+            guard !Task.isCancelled else { return }
+            isStillFading = false
+        }
+        .onChange(of: inMaple == nil) { pip.ambienceStart = leavesStart }
+        .onChange(of: isEvening) { _, isEvening in pip.setEvening(isEvening, at: Self.moment()) }
+        .onAppear {
+            // Before the first frame, so home opened in the evening never shows the day's Pip. The picture's leaves
+            // count from `appeared`, however long home is covered or away.
+            pip.homeOpens(at: Self.moment(), evening: isEvening, ambienceStart: leavesStart)
+            #if DEBUG
+            showDemoPip()
+            #endif
+        }
+    }
+
+    /// When the picture's falling leaves started, for him to watch them; nil while he is up in the maple, since he
+    /// looks at them from his spot by the ladle.
+    private var leavesStart: Double? { inMaple == nil ? appeared.timeIntervalSinceReferenceDate : nil }
+
+    /// The frame of him to draw. In Low Power Mode the picture holds one frame, so he stands as he is drawn: any other
+    /// moment could be held with his eyes shut, or half way through something.
+    private func shownPip(at date: Date) -> PipScene {
+        if reduceMotion { return pip.scene(at: Self.moment(), still: true) }
+        return isLowPower ? .rest : pip.scene(at: date.timeIntervalSinceReferenceDate)
+    }
+
+    /// A tap on Pip: he hops, or with Reduce Motion he smiles.
+    private func tapPip() {
+        pip.tapped(at: Self.moment(), still: reduceMotion)
+    }
+
+    /// A tap at `spot` in the picture. Pip comes first, wherever he has got to: he can stand in front of the pot. A tap
+    /// anywhere else catches his eye if it is near him, and the pot and the boiler open. Only those two: the timer has
+    /// its own button, so a stray tap never opens it.
+    private func tapPicture(at spot: HomePoint) {
+        let moment = Self.moment()
+        if pipPlays || pipSmiles, pip.scene(at: moment, still: reduceMotion).pose.contains(x: spot.x, y: spot.y) {
+            tapPip()
+            return
+        }
+        if pipPlays { pip.touched(at: moment, x: spot.x, y: spot.y) }
+        switch VanHomeTarget.at(x: spot.x, y: spot.y) {
+        case .pot: onCook()
+        case .machines: onMachines()
+        case nil: break
+        }
     }
 
     #if DEBUG
     /// `-MapleDemoPip <act>` plays that act a second after home opens; `<act>:<seconds>` holds its frame that far in.
     /// `idle:<seconds>` holds a frame of him just standing. `-MapleDemoDrop <x>,<y>` picks him up a second after home
-    /// opens, carries him to that place in the picture, and lets him go there.
+    /// opens, carries him to that place in the picture, and lets him go there. `-MapleDemoTap <x>,<y>` taps that place in
+    /// the picture three seconds after home opens; `<x>,<y>@<seconds>` taps it then, and several, a space apart, each in
+    /// their turn.
     private func showDemoPip() {
         heldAmbience = UserDefaults.standard.string(forKey: "MapleDemoAmbience").flatMap(Double.init)
+        // A held picture has no falling leaves for him to look at.
+        if heldAmbience != nil { pip.ambienceStart = nil }
+        for tap in (UserDefaults.standard.string(forKey: "MapleDemoTap") ?? "").split(separator: " ") {
+            let numbers = tap.split(whereSeparator: { ",@".contains($0) }).compactMap { Double($0) }
+            guard numbers.count >= 2 else { continue }
+            Task {
+                try? await Task.sleep(for: .seconds(numbers.count > 2 ? numbers[2] : 3))
+                tapPicture(at: HomePoint(numbers[0], numbers[1]))
+            }
+        }
         if let drop = UserDefaults.standard.string(forKey: "MapleDemoDrop") {
             let numbers = drop.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
             if numbers.count == 2 {
@@ -202,6 +275,16 @@ struct VanHomeView: View {
                 pip.play(act, at: Self.moment() + 1, cuttingIn: true)
             }
         }
+    }
+
+    /// `-MapleDemoZoom <zoom>` opens home pinched in that far (up to `VanView.maxZoom`) about Pip at his spot, where
+    /// two fingers would leave it: never past the picture's edge.
+    private func showDemoZoom(in size: CGSize, canvas: VanCanvas) {
+        guard let zoom = UserDefaults.standard.string(forKey: "MapleDemoZoom").flatMap(Double.init), zoom > 1 else { return }
+        let middle = canvas.point(x: PipHome.standX, y: PipHome.standY - 135, width: size.width, height: size.height)
+        view = VanView.fit
+            .zoomed(by: zoom, aroundX: middle.x, y: middle.y, width: size.width, height: size.height)
+            .settled(width: size.width, height: size.height)
     }
 
     private func demoCarry(to target: HomePoint) async {
@@ -246,6 +329,9 @@ struct VanHomeView: View {
                         let pose = pip.scene(at: moment).pose
                         if pose.contains(x: start.x, y: start.y) {
                             dragging = .carrying(dx: pose.x - start.x, dy: pose.y - pose.lift - start.y)
+                        } else {
+                            // The finger that starts to move the picture catches his eye, once, where it came down.
+                            pip.touched(at: moment, x: start.x, y: start.y)
                         }
                     }
                 }

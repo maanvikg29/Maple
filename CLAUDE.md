@@ -25,12 +25,14 @@ Maple is an **iPhone-only** SwiftUI app (iOS 27 minimum, Swift 6 language mode, 
 
 ## Build and test
 - Build: `SIMULATOR="iPhone 17" Scripts/build.sh`.
+- Pip's shader (`App/Features/Van/PipBend.metal`) needs Xcode's Metal toolchain, once per Mac (about 840 MB): `xcodebuild -downloadComponent MetalToolchain`.
 - Run all tests: `SIMULATOR="iPhone 17" Scripts/test.sh`.
 - Build output goes to `~/Library/Developer/Xcode/DerivedData/Maple-<hash>`, outside the repo. The repo may live in iCloud Drive, and build products there break codesign.
 - Zero compiler warnings and Swift 6 strict concurrency are required.
 - Tests use Swift Testing (`@Test`, `#expect`, `#require`). Write tests first for logic.
 - Demo and mock code compiles only under `#if DEBUG`. Release builds use real data only.
 - Check UI changes in the simulator with the DEBUG launch arguments, and look at the screenshots.
+- A screenshot can't show motion: film it with `Scripts/film.sh` (a clip, its frames, and how much they change).
 
 ## Working together
 - Two people work on this repo. Make one branch per task, named `<name>/<topic>`, and merge to `main` through a pull request. Pull before starting.

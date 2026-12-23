@@ -33,8 +33,9 @@ struct VanSceneView: View {
     var body: some View {
         let running = sessions.running
         let minutesLeft = running.map { max(0, Int(($0.plannedEnd.timeIntervalSince(now) / 60).rounded(.up))) }
+        let phase = collection.phase(at: now)
         let model = VanHomeModel(
-            phase: collection.phase(at: now), hour: collection.context.calendar.component(.hour, from: now),
+            phase: phase, hour: collection.context.calendar.component(.hour, from: now),
             leaves: workshop.leaves, syrupTenths: workshop.syrupTenths, isAvailable: workshop.isAvailable, minutesLeft: minutesLeft,
             savedTodaySeconds: savedTodaySeconds
         )
@@ -43,6 +44,7 @@ struct VanSceneView: View {
             // Up in the maple filling his basket, but not for an evening session, which earns nothing.
             inMaple: running.flatMap { $0.plan.isEvening ? nil : 1 - $0.plannedEnd.timeIntervalSince(now) / max(1, Double($0.plan.plannedSeconds)) },
             isSessionRunning: running != nil,
+            isEvening: phase.isEvening,
             onEnter: openTimer,
             onCook: { if workshop.cook() > 0 { cooked += 1 } },
             onMachines: { showsMachines = true }, onHistory: { showsHistory = true },

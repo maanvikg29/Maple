@@ -307,6 +307,9 @@ final class FocusTabState {
     /// The subject picked for the next session (F2 Study record); nil follows the one the preset was last used with.
     /// Choosing another preset and starting a session both clear it.
     var subjectPick: SubjectPick?
+    /// The moment the clock of Pip's catches in the maple read 0 (`PipBasket`), from the session's screen, so that the
+    /// film at its end takes him from where he is; nil while he is still.
+    var pipCatches: Date?
     /// History is pushed over the tab.
     var showsHistory = false
 

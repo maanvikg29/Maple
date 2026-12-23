@@ -48,4 +48,12 @@ public struct SleepSchedule: Codable, Sendable, Hashable {
 /// The part of the member's day; Home's numeral, caption and action follow it (design spec §3.3).
 public enum NowPhase: String, Sendable, CaseIterable {
     case morning, day, evening, windDown, night
+
+    /// The evening, its wind-down and the night, until morning: when Pip's idle faces are sleepier (`PipIdle`).
+    public var isEvening: Bool {
+        switch self {
+        case .evening, .windDown, .night: true
+        case .morning, .day: false
+        }
+    }
 }

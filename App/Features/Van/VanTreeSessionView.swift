@@ -1,5 +1,6 @@
 import MapleCore
 import MapleDesign
+import MapleServices
 import SwiftUI
 
 /// A running session with the van: Pip up in the maple collecting leaves in his wicker basket, leaves coming down,
@@ -30,9 +31,16 @@ struct VanTreeSessionView: View {
     /// When Pip's start film began (`VanFilm.start`): he takes his basket from the bench and climbs up here. Its words
     /// wait until he settles in the fork. Nil for no film.
     var filmBegan: Date?
+    /// Told when the clock of Pip's catches read 0, and nil when he goes still: the film at the session's end takes him
+    /// from there.
+    var onCatches: (Date?) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(CollectionStore.self) private var collection
+    @Environment(\.mapleClock) private var clock
     @State private var start = Date()
+    /// When the clock of Pip's catches read 0 (`PipBasket`).
+    @State private var catchesFrom = Date()
     /// The film has played, or been skipped with a tap.
     @State private var filmOver = false
     /// Pip has settled in the fork (or the film was skipped): the words fade in.
@@ -48,6 +56,8 @@ struct VanTreeSessionView: View {
     private var motion: VanSessionMotion { .of(calm: calm, dimmed: dimmed, reduceMotion: reduceMotion) }
 
     var body: some View {
+        // The start film takes him from home as home has him in the evening, or by day.
+        let isEvening = filming && collection.phase(at: clock.now()).isEvening
         ZStack {
             VanPalette.sky.ignoresSafeArea()
             GeometryReader { proxy in
@@ -59,7 +69,10 @@ struct VanTreeSessionView: View {
                     let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
                     if filming, let filmBegan, timeline.date.timeIntervalSince(filmBegan) < VanFilm.start.seconds {
                         let filmTime = max(0, timeline.date.timeIntervalSince(filmBegan))
-                        VanFilmStage(film: .start, time: filmTime, settledFraction: progress, calm: calm)
+                        VanFilmStage(
+                            film: .start, time: filmTime, settledFraction: progress,
+                            join: VanFilmJoin(home: filmBegan.timeIntervalSinceReferenceDate, evening: isEvening), calm: calm
+                        )
                     } else {
                     let cloudTime = reduceMotion ? 0 : time - cloudsHeld - (cloudsHeldSince.map { timeline.date.timeIntervalSince($0) } ?? 0)
                     ZStack {
@@ -70,8 +83,11 @@ struct VanTreeSessionView: View {
                         VanFallingLeaves(canvas: canvas, time: time, count: 13)
                             .opacity(motion.showsFallingLeaves ? 1 : 0)
                             .animation(.easeInOut(duration: 0.8), value: motion.showsFallingLeaves)
+                        // After the start film his catches carry on from its clock, so he doesn't jump as the film gives
+                        // way to the session.
                         VanTreePipCollecting(
-                            fraction: progress, time: time, still: !motion.pip, idle: PipIdle.pose(at: time), scale: scale
+                            fraction: progress, time: reduceMotion ? 0 : max(0, timeline.date.timeIntervalSince(catchesFrom)),
+                            still: !motion.pip, scale: scale
                         )
                         .position(canvas.point(VanTreePip.centreX, VanTreePip.centreY, in: proxy.size))
                     }
@@ -106,8 +122,11 @@ struct VanTreeSessionView: View {
         .onAppear {
             if calm { cloudsHeldSince = start }
         }
+        .onChange(of: motion.pip ? catchesFrom : nil, initial: true) { _, from in onCatches(from) }
         .task(id: filmBegan) {
             guard let filmBegan, !filmOver else { return }
+            // The film hands him over between catches, and they carry on from there.
+            catchesFrom = filmBegan.addingTimeInterval(VanFilm.start.seconds - PipBasket.handOver)
             // The words fade in as he settles in the fork; then the scene is the session's own.
             let settles = 8.2 - Date().timeIntervalSince(filmBegan)
             if settles > 0 { try? await Task.sleep(for: .seconds(settles)) }
@@ -139,6 +158,8 @@ struct VanTreeSessionView: View {
 
     private func endFilm() {
         filmOver = true
+        // Skipped, the film leaves him where its end would have.
+        catchesFrom = Date().addingTimeInterval(-PipBasket.handOver)
         withAnimation(.easeInOut(duration: 0.5)) { wordsIn = true }
     }
 

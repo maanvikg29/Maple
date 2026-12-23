@@ -4,27 +4,29 @@ import SwiftUI
 /// Pip on home's picture, one frame of him (`PipScene`).
 ///
 /// The picture has him painted in. So that he can move, a patch of the van that was behind him lies over his place,
-/// and he is drawn on that in his own pixels: his body, and his tail, one ear and his two feet cut apart from it so they
-/// can swing and step. Standing as `PipScene.rest` has him, the pieces lie exactly where the picture had them. The
-/// ladle hangs on its knob unless he has it. His small wicker basket waits on the bench, or hangs from his paw. Hearts,
-/// notes, z's and the rake are drawn; the leaves are the picture's own.
+/// and he is drawn on that in his own pixels, in layers his bend moves (`VanHomePipFigure`): his head tilts and nods on
+/// a smooth neck, his chest leans, his ears, arms and tail swing about their roots, his face changes and his eyes look
+/// about, and his two feet step. Standing as `PipScene.rest` has him, the layers lie exactly where the picture had
+/// them. The ladle hangs on its knob unless he has it. His small wicker basket waits on the bench, or hangs from his
+/// paw. Hearts, notes, z's and the rake are drawn; the leaves are the picture's own.
 struct VanPipLayer: View {
     let scene: PipScene
     let canvas: VanCanvas
     let size: CGSize
     /// How far through a running session; while one runs he is up in the maple's fork with his basket, filling it, and
-    /// only his breathing and blinks come from `scene`.
+    /// only his breathing and his idle life (his looks, faces, blinks, tail and ears) come from `scene`.
     var inMaple: Double?
     /// Away from home in a film (`VanFilm`): his spot is empty, and his basket waits on the bench or is with him.
     var away = false
     var basketOnBench = true
+    /// In a film his basket waits on the bench turned as he holds it facing left, for that is how he takes it and sets it
+    /// down: its handle would flip in his paw otherwise. Home keeps it as it was drawn.
+    var benchFacesLeft = false
 
     /// The square all of his pieces were cut to, in the picture's pixels (`HOME_BOX` in the art script).
     private static let box = (x: 940.0, y: 1310.0, side: 440.0)
     /// His close-up's square (`PipSquare`) in that box: at home it is half the close-up's size.
     private static let square = (x: 95.0, y: 67.5, unit: 0.5)
-    /// The near foot's heel, in the picture's pixels.
-    private static let nearHeel = (x: 1154.0, y: 1656.5)
     private static let leaves = ["VanLeafOrange", "VanLeafYellow", "VanLeafRed"]
     private static let leafWidths = [132.0, 112.0, 90.0]
 
@@ -62,11 +64,9 @@ struct VanPipLayer: View {
         return ZStack {
             sprite("VanHomeBehindPip", width: 320, height: 330, x: 1180, y: 1535)
             piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
-            VanTreePipFigure(
-                feet: .still, heap: PipBasket.heap(fraction: fraction), blinking: scene.pose.asleep, unit: length(unit)
-            )
-            .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
-            .position(at(middle.x, middle.y))
+            VanTreePipFigure(feet: .still, heap: PipBasket.heap(fraction: fraction), body: scene.pose.body, unit: length(unit))
+                .scaleEffect(x: scene.pose.stretchX, y: scene.pose.stretchY, anchor: VanTreePip.feet)
+                .position(at(middle.x, middle.y))
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)
@@ -88,61 +88,47 @@ struct VanPipLayer: View {
                 .fill(VanPalette.outline.opacity(0.15 * pose.shadow))
                 .frame(width: length(140 * spread), height: length(50 * spread))
                 .position(at(pose.x + 5 * pose.size, pose.y - 8 * pose.size))
-            if scene.ladleTurn == nil {
+            if let turn = scene.ladleTurn {
+                // In his paw, and behind him like the hanging ladle: his fist is over its handle, and its bowl passes
+                // behind his head, not across his face. It turns about where he holds the handle, and its grip is
+                // exactly at his paw (`PipHomePose.paw`), stretch and lift included.
+                let paw = pose.paw
+                piece("VanHomeLadle")
+                    .rotationEffect(.radians(turn), anchor: unit(PipHome.standX + PipHome.pawX, PipHome.standY + PipHome.pawY))
+                    .position(at(
+                        boxMiddle.x + paw.x - (PipHome.standX + PipHome.pawX), boxMiddle.y + paw.y - (PipHome.standY + PipHome.pawY)
+                    ))
+            } else {
                 piece("VanHomeLadle").position(at(boxMiddle.x, boxMiddle.y))
             }
             pip(pose)
             if benchBasketInFront { benchBasket }
-            if let turn = scene.ladleTurn {
-                // In his paw: it turns about where he holds the handle.
-                piece("VanHomeLadle")
-                    .rotationEffect(.radians(turn), anchor: unit(PipHome.standX + PipHome.pawX, PipHome.standY + PipHome.pawY))
-                    .position(at(boxMiddle.x + pose.x - PipHome.standX, boxMiddle.y + pose.y - PipHome.standY - pose.lift))
-            }
             if scene.inBasket {
                 sprite("VanHomeBasketFront", width: 210, height: 208, x: 317, y: 1772)
             }
             props(inFront: true)
         }
         .frame(width: size.width, height: size.height)
+        // Every frame comes from his own clock: an animation from outside (home's picture springing back after a pinch)
+        // must not ease his turns, or he'd pass through edge-on.
+        .transaction { $0.animation = nil }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func pip(_ pose: PipHomePose) -> some View {
         let facing = pose.facesLeft ? -1.0 : 1.0
-        // What he turns about: his middle, wherever his size and facing have put it.
-        let middle = unit(
-            PipHome.standX + PipHome.middleX * pose.size * facing, PipHome.standY + PipHome.middleY * pose.size * pose.stretchY
-        )
-        return ZStack {
-            piece("VanHomePipTail").rotationEffect(.radians(pose.tail), anchor: unit(1097, 1604))
-            piece("VanHomePipEar").rotationEffect(.radians(pose.ear), anchor: unit(1205.4, 1419))
-            if case let .carried(heap, tip) = scene.basket {
-                // From his paw, as he holds it in the maple: it hangs, and tips forward from where he grips it.
-                VanPipBasket(heap: heap, unit: length(Self.square.unit))
-                    .rotationEffect(.radians(tip), anchor: PipSquare.grip)
-                    .offset(
-                        x: length(Self.square.x + PipSquare.width * Self.square.unit / 2 - Self.box.side / 2),
-                        y: length(Self.square.y + PipSquare.height * Self.square.unit / 2 - Self.box.side / 2)
-                    )
-            }
-            // The far foot lifts up behind his belly (its lift is in his close-up's pixels, twice home's).
-            piece("VanHomePipFootFar").offset(y: -length(pose.feet.far.lift * Self.square.unit))
-            // His far paw: out gripping the ladle or the basket, or hanging at his side (`PipScene.handOut`). The
-            // reaching piece fades in over the resting one, so the paw comes out as he gets back to his spot.
-            let out = scene.handOut
-            if out < 1 { piece("VanHomePipRest") }
-            if out > 0 { piece("VanHomePip").opacity(out) }
-            // The near foot tips its toes up about its heel.
-            piece("VanHomePipFootNear")
-                .rotationEffect(.radians(-pose.feet.near.tilt), anchor: unit(Self.nearHeel.x, Self.nearHeel.y))
-            if pose.asleep { piece("VanHomePipLids") }
+        let carried: (heap: Int, tip: Double)? = switch scene.basket {
+        case let .carried(heap, tip): (heap, tip)
+        case .bench, .away: nil
         }
+        return VanHomePipFigure(
+            feet: pose.feet, basket: carried, basketInFront: scene.basketInFront, body: pose.body, unit: length(Self.square.unit),
+            handOut: scene.handOut
+        )
         .scaleEffect(
             x: pose.size * pose.stretchX * facing, y: pose.size * pose.stretchY, anchor: unit(PipHome.standX, PipHome.standY)
         )
-        .rotationEffect(.radians(pose.turn), anchor: middle)
         .position(at(boxMiddle.x + pose.x - PipHome.standX, boxMiddle.y + pose.y - PipHome.standY - pose.lift))
     }
 
@@ -168,14 +154,14 @@ struct VanPipLayer: View {
                 .opacity(prop.opacity)
                 .position(at(prop.x, prop.y))
         case .rake:
-            // Held near the top of its handle: it swings about his paw.
-            let grip = 45.0 / 300
+            // Held at the top of its handle (`PipRake.grip`): it swings about his paw.
+            let grip = PipRake.grip / PipRake.length
             Image("VanPipRake")
                 .resizable()
-                .frame(width: length(120 * prop.size), height: length(300 * prop.size))
+                .frame(width: length(120 * prop.size), height: length(PipRake.length * prop.size))
                 .rotationEffect(.radians(prop.turn), anchor: UnitPoint(x: 0.5, y: grip))
                 .opacity(prop.opacity)
-                .position(at(prop.x, prop.y + 300 * prop.size * (0.5 - grip)))
+                .position(at(prop.x, prop.y + PipRake.length * prop.size * (0.5 - grip)))
         }
     }
 
@@ -188,14 +174,18 @@ struct VanPipLayer: View {
             .position(at(prop.x, prop.y))
     }
 
-    /// His basket waiting on the bench: empty, the middle of its bottom on `PipHome.benchBasket…`.
+    /// His basket waiting on the bench, empty: placed by the top of its handle (`PipBasketHold.waiting`), which has the
+    /// middle of its bottom on `PipHome.benchBasket…` whichever way it is turned.
     private var benchBasket: some View {
         let unit = Self.square.unit
+        let handle = PipBasketHold.waiting(facesLeft: benchFacesLeft)
+        let side = benchFacesLeft ? -1.0 : 1.0
         let middle = (
-            x: PipHome.benchBasketX + (PipSquare.width / 2 - PipSquare.basketFoot.x) * unit,
-            y: PipHome.benchBasketY + (PipSquare.height / 2 - PipSquare.basketFoot.y) * unit
+            x: handle.x + side * (0.5 - PipSquare.grip.x) * PipSquare.width * unit,
+            y: handle.y + (0.5 - PipSquare.grip.y) * PipSquare.height * unit
         )
         return VanPipBasket(heap: 0, unit: length(unit))
+            .scaleEffect(x: side)
             .position(at(middle.x, middle.y))
     }
 
